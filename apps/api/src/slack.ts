@@ -5,7 +5,7 @@ import {
 import { callSlack, openToken, sealToken, slackErrorCode, type SlackFetch, type SlackResult } from "@teamplanet/collection";
 import { iso, randomToken, sessionProfessor, sessionToken, sha256 } from "./auth";
 import { apiError } from "./errors";
-import { audit, type ProtectedEnv } from "./guard";
+import type { ProtectedEnv } from "./guard";
 
 // Moved to @teamplanet/collection for the consumer (#12); re-exported for existing API imports.
 export { callSlack, openToken, sealToken, type SlackFetch, type SlackResult };
@@ -49,6 +49,12 @@ function parseGrant(body: unknown): Grant | null {
 
 type InstallationRow = { id: string; slack_team_id: string; team_name: string; scopes: string; token_ciphertext: string | null; installed_at: number };
 
+// Existing teams keep their original connection even if their professor did not install it.
+const accessibleInstallation = `(i.installed_by_professor_id = ? OR EXISTS (
+  SELECT 1 FROM teams t JOIN courses c ON c.id = t.course_id
+  WHERE t.workspace_id = i.workspace_id AND c.professor_id = ?
+))`;
+
 export function slackRoutes(now: () => number, send: SlackFetch) {
   const routes = new Hono<Env>();
   // The web app forwards /v1/* with the original URL, so this is the public callback registered in the manifest.
@@ -83,10 +89,9 @@ export function slackRoutes(now: () => number, send: SlackFetch) {
     const session = await sessionProfessor(db, token, at);
     if (!state || !token || !session) return back(context, "invalid_state");
     const consumed = await db.prepare(`UPDATE slack_oauth_states SET consumed_at = ?
-      WHERE state_hash = ? AND session_hash = ? AND consumed_at IS NULL AND expires_at > ? RETURNING professor_id`)
-      .bind(at, await sha256(state), await sha256(token), at).first();
+      WHERE state_hash = ? AND session_hash = ? AND professor_id = ? AND consumed_at IS NULL AND expires_at > ? RETURNING professor_id`)
+      .bind(at, await sha256(state), await sha256(token), session.professor.id, at).first();
     if (!consumed) return back(context, "invalid_state");
-    context.set("professor", session.professor);
     if (error || !code) return back(context, "cancelled"); // Slack sends error=access_denied when the installer cancels.
 
     const { SLACK_CLIENT_ID: clientId, SLACK_CLIENT_SECRET: secret, SLACK_TOKEN_KEY: key } = context.env;
@@ -106,36 +111,46 @@ export function slackRoutes(now: () => number, send: SlackFetch) {
     }
     if (!grant) return back(context, "failed");
 
-    // The pilot has exactly one workspace (unique index); a different Slack team never silently replaces it.
-    await db.prepare("INSERT INTO workspaces (id, slack_team_id, created_at) VALUES (?, ?, ?) ON CONFLICT DO NOTHING")
-      .bind(`workspace_${crypto.randomUUID()}`, grant.teamId, at).run();
-    const workspace = await db.prepare("SELECT id FROM workspaces WHERE slack_team_id = ?").bind(grant.teamId).first<{ id: string }>();
-    if (!workspace) {
-      const current = (await db.prepare("SELECT id FROM workspaces LIMIT 1").first<{ id: string }>())!;
-      await audit(context, { action: "slack.install", targetType: "workspace", targetId: current.id, result: "denied" }, now).run();
-      return back(context, "workspace_mismatch");
-    }
-    const previous = await db.prepare("SELECT 1 FROM slack_installations WHERE workspace_id = ?").bind(workspace.id).first();
-    await db.batch([
+    const professorId = session.professor.id;
+    const previous = await db.prepare(`SELECT w.id, i.installed_by_professor_id FROM workspaces w
+      LEFT JOIN slack_installations i ON i.workspace_id = w.id WHERE w.slack_team_id = ?`)
+      .bind(grant.teamId).first<{ id: string; installed_by_professor_id: string | null }>();
+    const workspaceId = previous?.id ?? `workspace_${crypto.randomUUID()}`;
+    const encryptedToken = await sealToken(key, workspaceId, grant.token);
+    // Recheck ownership inside the batch. Concurrent callbacks can neither replace someone else's
+    // installation nor connect two workspaces to the same account.
+    const [, installation] = await db.batch([
+      db.prepare(`INSERT INTO workspaces (id, slack_team_id, created_at) SELECT ?, ?, ?
+        WHERE NOT EXISTS (SELECT 1 FROM slack_installations WHERE installed_by_professor_id = ?)
+        ON CONFLICT (slack_team_id) DO NOTHING`).bind(workspaceId, grant.teamId, at, professorId),
       db.prepare(`INSERT INTO slack_installations (workspace_id, team_name, app_id, bot_user_id, scopes, token_ciphertext,
-          installed_by_slack_user_id, installed_by_professor_id, installed_at, revoked_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)
+          installed_by_slack_user_id, installed_by_professor_id, installed_at, revoked_at)
+        SELECT id, ?, ?, ?, ?, ?, ?, ?, ?, NULL FROM workspaces
+        WHERE id = ? AND slack_team_id = ?
+        AND NOT EXISTS (SELECT 1 FROM slack_installations WHERE installed_by_professor_id = ? AND workspace_id <> ?)
         ON CONFLICT (workspace_id) DO UPDATE SET team_name = excluded.team_name, app_id = excluded.app_id,
           bot_user_id = excluded.bot_user_id, scopes = excluded.scopes, token_ciphertext = excluded.token_ciphertext,
-          installed_by_slack_user_id = excluded.installed_by_slack_user_id,
-          installed_by_professor_id = excluded.installed_by_professor_id, installed_at = excluded.installed_at, revoked_at = NULL`)
-        .bind(workspace.id, grant.teamName, grant.appId, grant.botUserId, grant.scope, await sealToken(key, workspace.id, grant.token),
-          grant.installerId, session.professor.id, at),
-      audit(context, { action: "slack.install", targetType: "workspace", targetId: workspace.id, result: "succeeded" }, now),
+          installed_by_slack_user_id = excluded.installed_by_slack_user_id, installed_at = excluded.installed_at, revoked_at = NULL
+        WHERE slack_installations.installed_by_professor_id = excluded.installed_by_professor_id`)
+        .bind(grant.teamName, grant.appId, grant.botUserId, grant.scope, encryptedToken,
+          grant.installerId, professorId, at, workspaceId, grant.teamId, professorId, workspaceId),
+      db.prepare(`INSERT INTO audit_events (actor_professor_id, action, target_type, target_id, result, recorded_at)
+        VALUES (?, 'slack.install', 'workspace', ?, CASE WHEN changes() = 1 THEN 'succeeded' ELSE 'denied' END, ?)`)
+        .bind(professorId, workspaceId, now()),
     ]);
+    if (!installation?.meta.changes) return back(context, "workspace_mismatch");
     if (missingScopes(grant.scope).length) return back(context, "insufficient_scope");
-    return back(context, previous ? "reinstalled" : "installed");
+    return back(context, previous?.installed_by_professor_id ? "reinstalled" : "installed");
   });
 
   // Live check with auth.test only: it reads no messages or files, so it never backfills before consent.
   routes.get("/slack/connection", async context => {
     const db = context.env.DB;
+    const professorId = context.get("professor").id;
     const row = await db.prepare(`SELECT w.id, w.slack_team_id, i.team_name, i.scopes, i.token_ciphertext, i.installed_at
-      FROM slack_installations i JOIN workspaces w ON w.id = i.workspace_id`).first<InstallationRow>();
+      FROM slack_installations i JOIN workspaces w ON w.id = i.workspace_id
+      WHERE ${accessibleInstallation}
+      ORDER BY i.installed_by_professor_id = ? DESC, w.id LIMIT 1`).bind(professorId, professorId, professorId).first<InstallationRow>();
     if (!row) return context.json({ status: "not_connected", workspace: null, missingScopes: [] } satisfies SlackConnection, 200);
     const workspace = { id: row.id, slackTeamId: row.slack_team_id, name: row.team_name, installedAt: iso(row.installed_at) };
     if (!row.token_ciphertext) return context.json({ status: "revoked", workspace, missingScopes: [] } satisfies SlackConnection, 200);
@@ -158,7 +173,8 @@ export function slackRoutes(now: () => number, send: SlackFetch) {
         console.error("slack.connection_check_failed", code);
         return unavailable();
       }
-      await db.prepare("UPDATE slack_installations SET token_ciphertext = NULL, revoked_at = ? WHERE workspace_id = ?").bind(now(), row.id).run();
+      await db.prepare("UPDATE slack_installations SET token_ciphertext = NULL, revoked_at = ? WHERE workspace_id = ? AND token_ciphertext = ?")
+        .bind(now(), row.id, row.token_ciphertext).run();
       return context.json({ status: "revoked", workspace, missingScopes: [] } satisfies SlackConnection, 200);
     }
     // Slack reports the token's current scopes on every Web API response.
@@ -170,13 +186,17 @@ export function slackRoutes(now: () => number, send: SlackFetch) {
 }
 
 export type SlackBot = { workspaceId: string; slackTeamId: string; botUserId: string; token: string };
-/** The live bot of the pilot workspace, or null when Slack is not connected, revoked or the key is missing. */
-export async function slackBot(context: Context<SlackEnv>): Promise<SlackBot | null> {
+/** The session's bot for the selected workspace, or its preferred connected workspace. */
+export async function slackBot(context: Context<SlackEnv>, workspaceId?: string): Promise<SlackBot | null> {
   const key = context.env.SLACK_TOKEN_KEY;
+  const professorId = context.get("professor").id;
   const row = await context.env.DB.prepare(`SELECT w.id, w.slack_team_id, i.bot_user_id, i.token_ciphertext
-    FROM slack_installations i JOIN workspaces w ON w.id = i.workspace_id WHERE i.token_ciphertext IS NOT NULL`)
-    .first<{ id: string; slack_team_id: string; bot_user_id: string; token_ciphertext: string }>();
-  if (!row || !key) return null;
+    FROM slack_installations i JOIN workspaces w ON w.id = i.workspace_id
+    WHERE (? IS NULL OR w.id = ?) AND ${accessibleInstallation}
+    ORDER BY i.installed_by_professor_id = ? DESC, w.id LIMIT 1`)
+    .bind(workspaceId ?? null, workspaceId ?? null, professorId, professorId, professorId)
+    .first<{ id: string; slack_team_id: string; bot_user_id: string; token_ciphertext: string | null }>();
+  if (!row?.token_ciphertext || !key) return null;
   return { workspaceId: row.id, slackTeamId: row.slack_team_id, botUserId: row.bot_user_id, token: await openToken(key, row.id, row.token_ciphertext) };
 }
 

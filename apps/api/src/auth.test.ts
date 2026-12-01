@@ -4,7 +4,7 @@ import {
 } from "@teamplanet/contracts";
 import { professors } from "@teamplanet/contracts/fixtures";
 import { sqliteD1 } from "../../../tests/helpers/d1";
-import { authPolicy } from "./auth";
+import { authPolicy, sha256 } from "./auth";
 import { createApp, type Bindings } from "./index";
 import { defaultMailer, resendMailer, type OtpMail } from "./mailer";
 
@@ -79,19 +79,50 @@ test("only hashes of OTP codes and session tokens are stored", async () => {
   expect(stored).not.toContain(cookie.split("=")[1]!);
 });
 
-test("registered and unregistered emails get the same response shape and no mail goes to strangers", async () => {
+test("new emails receive a code and create one normalized account only on successful verification", async () => {
   const registered = await requestOtp("PROFESSOR-A@example.invalid");
-  const stranger = await requestOtp("nobody@example.invalid");
+  const email = "new-professor@example.invalid";
+  const stranger = await requestOtp("New-Professor@example.invalid");
   expect(registered.status).toBe(202);
   expect(stranger.status).toBe(202);
   otpRequestResponseSchema.parse(await registered.json());
   const { challengeId } = otpRequestResponseSchema.parse(await stranger.json());
-  expect(sent.map(mail => mail.to)).toEqual([professor.email]);
-  for (const code of ["000000", "123456"]) {
-    expect(await errorCode(await call("/otp/verify", { body: { challengeId, code } }))).toBe("OTP_INVALID");
-  }
-  // Repeated requests for unregistered emails are throttled exactly like registered ones.
-  expect(await errorCode(await requestOtp("nobody@example.invalid"))).toBe("RATE_LIMITED");
+  expect(sent.map(mail => mail.to)).toEqual([professor.email, email]);
+  const account = () => database.sqlite.query("SELECT id FROM professors WHERE email = ?").get(email);
+  expect(account()).toBeNull();
+  const code = sent[1]!.code;
+  const wrong = code === "000000" ? "000001" : "000000";
+  expect(await errorCode(await call("/otp/verify", { body: { challengeId, code: wrong } }))).toBe("OTP_INVALID");
+  expect(account()).toBeNull();
+  expect(await errorCode(await requestOtp(email))).toBe("RATE_LIMITED");
+
+  // Two live challenges for the same new email still create exactly one account.
+  clock += authPolicy.resendCooldownMs;
+  const second = otpRequestResponseSchema.parse(await (await requestOtp(email)).json());
+  const results = await Promise.all([
+    call("/otp/verify", { body: { challengeId, code } }),
+    call("/otp/verify", { body: { challengeId: second.challengeId, code: sent[2]!.code } }),
+  ]);
+  expect(results.map(result => result.status)).toEqual([200, 200]);
+  const accounts = await Promise.all(results.map(async result => sessionResponseSchema.parse(await result.json()).professor));
+  expect(accounts[0]).toEqual(accounts[1]);
+  expect(accounts[0]).toMatchObject({ email });
+  expect(account()).toEqual({ id: accounts[0]!.id });
+  expect(await errorCode(await call("/otp/verify", { body: { challengeId, code } }))).toBe("OTP_INVALID");
+
+  clock += authPolicy.resendCooldownMs;
+  const next = otpRequestResponseSchema.parse(await (await requestOtp(email)).json());
+  const loginAgain = await call("/otp/verify", { body: { challengeId: next.challengeId, code: sent.at(-1)!.code } });
+  expect(sessionResponseSchema.parse(await loginAgain.json()).professor).toEqual(accounts[0]);
+});
+
+test("an unlinked challenge created before signup was enabled stays invalid", async () => {
+  const challengeId = `challenge_${crypto.randomUUID()}`;
+  const code = "123456";
+  database.sqlite.run(`INSERT INTO auth_challenges (id, email, code_hash, created_at, expires_at)
+    VALUES (?, 'unlinked@example.invalid', ?, ?, ?)`, [challengeId, await sha256(`${challengeId}:${code}`), clock, clock + authPolicy.otpTtlMs]);
+  expect(await errorCode(await call("/otp/verify", { body: { challengeId, code } }))).toBe("OTP_INVALID");
+  expect(database.sqlite.query("SELECT id FROM professors WHERE email = 'unlinked@example.invalid'").get()).toBeNull();
 });
 
 test("expired, reused and wrong codes fail; attempts are capped per challenge", async () => {
@@ -164,10 +195,10 @@ test("delivery failure preserves opaque responses, unusable challenges and ident
   clock += authPolicy.resendCooldownMs;
   expect((await requestOtp()).status).toBe(429);
   expect((await requestOtp("unknown@example.invalid")).status).toBe(429);
-  expect(database.sqlite.query("SELECT COUNT(*) AS count FROM auth_challenges WHERE professor_id IS NOT NULL").get()).toEqual({count:0});
+  expect(database.sqlite.query("SELECT COUNT(*) AS count FROM auth_challenges WHERE professor_id IS NOT NULL OR permits_signup = 1").get()).toEqual({count:0});
   expect(database.sqlite.query("SELECT COUNT(*) AS count FROM auth_sessions").get()).toEqual({count:0});
   spy.mockRestore();
-  expect(logs).toEqual(Array(authPolicy.maxRequestsPerHour).fill("auth.email_delivery_failed EMAIL_PROVIDER_STATUS_500"));
+  expect(logs).toEqual(Array(2 * authPolicy.maxRequestsPerHour).fill("auth.email_delivery_failed EMAIL_PROVIDER_STATUS_500"));
 });
 
 test("mail configuration errors are identical for registered and unknown emails", async () => {
@@ -181,17 +212,17 @@ test("mail configuration errors are identical for registered and unknown emails"
 });
 
 test("slow or failed background mail cannot change request latency or expose provider details", async () => {
- let rejectDelivery!: (error:Error)=>void;
+ const rejectDelivery: ((error: Error) => void)[] = [];
  const tasks:Promise<void>[]=[];
  app=createApp({now:()=>clock,sleep:async()=>{},policy:authPolicy,defer:task=>{tasks.push(task);},
-  mailer:()=>()=>new Promise<void>((_resolve,reject)=>{rejectDelivery=reject;})});
+  mailer:()=>()=>new Promise<void>((_resolve,reject)=>{rejectDelivery.push(reject);})});
  const spy=spyOn(console,"error").mockImplementation(()=>{});
  const registered=await requestOtp();
  expect(registered.status).toBe(202);
  const unknown=await requestOtp("unknown@example.invalid");
  expect(unknown.status).toBe(202);
- expect(tasks).toHaveLength(1);
- rejectDelivery(new Error("secret-code-and-provider-body"));
+ expect(tasks).toHaveLength(2);
+ for (const reject of rejectDelivery) reject(new Error("secret-code-and-provider-body"));
  await Promise.all(tasks);
  expect(spy).toHaveBeenCalledWith("auth.email_delivery_failed","EMAIL_PROVIDER_UNAVAILABLE");
  spy.mockRestore();

@@ -59,7 +59,7 @@ export const oauthMessages = {
   cancelled: "Slack 연결을 취소했습니다. 준비되면 다시 연결하세요.",
   insufficient_scope: "Slack 권한이 부족합니다. 필요한 권한을 허용해 다시 설치하세요.",
   invalid_state: "연결 요청이 만료되었거나 확인되지 않았습니다. 연결을 다시 시작하세요.",
-  workspace_mismatch: "다른 Slack 워크스페이스가 이미 연결돼 있습니다. 운영자에게 확인하세요.",
+  workspace_mismatch: "이미 연결된 워크스페이스를 다시 설치하거나, 다른 계정에 연결되지 않은 워크스페이스를 선택하세요.",
   failed: "Slack 연결을 완료하지 못했습니다. 연결 상태를 확인하고 다시 시도하세요.",
 } as const;
 

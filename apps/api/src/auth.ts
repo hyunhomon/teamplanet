@@ -12,9 +12,9 @@ export const authPolicy = {
   maxRequestsPerHour: 5,
   maxVerifyAttempts: 5,
   sessionTtlMs: 8 * 60 * 60_000,
-  // Every accepted OTP request takes at least this long, hiding provider latency for registered emails.
+  // Every OTP request takes at least this long, independent of the recipient.
   minRequestMs: 1_000,
-  // Challenge rows hold typed emails (also unregistered ones); keep them only past the rate-limit window.
+  // Challenge rows hold typed emails; keep them only past the rate-limit window.
   challengeRetentionMs: 24 * 60 * 60_000,
 };
 export type AuthPolicy = typeof authPolicy;
@@ -80,7 +80,7 @@ export function authRoutes(deps: AuthDeps = defaultAuthDeps) {
     let mailer: Mailer | null;
     try { mailer = deps.mailer(context.env, new URL(context.req.url)); if (!mailer) throw new Error("MAIL_NOT_CONFIGURED"); }
     catch {
-      // Configuration is service-wide, never conditional on the email allowlist.
+      // Configuration is service-wide.
       return apiError(context, "EMAIL_DELIVERY_UNAVAILABLE", "인증 메일 서비스가 설정되지 않았습니다.", { retryable: true });
     }
     const db = context.env.DB;
@@ -89,9 +89,9 @@ export function authRoutes(deps: AuthDeps = defaultAuthDeps) {
     const professor = await db.prepare("SELECT id FROM professors WHERE email = ?").bind(email).first<{ id: string }>();
     const challengeId = `challenge_${crypto.randomUUID()}`;
     const code = randomCode();
-    // Registered or not, the same row is written under the same atomic cooldown/hourly limit.
-    const inserted = await db.prepare(`INSERT INTO auth_challenges (id, email, professor_id, code_hash, created_at, expires_at)
-      SELECT ?, ?, ?, ?, ?, ?
+    // Registered or not, the same atomic cooldown/hourly limit applies.
+    const inserted = await db.prepare(`INSERT INTO auth_challenges (id, email, professor_id, code_hash, created_at, expires_at, permits_signup)
+      SELECT ?, ?, ?, ?, ?, ?, 1
       WHERE NOT EXISTS (SELECT 1 FROM auth_challenges WHERE email = ? AND created_at > ?)
       AND (SELECT COUNT(*) FROM auth_challenges WHERE email = ? AND created_at > ?) < ?`).bind(
       challengeId, email, professor?.id ?? null, await sha256(`${challengeId}:${code}`), now, now + policy.otpTtlMs,
@@ -105,24 +105,22 @@ export function authRoutes(deps: AuthDeps = defaultAuthDeps) {
         retryable: true, retryAfterSeconds: Math.max(1, Math.ceil((retryAt - now) / 1000)),
       });
     }
-    if (professor) {
-      const delivery = (async () => {
-        try { await mailer({ to: email, code, challengeId, expiresAt: new Date(now + policy.otpTtlMs) }); }
-        catch (error) {
-          // Keep the same throttle/verification behaviour as an unregistered email.
-          await db.prepare("UPDATE auth_challenges SET professor_id = NULL WHERE id = ? AND consumed_at IS NULL").bind(challengeId).run();
-          const reason = error instanceof Error && /^EMAIL_PROVIDER_STATUS_\d{3}$/.test(error.message)
-            ? error.message : "EMAIL_PROVIDER_UNAVAILABLE";
-          console.error("auth.email_delivery_failed", reason);
-        }
-      })();
-      if (deps.defer) deps.defer(delivery);
-      else {
-        // app.request() tests have no execution context; real Worker requests always do.
-        let background = false;
-        try { context.executionCtx.waitUntil(delivery); background = true; } catch {}
-        if (!background) await delivery;
+    const delivery = (async () => {
+      try { await mailer({ to: email, code, challengeId, expiresAt: new Date(now + policy.otpTtlMs) }); }
+      catch (error) {
+        // Keep the row for throttling while invalidating the code for both signup and login.
+        await db.prepare("UPDATE auth_challenges SET professor_id = NULL, permits_signup = 0 WHERE id = ? AND consumed_at IS NULL").bind(challengeId).run();
+        const reason = error instanceof Error && /^EMAIL_PROVIDER_STATUS_\d{3}$/.test(error.message)
+          ? error.message : "EMAIL_PROVIDER_UNAVAILABLE";
+        console.error("auth.email_delivery_failed", reason);
       }
+    })();
+    if (deps.defer) deps.defer(delivery);
+    else {
+      // app.request() tests have no execution context; real Worker requests always do.
+      let background = false;
+      try { context.executionCtx.waitUntil(delivery); background = true; } catch {}
+      if (!background) await delivery;
     }
     // 202 acknowledges a request, not delivery. Recipient-specific delivery status is private.
     return context.json({ challengeId, expiresAt: iso(now + policy.otpTtlMs), resendAvailableAt: iso(now + policy.resendCooldownMs) }, 202);
@@ -145,21 +143,31 @@ export function authRoutes(deps: AuthDeps = defaultAuthDeps) {
     if (!counted || await sha256(`${challengeId}:${code}`) !== challenge.code_hash) return invalid();
     // Single use: only one concurrent verifier can flip consumed_at.
     const consumed = await db.prepare(`UPDATE auth_challenges SET consumed_at = ?
-      WHERE id = ? AND consumed_at IS NULL AND professor_id IS NOT NULL RETURNING professor_id`)
-      .bind(now, challengeId).first<{ professor_id: string }>();
+      WHERE id = ? AND consumed_at IS NULL AND expires_at > ?
+      AND (professor_id IS NOT NULL OR permits_signup = 1) RETURNING email, professor_id`)
+      .bind(now, challengeId, now).first<{ email: string; professor_id: string | null }>();
     if (!consumed) return invalid();
 
-    const previous = sessionToken(context);
-    if (previous) await db.prepare("UPDATE auth_sessions SET revoked_at = ? WHERE token_hash = ? AND revoked_at IS NULL").bind(now, await sha256(previous)).run();
-    await db.prepare("DELETE FROM auth_sessions WHERE expires_at <= ?").bind(now).run();
     const token = randomToken();
     const expiresAt = now + policy.sessionTtlMs;
-    await db.prepare("INSERT INTO auth_sessions (token_hash, professor_id, created_at, expires_at) VALUES (?, ?, ?, ?)")
-      .bind(await sha256(token), consumed.professor_id, now, expiresAt).run();
+    const previous = sessionToken(context);
+    const statements = [db.prepare("DELETE FROM auth_sessions WHERE expires_at <= ?").bind(now)];
+    if (previous) statements.push(db.prepare("UPDATE auth_sessions SET revoked_at = ? WHERE token_hash = ? AND revoked_at IS NULL").bind(now, await sha256(previous)));
+    if (consumed.professor_id === null) {
+      // A second verified challenge for the same normalized email reuses the existing account.
+      statements.push(db.prepare("INSERT INTO professors (id, email, created_at) VALUES (?, ?, ?) ON CONFLICT (email) DO NOTHING")
+        .bind(`prof_${crypto.randomUUID()}`, consumed.email, now));
+    }
+    statements.push(db.prepare(`INSERT INTO auth_sessions (token_hash, professor_id, created_at, expires_at)
+      SELECT ?, id, ?, ? FROM professors WHERE email = ? AND (? IS NULL OR id = ?)`)
+      .bind(await sha256(token), now, expiresAt, consumed.email, consumed.professor_id, consumed.professor_id));
+    await db.batch(statements);
+    const session = await sessionProfessor(db, token, now);
+    if (!session) return invalid();
     setCookie(context, COOKIE, token, {
       prefix: "host", path: "/", secure: true, httpOnly: true, sameSite: "Lax", expires: new Date(expiresAt),
     });
-    return context.json((await sessionProfessor(db, token, now))!, 200);
+    return context.json(session, 200);
   });
 
   routes.get("/me", async context => {

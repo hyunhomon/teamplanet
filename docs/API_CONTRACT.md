@@ -55,11 +55,11 @@ UI는 `response.ok`를 확인하고 성공 schema 또는 `apiErrorSchema`로 파
 
 ## 소유권과 Slack 학생 매핑
 
-`professors → courses → teams`가 소유권 경로다. 수업은 교수 한 명에게 속하고 팀은 수업 한 개와 단일 파일럿 workspace에 속한다. 학생은 `students.course_id`로 수업에 속한다. 같은 사람이 여러 수업에 참여하면 별도 student ID를 사용한다. 교수 ID는 세션에서만 결정하며 생성 요청은 `professorId`를 받지 않는다.
+`professors → courses → teams`가 소유권 경로다. 수업은 교수 한 명에게 속하고 팀은 수업 한 개와 계정에서 사용할 수 있는 Slack workspace에 속한다. 학생은 `students.course_id`로 수업에 속한다. 같은 사람이 여러 수업에 참여하면 별도 student ID를 사용한다. 교수 ID는 세션에서만 결정하며 생성 요청은 `professorId`를 받지 않는다.
 
 `slack_users(workspace_id, slack_user_id)`가 Slack 계정이다. `student_slack_mappings`는 student당 한 계정을 연결하며 한 수업 안에서 같은 Slack 계정을 여러 student로 연결할 수 없다. 같은 Slack 계정이 다른 수업의 student에 연결되는 것은 가능하다. `team_members`의 복합 FK는 팀·학생의 수업과 workspace가 일치하게 한다. 표시 이름/이메일로 소유권을 추론하지 않는다. 매핑은 실제 채널 멤버십 검증 증빙을 대신하지 않는다.
 
-단일 workspace는 상수 표현식 UNIQUE 인덱스로 강제한다. `(workspace_id, channel_id)`와 `(workspace_id, name)`도 각각 UNIQUE이므로 같은 채널의 중복 수집 대상 지정과 같은 팀 이름의 중복 등록을 막는다. 이름은 SQLite 기본의 대소문자 구분을 따르며 Slack slug 정규화는 #7에서 처리한다. 팀의 workspace 참조는 레거시 테이블 재생성을 피하기 위해 INSERT/UPDATE 및 workspace DELETE/ID UPDATE 트리거로 보호한다. 수업·학생·매핑·멤버 FK는 삭제를 cascade하지 않는다.
+Slack workspace 및 설치 계정은 각각 하나의 설치에 연결된다. 팀 이름은 workspace별로 고유하다. 원문 참조는 채널 ID와 시각을 키로 사용하므로 같은 채널 ID는 서비스 전체에서 한 팀에만 등록할 수 있다. 이름은 SQLite 기본의 대소문자 구분을 따르며 Slack slug 정규화는 #7에서 처리한다. 팀의 workspace 참조는 INSERT/UPDATE 및 workspace DELETE/ID UPDATE 트리거로 보호한다. 수업·학생·매핑·멤버 FK는 삭제를 cascade하지 않는다.
 
 서버는 **쓰기 전에** 세션 교수 ID를 넣어 조인한다. 다음은 #3의 조회 형태이며 미들웨어 자체는 이번 변경에 포함하지 않는다.
 
@@ -110,19 +110,19 @@ routes.get("/teams/:teamId", async context => {
 
 OTP 요청은 이메일 허용 여부를 열거할 수 없도록 동일한 성공/실패 형태·타이밍 정책을 사용한다. 메일 제공자 실패를 발송 성공으로 꾸미지 않는다. 허용 기준·제공자·만료/시도/쿨다운 수치는 #2에서 설정으로 정하며 fixture 숫자를 운영 정책으로 확정하지 않는다. 오입력/재사용/경합 실패는 `OTP_INVALID`, 만료는 `OTP_EXPIRED`, 반복 시도는 `RATE_LIMITED`, 서비스 설정 오류는 `EMAIL_DELIVERY_UNAVAILABLE`이며, 개별 전달 실패는 공개하지 않고 아래 운영 진단으로 확인한다. UI는 `resendAvailableAt`까지 기다리고 서버의 429 및 `retryAfterSeconds`/`Retry-After`를 우선한다.
 
-#2 구현 정책(`apps/api/src/auth.ts`의 `authPolicy`):
+인증 정책은 `apps/api/src/auth.ts`의 `authPolicy`를 따른다.
 
 | 항목 | 값 |
 |---|---|
-| 로그인 허용 | `professors` 테이블에 등록된 이메일만. 자동 가입 없음. 운영자가 D1에 직접 등록 |
+| 로그인과 가입 | 첫 OTP 검증에 성공하면 정규화한 주소로 `professors` 행을 만든다. 같은 이메일은 기존 계정을 사용한다. |
 | OTP | 6자리, 5분 만료, 단일 사용, challenge당 검증 5회. 5회 초과는 `RATE_LIMITED`, 새 코드 필요 |
 | 발송 제한 | 이메일당 재발송 60초, 1시간 5회. 등록 여부와 무관하게 동일 적용 |
 | 세션 | 8시간 고정 만료, 슬라이딩 없음. 로그인마다 새 토큰. 요청에 실린 이전 세션은 폐기 |
 | 저장 | `auth_challenges`·`auth_sessions`에 OTP·토큰의 SHA-256만 저장. challenge 행은 24시간 후 삭제 |
-| 열거 방지 | 미등록 이메일도 같은 202·challenge·발송 제한. 메일은 보내지 않음. OTP 요청 응답은 최소 1초 |
+| 열거 방지 | 기존 계정과 신규 이메일에 같은 202·challenge·발송 제한을 적용한다. OTP 요청 응답은 최소 1초 |
 | Origin | `/v1/*`의 GET/HEAD/OPTIONS 외 요청은 `Origin`이 요청 URL origin과 같아야 함. 아니면 `FORBIDDEN`/403 |
 
-`202`는 요청 접수이며 메일 전달 성공 응답이 아니다. 등록 이메일의 발송은 Worker `waitUntil`에서 실행해 공급자 지연/실패가 공개 응답과 시간에 반영되지 않는다. 발송 실패는 고정 코드 `auth.email_delivery_failed`로 운영자에게 보고하고 challenge의 교수 연결을 제거해 검증 불가능하게 하되 제한 계산용 행은 보존한다. 미등록 이메일과 동일한 쿨다운·시간당/검증 시도 제한을 유지한다. UI는 발송 성공을 표시하지 않고 요청 접수·수신 확인을 안내한다. 메일 서비스 설정 누락은 이메일 조회 전에 모든 주소에 동일한 `EMAIL_DELIVERY_UNAVAILABLE`/503이다. 실제 전달은 운영자의 테스트 이메일 수신으로 확인하며 운영 로그에 이메일·OTP·토큰·공급자 본문을 남기지 않는다. 발송 제한은 이메일 기준이므로 제3자가 특정 주소의 시간당 한도를 소진시킬 수 있다.
+`202`는 요청 접수를 표시한다. 메일 발송은 Worker `waitUntil`에서 실행한다. 발송에 실패한 challenge는 인증에 사용할 수 없으며 제한 계산용 행은 보존한다. 운영 로그에는 고정 코드 `auth.email_delivery_failed`와 분류된 원인만 기록한다. 메일 서비스 설정이 없으면 모든 주소에 동일한 `EMAIL_DELIVERY_UNAVAILABLE`/503을 반환한다. 실제 전달은 운영자의 테스트 이메일 수신으로 확인한다. 발송 제한은 이메일 기준이다. 셀프 가입 이전에 생성된 미등록 challenge는 기존과 같이 검증에 실패한다.
 
 ## 수업·팀·학생 계약 — 구현은 #3/#7
 
@@ -235,7 +235,7 @@ SELECT workspace_id, name, count(*) FROM teams GROUP BY workspace_id, name HAVIN
 
 ## Slack 설치·연결 — #6 (`apps/api/src/slack.ts`)
 
-단일 파일럿 workspace 하나에 bot을 설치한다. 앱 설정은 [`apps/api/slack-manifest.json`](../apps/api/slack-manifest.json)이고 절차는 [SLACK_ONBOARDING.md](SLACK_ONBOARDING.md) 1단계다. POST `/slack/events`는 아래 "Slack Events 수신"을 따른다.
+각 계정은 Slack workspace 하나에 bot을 설치할 수 있다. 앱 설정은 [`apps/api/slack-manifest.json`](../apps/api/slack-manifest.json)이고 절차는 [SLACK_ONBOARDING.md](SLACK_ONBOARDING.md) 1단계다. POST `/slack/events`는 아래 "Slack Events 수신"을 따른다.
 
 | Method / Path | 인증 | 응답 |
 |---|---|---|
@@ -246,7 +246,7 @@ SELECT workspace_id, name, count(*) FROM teams GROUP BY workspace_id, name HAVIN
 - **Bot scope:** `channels:history`, `channels:join`, `channels:manage`, `channels:read`, `files:read`, `users:read`. 공개 채널만 쓰므로 `groups:*`/`im:*`는 요청하지 않는다. 2026-10-28 docs.slack.dev의 각 메서드 문서로 확인했다. 테스트가 manifest와 코드 목록이 같은지 검사한다.
 - **state:** 32바이트 난수. DB에는 SHA-256만 저장하고 시작한 세션 토큰 해시에 묶는다. 10분 만료, 조건부 UPDATE로 한 번만 쓴다. 다른 세션·재사용·만료·위조는 모두 `invalid_state`다. SameSite=Lax 세션 쿠키는 Slack에서 돌아오는 최상위 GET 이동에 실린다.
 - **결과(outcome):** `installed`, `reinstalled`, `insufficient_scope`(설치는 저장, 부족 scope 표시), `cancelled`(Slack `error=access_denied`), `invalid_state`, `workspace_mismatch`, `failed`(코드 교환 실패·user token·enterprise 설치·설정 누락). 웹은 이 값을 안내 문구로만 쓴다.
-- **단일 workspace:** 처음 설치가 `workspaces` 행을 만든다. 다른 Slack team이면 기존 행과 토큰을 바꾸지 않고 `workspace_mismatch`와 `slack.install`/`denied` 감사 행을 남긴다. 같은 team 재설치는 교수와 무관하게 설치 행을 교체한다.
+- **계정별 설치:** 첫 설치가 `workspaces` 및 설치 행을 만든다. 설치 계정이 같은 Slack team에 재설치하면 토큰을 갱신한다. 다른 계정 소유의 설치 또는 같은 계정의 두 번째 설치 요청에는 `workspace_mismatch`와 `slack.install`/`denied` 감사 행을 남긴다. 기존 팀은 등록된 workspace의 연결을 계속 사용하며, 연결 상태의 기본값은 로그인 계정이 설치한 workspace다.
 - **토큰 저장:** bot token(`xoxb-`)은 `SLACK_TOKEN_KEY`(32바이트 base64 secret)로 AES-GCM 암호화해 `slack_installations.token_ciphertext`에 둔다. workspace ID를 AAD로 써서 다른 행에서는 열리지 않는다. client secret은 Basic 인증 헤더로만 보낸다. 응답·로그·감사에는 토큰·code·secret이 없고 로그는 Slack 오류 코드만 남긴다.
 - **연결 확인:** `auth.test`만 호출하고 `x-oauth-scopes` 헤더로 현재 scope를 비교한다. 메시지·파일·멤버를 읽지 않으므로 동의 전 백필이 없다. `token_revoked`·`invalid_auth`·`account_inactive`·`token_expired`·`not_authed`면 토큰을 지우고 `revoked`로 바꾼다. rate limit·장애는 철회로 보지 않고 503이다. 다시 설치하면 `connected`로 돌아온다.
 - **상태:** `not_connected | connected | insufficient_scope | revoked`. 채널별 bot membership 확인은 #7, Events의 `app_uninstalled`/`tokens_revoked` 즉시 반영은 #11이 한다.

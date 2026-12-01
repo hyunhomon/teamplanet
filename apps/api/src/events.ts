@@ -76,18 +76,17 @@ export function eventRoutes(now: () => number) {
   async function accept(context: Context<{ Bindings: EventBindings }>, payload: Record<string, unknown> & { event_id: string }) {
     const db = context.env.DB;
     const at = now();
-    const installation = await db.prepare(`SELECT w.id, w.slack_team_id, i.app_id FROM slack_installations i JOIN workspaces w ON w.id = i.workspace_id`)
-      .first<{ id: string; slack_team_id: string; app_id: string }>();
+    if (typeof payload.team_id !== "string" || typeof payload.api_app_id !== "string") return context.body(null, 200);
+    const installation = await db.prepare(`SELECT w.id FROM slack_installations i JOIN workspaces w ON w.id = i.workspace_id
+      WHERE w.slack_team_id = ? AND i.app_id = ?`).bind(payload.team_id, payload.api_app_id).first<{ id: string }>();
+    if (!installation) return context.body(null, 200);
     // Nothing but the id and the reason is kept for events we do not collect.
     const ignore = async (reason: string) => {
-      if (installation) {
-        await db.prepare(`INSERT INTO slack_event_refs (event_ref, workspace_id, event_id, kind, outcome, received_at, processed_at)
-          VALUES (?, ?, ?, 'ignored', ?, ?, ?) ON CONFLICT (event_id) DO NOTHING`)
-          .bind(`event_${crypto.randomUUID()}`, installation.id, payload.event_id, `ignored:${reason}`, at, at).run();
-      }
+      await db.prepare(`INSERT INTO slack_event_refs (event_ref, workspace_id, event_id, kind, outcome, received_at, processed_at)
+        VALUES (?, ?, ?, 'ignored', ?, ?, ?) ON CONFLICT (event_id) DO NOTHING`)
+        .bind(`event_${crypto.randomUUID()}`, installation.id, payload.event_id, `ignored:${reason}`, at, at).run();
       return context.body(null, 200);
     };
-    if (!installation || payload.team_id !== installation.slack_team_id || payload.api_app_id !== installation.app_id) return ignore("workspace");
     if (await db.prepare("SELECT 1 FROM slack_event_refs WHERE event_id = ?").bind(payload.event_id).first()) return context.body(null, 200); // Slack retry
     const event = classify((payload.event ?? {}) as Record<string, unknown>);
     if ("ignore" in event) return ignore(event.ignore);

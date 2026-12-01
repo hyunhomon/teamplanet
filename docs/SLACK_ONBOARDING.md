@@ -4,7 +4,7 @@
 
 ## 0. 준비
 
-교수 로그인(이메일 OTP), 수업 시작·종료일·담당 교수 이메일·웹 문의 기한 n일을 설정한다. Slack 워크스페이스 생성/관리 권한을 가진 담당자의 협조가 필요할 수 있다. 앱이 워크스페이스를 자동 생성할 수 있다고 가정하지 않는다.
+이메일 OTP로 로그인한다. 첫 인증은 계정을 생성한다. 수업 시작·종료일과 웹 문의 기한을 설정한다. 수업에 사용할 Slack 워크스페이스에서 앱을 설치할 권한이 필요하다.
 
 ## 1. 연결
 
@@ -13,7 +13,7 @@ Slack OAuth로 앱 설치. bot/user scope는 기능별 최소권한 기준으로
 #6 구현: bot scope 6개(user scope 없음)와 상태 값은 [API_CONTRACT.md](API_CONTRACT.md)의 "Slack 설치·연결", 앱 생성·secret은 [DEPLOYMENT.md](DEPLOYMENT.md)의 "Slack 앱"을 따른다. 실험 workspace 연결 확인 절차:
 
 1. Slack 관리 권한이 있는 담당자와 함께 교수 계정으로 로그인하고 `/v1/slack/install`로 이동한다. Slack 동의 화면에서 workspace 이름과 권한 목록을 확인하고 허용한다.
-2. `/workspace?slack=installed`(재설치면 `reinstalled`)로 돌아오는지 확인한다. 다른 값이면 원인을 해결한다. `workspace_mismatch`는 이미 다른 workspace가 연결된 상태라 자동 교체하지 않는다.
+2. `/workspace?slack=installed`(재설치면 `reinstalled`)로 돌아오는지 확인한다. `workspace_mismatch`이면 본인 계정에 연결된 Slack 워크스페이스를 선택하거나 새 설치에 사용할 다른 계정의 연결과 겹치지 않는 워크스페이스를 확인한다.
 3. `GET /v1/slack/connection`이 `connected`, 올바른 workspace 이름, 빈 `missingScopes`를 반환하는지 확인한다. 응답에 `xoxb-` 토큰이 없어야 한다.
 4. bot membership: 시험용 공개 채널에서 `/invite @TeamPlanet`을 실행하고 채널 정보의 통합(Integrations)에 앱이 보이는지 확인한다. API로 채널 멤버십을 확인하는 기능은 #7에서 추가한다. 이 단계에서 메시지 조회나 백필을 하지 않는다.
 5. 철회 확인: Slack 앱 관리에서 앱을 제거한 뒤 `connection`이 `revoked`가 되는지, 다시 설치하면 `connected`로 돌아오는지 확인한다.

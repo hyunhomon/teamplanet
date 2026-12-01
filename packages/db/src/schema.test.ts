@@ -55,7 +55,7 @@ test("two professors see only their course, team and mapped students through own
   }
 });
 
-test("DB rejects cross-course students, mismatched mappings, duplicate teams/channels and a second workspace", () => {
+test("DB rejects cross-course students, mismatched mappings and duplicate team channels across workspaces", () => {
   seedOwners();
   const a = fixtures.members[0]!;
   const b = fixtures.members[1]!;
@@ -63,7 +63,9 @@ test("DB rejects cross-course students, mismatched mappings, duplicate teams/cha
   expect(() => db.update(studentSlackMappings).set({ courseId: b.courseId }).where(eq(studentSlackMappings.studentId, a.studentId)).run()).toThrow();
   expect(() => db.insert(teams).values({ ...fixtures.teams[0]!, id: "duplicate-channel", name: "different" }).run()).toThrow();
   expect(() => db.insert(teams).values({ ...fixtures.teams[0]!, id: "duplicate-name", channelId: "COTHER001" }).run()).toThrow();
-  expect(() => db.insert(workspaces).values({ id: "other", slackTeamId: "TOTHER001", createdAt: new Date() }).run()).toThrow();
+  db.insert(workspaces).values({ id: "other", slackTeamId: "TOTHER001", createdAt: new Date() }).run();
+  expect(() => db.insert(teams).values({ ...fixtures.teams[0]!, id: "other", workspaceId: "other" }).run()).toThrow();
+  db.insert(teams).values({ ...fixtures.teams[0]!, id: "other", workspaceId: "other", channelId: "COTHER001" }).run();
   expect(() => db.insert(teams).values({ ...fixtures.teams[0]!, id: "unowned", courseId: null, channelId: "COTHER001", name: "other" }).run()).toThrow();
   expect(() => db.insert(teams).values({ ...fixtures.teams[0]!, id: "orphan", courseId: "missing", channelId: "COTHER001", name: "other" }).run()).toThrow();
   expect(() => db.insert(teams).values({ ...fixtures.teams[0]!, id: "orphan-workspace", workspaceId: "missing", channelId: "COTHER001", name: "other" }).run()).toThrow();
@@ -125,6 +127,34 @@ test("conflicting legacy workspaces cause a transactional upgrade failure withou
     expect(legacy.query("SELECT id FROM workspaces ORDER BY id").all()).toEqual([{ id: "one" }, { id: "two" }]);
     expect(legacy.query("SELECT name FROM sqlite_master WHERE name = 'professors'").all()).toEqual([]);
   } finally { legacy.close(); }
+});
+
+test("self-signup migration preserves existing installations and leaves old unlinked challenges ineligible", () => {
+  const previous = new Database(":memory:");
+  const migrations = readMigrationFiles({ migrationsFolder: `${import.meta.dir}/../migrations` });
+  const apply = (migration: (typeof migrations)[number]) =>
+    previous.transaction(() => { for (const statement of migration.sql) previous.run(statement.trim()); })();
+  try {
+    previous.run("PRAGMA foreign_keys = ON");
+    const upgrade = migrations.findIndex(migration => migration.sql.some(statement => statement.includes("permits_signup")));
+    expect(upgrade).toBeGreaterThan(0);
+    for (const migration of migrations.slice(0, upgrade)) apply(migration);
+    const owner = fixtures.professors[0]!;
+    previous.run("INSERT INTO professors VALUES (?, ?, 0)", [owner.id, owner.email]);
+    previous.run("INSERT INTO workspaces VALUES (?, ?, 0)", [fixtures.workspace.id, fixtures.workspace.slackTeamId]);
+    previous.run(`INSERT INTO slack_installations (workspace_id, team_name, app_id, bot_user_id, scopes, token_ciphertext,
+      installed_by_slack_user_id, installed_by_professor_id, installed_at)
+      VALUES (?, '기존 워크스페이스', 'ASYNTH001', 'USYNTHBOT1', '', 'sealed-synthetic', 'USYNTHPROF', ?, 0)`, [fixtures.workspace.id, owner.id]);
+    previous.run(`INSERT INTO auth_challenges (id, email, code_hash, created_at, expires_at)
+      VALUES ('legacy-unlinked', 'unlinked@example.invalid', 'synthetic-hash', 0, 60000)`);
+    const before = previous.query("SELECT * FROM slack_installations").all();
+
+    apply(migrations[upgrade]!);
+    expect(previous.query("SELECT * FROM slack_installations").all()).toEqual(before);
+    expect(previous.query("SELECT professor_id, permits_signup FROM auth_challenges").get()).toEqual({ professor_id: null, permits_signup: 0 });
+    previous.run("INSERT INTO workspaces VALUES ('second', 'TSECOND01', 0)");
+    expect(previous.query("PRAGMA foreign_key_check").all()).toEqual([]);
+  } finally { previous.close(); }
 });
 
 afterEach(() => sqlite.close());
