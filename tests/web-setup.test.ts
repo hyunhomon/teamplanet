@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { course, team, student, consent, workspace, failures } from "@teamplanet/contracts/fixtures";
 import { activateTeamResponseSchema, inviteTeamResponseSchema, courseRubricResponseSchema, type RubricSelection } from "@teamplanet/contracts";
-import { activationReasons, SetupController, setupLocation } from "../apps/web/src/lib/setup";
+import { activationReasons, SetupController, setupLocation, workspaceFragment, workspaceHref } from "../apps/web/src/lib/setup";
 
 const at = Date.parse("2026-10-26T00:00:00.000Z");
 function fixture() {
@@ -123,9 +123,24 @@ test("session loss removes account-specific state and triggers login", async () 
 });
 test("OAuth outcomes and resource IDs survive login routing; arbitrary URLs and tokens do not", () => {
   const value = setupLocation(`?slack=cancelled&course=${course.response.id}&team=${team.response.id}&token=secret&next=https://evil.invalid`);
-  expect(value.outcome).toBe("cancelled"); expect(value.courseId).toBe(course.response.id);
+  expect(value.view).toBe("setup"); expect(value.outcome).toBe("cancelled"); expect(value.courseId).toBe(course.response.id);
   expect(value.search).not.toContain("secret"); expect(value.search).not.toContain("evil");
   expect(setupLocation("?slack=<script>&course=bad&team=wrong").search).toBe("");
+});
+
+test("workspace menu preserves validated selection and restores older setup and analysis links", () => {
+  const courseId = course.response.id;
+  const teamId = team.response.id;
+  const runId = "run_00000000-0000-4000-8000-000000000001";
+  expect(setupLocation("").view).toBe("overview");
+  expect(setupLocation(`?course=${courseId}`).view).toBe("setup");
+  expect(setupLocation(`?view=analysis&team=${teamId}&run=${runId}`)).toMatchObject({ view: "analysis", runId, teamId });
+  for (const view of ["overview", "setup", "participants", "inquiries"] as const) {
+    const href = workspaceHref(view, { courseId, teamId, runId });
+    expect(setupLocation(href.slice("/workspace".length))).toMatchObject({ view, courseId, teamId, runId: "" });
+  }
+  expect(workspaceFragment("#activate-title")).toBe("#activate-title");
+  expect(workspaceFragment("#unrecognized-token")).toBe("");
 });
 
 test("429 Retry-After prevents additional reads until the server deadline", async () => {

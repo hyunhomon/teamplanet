@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
+import { Button } from "./ui";
 import { competencyLabels, studentReportSchema, type StudentReport } from "@teamplanet/contracts";
 import { judgementLabels } from "../lib/results";
 import { limitationLabels } from "../lib/analysis-dashboard";
@@ -53,29 +54,31 @@ export default function StudentReportPage() {
     window.addEventListener("beforeprint", before); window.addEventListener("afterprint", after); document.addEventListener("visibilitychange", hidden);
     return () => { mounted.current = false; abort.current?.abort(); window.removeEventListener("beforeprint", before); window.removeEventListener("afterprint", after); document.removeEventListener("visibilitychange", hidden); };
   }, []);
-  return <main className={`student-report-page ${authorized ? "print-authorized" : ""}`}>
-    <div className="report-controls"><a className="text-link" href="/workspace?view=analysis">교수 워크스페이스</a><h1>학생별 피드백 리포트 미리보기</h1>
-      <p>학생 본인 피드백만 전달합니다. 다른 참가자 이름·개별 평가·연락처·전체 원문이 불필요하게 남지 않았는지 확인하세요.</p>
+  return <main id="main-content" tabIndex={-1} className={`student-report-page ${authorized ? "print-authorized" : ""}`}>
+    <section className="report-controls" aria-labelledby="report-preview-title" aria-busy={busy}>
+      <a className="text-link" href="/workspace?view=analysis">팀 분석으로 돌아가기</a>
+      <h1 id="report-preview-title">학생 피드백 미리보기</h1>
+      <p>전달 전에 다른 참가자의 이름·연락처·개별 평가와 전체 원문이 자료에 포함되지 않았는지 확인하세요.</p>
       {!location && <p className="form-error">유효한 실행과 학생을 결과 화면에서 선택하세요.</p>}
       {error && <p className="form-error" role="alert">{error} <a className="text-link" href="/login" target="_blank" rel="noopener noreferrer">교수 로그인</a></p>}
-      <button className="button secondary" disabled={busy || !location} onClick={() => void read()}>{busy ? "현재 원문 재검증 중…" : "미리보기 다시 검증"}</button>
+      <Button variant="secondary" disabled={busy || !location} onClick={() => void read()}>{busy ? "현재 원문 재검증 중…" : "미리보기 다시 검증"}</Button>
       {report && <><label className="check-label"><input type="checkbox" checked={checked} disabled={busy} onChange={e => setChecked(e.target.checked)} />학생 본인에게 전달할 자료이며, 타인 정보·전체 원문·불필요한 식별자가 없는지 확인했습니다.</label>
-        <button className="button primary" disabled={!checked || busy} onClick={() => void read(true)}>원문 재검증 후 인쇄·PDF 저장</button></>}
+        <Button disabled={!checked || busy} onClick={() => void read(true)}>원문 재검증 후 인쇄·PDF 저장</Button></>}
       <p className="field-help">브라우저 인쇄 메뉴에서 PDF 저장을 선택할 수 있습니다. 출력 후에는 다시 검증해야 하며 기존 파일·종이는 자동 회수되지 않습니다.</p>
-    </div>
+    </section>
     <p className="report-print-guard">출력이 승인되지 않았습니다. 미리보기에서 개인정보 확인 후 원문 재검증 버튼으로 인쇄하세요.</p>
-    {report && <article className="report-document" aria-label="학생 개인 피드백 리포트"><header><p className="report-brand">TEAMPLANET · 교수 피드백</p><h1>{report.studentDisplayName}님의 커뮤니케이션 관찰</h1><p>{report.courseName}</p>
+    {report && <article className="report-document" aria-label="학생 개인 피드백 리포트"><header><p className="report-brand">TeamPlanet · 교수 피드백</p><h2 className="report-document-title">{report.studentDisplayName}님의 커뮤니케이션 관찰</h2><p>{report.courseName}</p>
       <p className="report-purpose">{report.purpose}</p></header>
       <dl className="report-metadata"><div><dt>관찰 기간</dt><dd>{date(report.from)} - {date(report.to)} (한국 시각)</dd></div><div><dt>분석 버전·기준</dt><dd>버전 {report.runVersion} · {report.rubricVersion}</dd></div>
         <div><dt>교수 확인 완료</dt><dd>{date(report.professorConfirmedAt)}</dd></div><div><dt>출력 전 원문 검증</dt><dd>{date(report.verifiedAt)}</dd></div></dl>
-      <section><h2>AI 관찰 개요</h2><p>{report.overview}</p><ul>{report.overviewLimitations.map((l,i) => <li key={i}>{limit(l)}</li>)}</ul></section>
-      {report.cards.map(card => <section className="report-card" key={card.key}><h2>{competencyLabels[card.key]}</h2><p className="report-judgement">교수 최종 판단 · {judgementLabels[card.judgement]}</p><p>{card.narrative}</p>
-        <h3>교수 검토·변경 사유</h3><p>{card.reason}</p><p className="report-ai-note">AI 초안: {judgementLabels[card.aiJudgement]} · AI 해석 신뢰도 {({ low: "낮음", medium: "중간", high: "높음" })[card.aiConfidence]}{card.aiRequestedHumanReview && " · AI 검토 요청을 교수가 확인한 항목"}</p>
-        <h3>근거 요약</h3>{card.evidence.filter(e => e.kind === "support").length ? <ul>{card.evidence.filter(e => e.kind === "support").map((e,i) => <li key={i}>{e.summary}<ul>{e.limitations.map((l,j) => <li key={j}>{limit(l)}</li>)}</ul></li>)}</ul> : <p>관찰 가능한 근거가 부족합니다.</p>}
-        <h3>반례</h3>{card.evidence.filter(e => e.kind === "counter").length ? <ul>{card.evidence.filter(e => e.kind === "counter").map((e,i) => <li key={i}>{e.summary}<ul>{e.limitations.map((l,j) => <li key={j}>{limit(l)}</li>)}</ul></li>)}</ul> : <p>이 범위에서 별도로 연결된 반례가 없습니다. 반례가 없음을 보장하지 않습니다.</p>}
-        <h3>관찰 한계</h3><ul>{card.limitations.map((l,i) => <li key={i}>{limit(l)}</li>)}</ul>
+      <section><h3>AI 관찰 개요</h3><p>{report.overview}</p><ul>{report.overviewLimitations.map((l,i) => <li key={i}>{limit(l)}</li>)}</ul></section>
+      {report.cards.map(card => <section className="report-card" key={card.key}><h3>{competencyLabels[card.key]}</h3><p className="report-judgement">교수 최종 판단 · {judgementLabels[card.judgement]}</p><p>{card.narrative}</p>
+        <h4>교수 검토·변경 사유</h4><p>{card.reason}</p><p className="report-ai-note">AI 초안 · {judgementLabels[card.aiJudgement]} · AI 해석 신뢰도 {({ low: "낮음", medium: "중간", high: "높음" })[card.aiConfidence]}{card.aiRequestedHumanReview && " · AI 검토 요청을 교수가 확인한 항목"}</p>
+        <h4>근거 요약</h4>{card.evidence.filter(e => e.kind === "support").length ? <ul>{card.evidence.filter(e => e.kind === "support").map((e,i) => <li key={i}>{e.summary}<ul>{e.limitations.map((l,j) => <li key={j}>{limit(l)}</li>)}</ul></li>)}</ul> : <p>관찰 가능한 근거가 부족합니다.</p>}
+        <h4>반례</h4>{card.evidence.filter(e => e.kind === "counter").length ? <ul>{card.evidence.filter(e => e.kind === "counter").map((e,i) => <li key={i}>{e.summary}<ul>{e.limitations.map((l,j) => <li key={j}>{limit(l)}</li>)}</ul></li>)}</ul> : <p>이 범위에서 별도로 연결된 반례가 없습니다. 반례가 없음을 보장하지 않습니다.</p>}
+        <h4>관찰 한계</h4><ul>{card.limitations.map((l,i) => <li key={i}>{limit(l)}</li>)}</ul>
       </section>)}
-      <section><h2>검토 이견과 추가 한계</h2>{report.unresolvedIssues.length ? <ul>{report.unresolvedIssues.map((issue,i) => <li key={i}>{issue}</li>)}</ul> : <p>남은 모델 이견으로 기록된 항목은 없습니다.</p>}
+      <section><h3>검토 이견과 추가 한계</h3>{report.unresolvedIssues.length ? <ul>{report.unresolvedIssues.map((issue,i) => <li key={i}>{issue}</li>)}</ul> : <p>남은 모델 이견으로 기록된 항목은 없습니다.</p>}
         <ul>{report.reviewLimitations.map((l,i) => <li key={i}>{limit(l)}</li>)}</ul><p>관찰 불충분은 실패·낙제가 아닙니다. 오프라인 활동과 다른 도구의 대화는 이 자료로 판단하지 않습니다.</p></section>
       <footer><p>{report.correctionNotice}</p><p>서비스의 관련 자료는 수업 종료 후 달력 3개월 보관 정책을 따릅니다. 전달한 파일·종이의 관리와 정정은 별도로 확인하세요.</p></footer>
     </article>}

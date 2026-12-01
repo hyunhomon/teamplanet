@@ -1,0 +1,61 @@
+.workspace-overview { min-inline-size: 0; }
+
+.overview-actions { display: flex; flex-wrap: wrap; gap: .5rem; min-inline-size: 0; }
+
+.overview-metrics {
+  display: grid;
+  gap: .75rem;
+  margin-block: 1.5rem;
+}
+
+.overview-metrics > div {
+  display: grid;
+  gap: .5rem;
+  min-inline-size: 0;
+  padding: 1rem 1.25rem;
+  border: 1px solid var(--tp-line);
+  border-radius: var(--tp-radius);
+  background: var(--tp-surface);
+}
+
+.overview-metrics dt { color: var(--tp-muted); }
+.overview-metrics dd {
+  color: var(--tp-ink);
+  font-size: 1.5rem;
+  font-weight: 600;
+  line-height: 1.3;
+  letter-spacing: -.025em;
+  overflow-wrap: anywhere;
+}
+
+.overview-operations {
+  margin-block-end: 1.25rem;
+  padding: 1.25rem;
+  border: 1px solid var(--tp-line);
+  border-radius: var(--tp-panel-radius);
+  background: var(--tp-surface);
+}
+
+.overview-operations h2 { margin-block-end: .75rem; font-size: 1.125rem; font-weight: 600; }
+.overview-operations li + li { border-block-start: 1px solid var(--tp-line); }
+
+.overview-operation {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1.25rem;
+  min-block-size: 5.25rem;
+  padding-block: 1.25rem;
+  color: var(--tp-muted);
+}
+
+.overview-operation strong, .overview-operation strong + span { display: block; }
+.overview-operation strong { color: var(--tp-ink); font-weight: 600; }
+.overview-operation strong + span { margin-block-start: .375rem; line-height: 1.55; word-break: keep-all; overflow-wrap: anywhere; }
+.overview-arrow { flex: none; font-size: 1.125rem; }
+.overview-operation:hover .overview-arrow { color: var(--tp-primary); }
+
+@media (min-width: 40rem) {
+  .overview-metrics { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .overview-operations { padding: 1.5rem; }
+}

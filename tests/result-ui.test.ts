@@ -36,6 +36,37 @@ test("unknown fetch error never exposes upstream tokens or source text", async (
   const controller = new ResultController("run_00000000-0000-4000-8000-000000000022", () => {}, (async () => { throw Error("secret raw source"); }) as unknown as typeof fetch);
   await controller.load(); expect(controller.getSnapshot().error).not.toContain("secret");
 });
+
+test("closing the evidence pane drops the opened data and ignores late message responses", async () => {
+  const f = await resultFixture();
+  try {
+    const evidence = f.artifacts.evidence[0]!;
+    const messageId = evidence.messageIds[0]!;
+    const context = await f.call(`analysis-runs/${f.run.id}/messages/${messageId}`);
+    let release!: (response: Response) => void;
+    const lateResponse = new Promise<Response>(resolve => { release = resolve; });
+    let hold = false;
+    let signal: AbortSignal | null | undefined;
+    const fetcher = async (url: string | URL | Request, init?: RequestInit) => {
+      if (hold && String(url).endsWith(`/messages/${messageId}`)) {
+        signal = init?.signal;
+        return lateResponse;
+      }
+      return f.app.request(`https://synthetic${url}`, init, f.env);
+    };
+    const controller = new ResultController(f.run.id, () => {}, fetcher as typeof fetch);
+    await controller.load();
+    await controller.openEvidence(evidence.id);
+    hold = true;
+    const pending = controller.openMessage(messageId);
+    controller.dismissEvidence();
+    expect(signal?.aborted).toBe(true);
+    release(context);
+    await pending;
+    expect(controller.getSnapshot()).toMatchObject({ result: { runId: f.run.id }, evidence: null, context: null, busy: false });
+  } finally { f.sqlite.close(); }
+});
+
 test("session loss cannot revive the viewer", async () => {
   let expired = false;
   const controller = new ResultController("run_00000000-0000-4000-8000-000000000022", () => { expired = true; }, (async () => Response.json({}, { status: 401 })) as unknown as typeof fetch);
