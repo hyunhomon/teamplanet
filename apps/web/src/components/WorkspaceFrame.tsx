@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Button } from "@baro/ui";
 import type { WorkspaceView } from "../lib/setup";
+import { Button } from "./ui";
 import WorkspaceQuickJump from "./WorkspaceQuickJump";
 
 export const workspacePages = {
@@ -18,7 +18,6 @@ function MenuIcon({ path }: { path: string }) {
 }
 
 type WorkspaceFrameProps = {
-  brand: ReactNode;
   view: WorkspaceView;
   email: string;
   href(view: WorkspaceView): string;
@@ -26,7 +25,7 @@ type WorkspaceFrameProps = {
   children: ReactNode;
 };
 
-export function WorkspaceFrame({ brand, view, email, href, logout, children }: WorkspaceFrameProps) {
+export function WorkspaceFrame({ view, email, href, logout, children }: WorkspaceFrameProps) {
   const [menuOpen, setMenuOpen] = useState(false);
   const menuToggle = useRef<HTMLButtonElement>(null);
 
@@ -50,16 +49,19 @@ export function WorkspaceFrame({ brand, view, email, href, logout, children }: W
             <MenuIcon path={menuOpen ? "m6 6 12 12M18 6 6 18" : "M4 6h16M4 12h16M4 18h16"} />
             <span>{menuOpen ? "닫기" : "메뉴"}</span>
           </button>
-          <a className="workspace-mobile-brand" href="/" aria-label="TeamPlanet 홈"><img src="/teamplanet.svg" width="32" height="32" alt="" /></a>
+          <a className="workspace-mobile-brand" href="/" aria-label="TeamPlanet 홈"><span className="workspace-brand-mark"><img src="/teamplanet.svg" width="24" height="24" alt="" /></span></a>
           <span className="workspace-toolbar-label">교수 워크스페이스</span>
         </div>
         <div className="workspace-toolbar-actions">
-          <a className="workspace-public-link" href="/">소개 페이지 <span aria-hidden="true">↗</span></a>
+          <a className="workspace-public-link" href="/">소개 페이지 <span aria-hidden="true">→</span></a>
           <WorkspaceQuickJump href={href} />
         </div>
       </header>
       <aside className="workspace-sidebar" id="workspace-sidebar" data-expanded={menuOpen}>
-        <div className="workspace-sidebar-brand">{brand}<p>교수용</p></div>
+        <a className="workspace-sidebar-brand" href="/" aria-label="TeamPlanet 홈">
+          <span className="workspace-brand-mark"><img src="/teamplanet.svg" width="24" height="24" alt="" /></span>
+          <span><strong>TeamPlanet</strong><small>교수용 워크스페이스</small></span>
+        </a>
         <nav className="workspace-nav" aria-label="워크스페이스 메뉴">
           <ul>{menu.map(target => (
             <li key={target}><a href={href(target)} aria-current={view === target ? "page" : undefined}>{workspacePages[target].label}</a></li>

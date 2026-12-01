@@ -82,9 +82,14 @@ export async function runBrowserJourney({browser,base,db,provider,dir,restart}:{
   await page.setViewportSize({width:1280,height:900});
   console.log('PASS responsive workspace: keyboard menu, selected route and scoped team at 320px');
 
-  await page.keyboard.press('Control+k');
+  const jumpButton=page.getByRole('button',{name:'빠른 이동',exact:true});
   const quickJump=page.getByRole('dialog',{name:'빠른 이동',exact:true});
   const jumpSearch=quickJump.getByLabel('이동할 메뉴 검색',{exact:true});
+  await jumpButton.press('Control+k');
+  await jumpSearch.press('Control+k');
+  await quickJump.waitFor({state:'hidden'});
+  assert.ok(await jumpButton.evaluate(button=>document.activeElement===button),'The shortcut must close quick jump and restore focus');
+  await jumpButton.press('Control+k');
   await jumpSearch.fill('팀 분석');
   await jumpSearch.press('Enter');
   await page.getByRole('heading',{name:'팀 분석',exact:true,level:1}).waitFor();

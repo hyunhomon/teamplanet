@@ -1,5 +1,5 @@
 import { useEffect, useState, useSyncExternalStore, type SubmitEvent } from "react";
-import { Badge, Button, TextField } from "@baro/ui";
+import { Badge, Button, TextField } from "./ui";
 import { competencyLabels } from "@teamplanet/contracts";
 import { DashboardController, blockLabels, limitationLabels, runningStatuses, seoulDateTime, seoulInput, statusLabels } from "../lib/analysis-dashboard";
 import { setupLocation, workspaceFragment, workspaceHref } from "../lib/setup";

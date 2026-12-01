@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
-import { Button } from "@baro/ui";
+import { Combobox, ComboboxInput, ComboboxOption, ComboboxOptions, Dialog, DialogBackdrop, DialogPanel, DialogTitle } from "@headlessui/react";
+import { useEffect, useId, useRef, useState } from "react";
 import type { WorkspaceView } from "../lib/setup";
+import { Button } from "./ui";
 
 const destinations = [
   { view: "overview", label: "홈", description: "운영 현황과 다음 할 일" },
@@ -10,98 +11,86 @@ const destinations = [
   { view: "inquiries", label: "학생 문의", description: "문의 기한 설정과 답변" },
 ] as const;
 
-function SearchIcon() {
-  return <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5" /><path d="m16 16 4 4" /></svg>;
+const paths = {
+  search: "m21 21-4.5-4.5M19 11a8 8 0 1 1-16 0 8 8 0 0 1 16 0",
+  arrow: "M5 12h14m-6-6 6 6-6 6",
+  close: "m6 6 12 12M6 18 18 6",
+};
+
+function CommandIcon({ name }: { name: keyof typeof paths }) {
+  return <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={paths[name]} /></svg>;
 }
 
 export default function WorkspaceQuickJump({ href }: { href(view: WorkspaceView): string }) {
   const id = useId();
-  const dialog = useRef<HTMLDialogElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
-  const search = useRef<HTMLInputElement>(null);
-  const results = useRef<HTMLUListElement>(null);
-  const previousFocus = useRef<HTMLElement | null>(null);
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
-  const [activeIndex, setActiveIndex] = useState(0);
 
   const term = query.trim().normalize("NFC").toLowerCase();
   const matches = destinations.filter(({ label, description }) => `${label} ${description}`.toLowerCase().includes(term));
-  const active = matches[activeIndex];
-  const activeId = active ? `${id}-${active.view}` : undefined;
-
-  const show = useCallback((source?: HTMLElement) => {
-    const panel = dialog.current;
-    if (!panel || panel.open || document.querySelector('dialog[open], [role="dialog"][aria-modal="true"]')) return;
-    const focused = document.activeElement;
-    previousFocus.current = source ?? (focused instanceof HTMLElement && focused !== document.body ? focused : trigger.current);
-    setQuery("");
-    setActiveIndex(0);
-    panel.showModal();
-    setOpen(true);
-    search.current?.focus();
-  }, []);
 
   useEffect(() => {
-    function openWithShortcut(event: globalThis.KeyboardEvent) {
+    function openWithShortcut(event: KeyboardEvent) {
       if (event.defaultPrevented || event.isComposing || !(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey || event.key.toLowerCase() !== "k") return;
-      if (!dialog.current?.open && document.querySelector('dialog[open], [role="dialog"][aria-modal="true"]')) return;
+      if (open) {
+        event.preventDefault();
+        setOpen(false);
+        return;
+      }
+      if (document.querySelector('dialog[open], [role="dialog"][aria-modal="true"]')) return;
       event.preventDefault();
-      show();
+      if (document.activeElement === document.body) trigger.current?.focus();
+      setQuery("");
+      setOpen(true);
     }
     window.addEventListener("keydown", openWithShortcut);
     return () => window.removeEventListener("keydown", openWithShortcut);
-  }, [show]);
-
-  useEffect(() => {
-    if (!open || !activeId) return;
-    results.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: "nearest" });
-  }, [open, activeId]);
-
-  function handleClose() {
-    setOpen(false);
-    const opener = previousFocus.current;
-    previousFocus.current = null;
-    if (opener?.isConnected && opener !== document.activeElement) opener.focus();
-  }
-
-  function navigateWithKeys(event: KeyboardEvent<HTMLInputElement>) {
-    if (event.nativeEvent.isComposing || !matches.length) return;
-    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-      event.preventDefault();
-      const step = event.key === "ArrowDown" ? 1 : -1;
-      setActiveIndex((activeIndex + step + matches.length) % matches.length);
-    } else if (event.key === "Enter" && active) {
-      event.preventDefault();
-      window.location.assign(href(active.view));
-    }
-  }
+  }, [open]);
 
   return <>
-    <Button ref={trigger} variant="ghost" className="workspace-quick-jump-trigger" aria-haspopup="dialog" aria-expanded={open} aria-controls={`${id}-dialog`} aria-keyshortcuts="Control+K Meta+K" onClick={event => show(event.currentTarget)}>
-      <SearchIcon /> 빠른 이동 <kbd aria-hidden="true">Ctrl / ⌘ K</kbd>
+    <Button ref={trigger} variant="ghost" className="workspace-quick-jump-trigger" aria-label="빠른 이동" aria-haspopup="dialog" aria-expanded={open} aria-controls={open ? id : undefined} aria-keyshortcuts="Control+K Meta+K" onClick={() => { setQuery(""); setOpen(true); }}>
+      <CommandIcon name="search" />
+      <span>빠른 이동</span>
+      <kbd aria-hidden="true">Ctrl / ⌘ K</kbd>
     </Button>
-    <dialog ref={dialog} id={`${id}-dialog`} className="workspace-quick-jump-dialog" aria-labelledby={`${id}-title`} onClose={handleClose}>
-      <div className="workspace-quick-jump-panel">
-        <header className="workspace-quick-jump-heading">
-          <h2 id={`${id}-title`}>빠른 이동</h2>
-          <Button variant="ghost" size="icon" className="workspace-quick-jump-close" aria-label="빠른 이동 닫기" onClick={() => dialog.current?.close()}><span aria-hidden="true">×</span></Button>
-        </header>
-        <div className="workspace-quick-jump-search">
-          <SearchIcon />
-          <input ref={search} type="text" role="combobox" aria-label="이동할 메뉴 검색" aria-autocomplete="list" aria-controls={`${id}-results`} aria-expanded={open && matches.length > 0} aria-activedescendant={open ? activeId : undefined} autoComplete="off" placeholder="찾고 싶은 메뉴를 입력하세요" value={query} onChange={event => { setQuery(event.target.value); setActiveIndex(0); }} onKeyDown={navigateWithKeys} />
-        </div>
-        <ul ref={results} id={`${id}-results`} className="workspace-quick-jump-results" role="listbox" aria-label="이동할 메뉴">
-          {matches.map(({ view, label, description }, index) => <li key={view} role="presentation">
-            <a id={`${id}-${view}`} className="workspace-quick-jump-option" href={href(view)} role="option" aria-selected={index === activeIndex} tabIndex={-1}>
-              <span><strong>{label}</strong><span>{description}</span></span>
-              <span aria-hidden="true">→</span>
-            </a>
-          </li>)}
-        </ul>
-        {matches.length === 0 && <p className="workspace-quick-jump-empty" role="status">일치하는 메뉴가 없습니다.</p>}
-        <footer className="workspace-quick-jump-hints" aria-hidden="true"><span>↑ ↓ 이동</span><span>Enter 선택</span><span>Esc 닫기</span></footer>
+    <Dialog id={id} open={open} onClose={setOpen} className="workspace-quick-jump-dialog">
+      <DialogBackdrop className="workspace-quick-jump-backdrop" />
+      <div className="workspace-quick-jump-position">
+        <DialogPanel className="workspace-quick-jump-panel" onKeyDownCapture={event => {
+          if (event.key !== "Escape" || event.nativeEvent.isComposing) return;
+          event.preventDefault();
+          event.stopPropagation();
+          setOpen(false);
+        }}>
+          <header className="workspace-quick-jump-heading">
+            <DialogTitle as="h2">빠른 이동</DialogTitle>
+            <Button variant="ghost" className="workspace-quick-jump-close" aria-label="빠른 이동 닫기" onClick={() => setOpen(false)}>
+              <CommandIcon name="close" />
+            </Button>
+          </header>
+          <Combobox<WorkspaceView> immediate onChange={view => {
+            if (!view) return;
+            setOpen(false);
+            window.location.assign(href(view));
+          }}>
+            <div className="workspace-quick-jump-search">
+              <CommandIcon name="search" />
+              <ComboboxInput aria-label="이동할 메뉴 검색" autoFocus autoComplete="off" className="workspace-quick-jump-input" placeholder="메뉴 이름을 입력하세요" onChange={event => setQuery(event.target.value)} />
+            </div>
+            <ComboboxOptions static modal={false} className="workspace-quick-jump-results" aria-label="이동할 메뉴">
+              {matches.map(({ view, label, description }) => (
+                <ComboboxOption key={view} value={view} className="workspace-quick-jump-option">
+                  <span>{label}<small>{description}</small></span>
+                  <CommandIcon name="arrow" />
+                </ComboboxOption>
+              ))}
+            </ComboboxOptions>
+            {matches.length === 0 && <p className="workspace-quick-jump-empty" role="status">일치하는 메뉴가 없습니다.</p>}
+          </Combobox>
+          <footer className="workspace-quick-jump-hints" aria-hidden="true"><span>↑ ↓ 이동</span><span>Enter 선택</span><span>Esc 닫기</span></footer>
+        </DialogPanel>
       </div>
-    </dialog>
+    </Dialog>
   </>;
 }

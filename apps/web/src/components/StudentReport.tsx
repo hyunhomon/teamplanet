@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { Button } from "@baro/ui";
+import { Button } from "./ui";
 import { competencyLabels, studentReportSchema, type StudentReport } from "@teamplanet/contracts";
 import { judgementLabels } from "../lib/results";
 import { limitationLabels } from "../lib/analysis-dashboard";

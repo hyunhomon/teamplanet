@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
-import { Badge, Button } from "@baro/ui";
+import { Badge, Button } from "./ui";
 import { competencyLabels, type ResultResponse } from "@teamplanet/contracts";
 import { ResultController, judgementLabels } from "../lib/results";
 import { limitationLabels } from "../lib/analysis-dashboard";

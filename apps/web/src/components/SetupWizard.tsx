@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type SubmitEvent } from "react";
-import { Badge, Button, TextField } from "@baro/ui";
+import { Badge, Button, TextField } from "./ui";
 import {
   courseSchema, createCourseSchema, createStudentSchema, studentSchema, createTeamSchema, teamSchema,
   coursePilotSchema, coursePilotResponseSchema, setTeamMemberSchema, teamMemberSchema,

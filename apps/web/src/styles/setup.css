@@ -24,9 +24,10 @@
 
 .setup-choice {
   display: grid;
-  gap: .375rem;
+  gap: .5rem;
   min-inline-size: 0;
-  font-weight: 650;
+  color: var(--tp-muted);
+  font-weight: 500;
 }
 
 .setup-choice select {
@@ -34,7 +35,7 @@
   min-width: 0;
   min-height: var(--tp-control);
   padding: .625rem .875rem;
-  border: 1px solid var(--tp-outline);
+  border: 1px solid var(--tp-line);
   border-radius: var(--tp-radius);
   background: var(--tp-canvas);
   color: var(--tp-ink);
@@ -58,16 +59,16 @@
 
 .setup-task {
   min-width: 0;
-  margin-block-end: clamp(1rem, 2.5vw, 1.75rem);
-  padding: clamp(1rem, 3vw, 1.875rem);
+  margin-block-end: 1.25rem;
+  padding: clamp(1rem, 2.5vw, 1.5rem);
   border: 1px solid var(--tp-line);
-  border-radius: .875rem;
+  border-radius: var(--tp-panel-radius);
   background: var(--tp-surface);
 }
 
 .setup-task :is(h2, h3) {
   color: var(--tp-ink);
-  font-weight: 740;
+  font-weight: 600;
   line-height: 1.35;
   scroll-margin-top: 7rem;
   word-break: keep-all;
@@ -75,7 +76,7 @@
 
 .setup-task h2 {
   margin: 0 0 .625rem;
-  font-size: clamp(1.25rem, 2.25vw, 1.5rem);
+  font-size: 1.25rem;
   letter-spacing: -.025em;
 }
 
@@ -122,13 +123,6 @@
   gap: .75rem;
 }
 
-.setup-view .baro-badge {
-  min-height: 2rem;
-  padding-inline: .625rem;
-  font-size: var(--tp-body);
-  line-height: 1.35;
-}
-
 .setup-edit, .setup-edit fieldset {
   min-inline-size: 0;
 }
@@ -145,7 +139,7 @@
   gap: .875rem;
 }
 
-.setup-edit .baro-button {
+.setup-edit .ds-button {
   justify-self: start;
 }
 
@@ -159,12 +153,6 @@
 .setup-fields:has(> :only-child) {
   max-inline-size: 32rem;
 }
-
-.setup-edit :is(.baro-label, .baro-input) {
-  font-size: var(--tp-body);
-}
-
-.setup-edit .baro-input:enabled { background: var(--tp-canvas); }
 
 .setup-subtask {
   margin-block-start: 1.75rem;
@@ -244,7 +232,7 @@
   width: 1.25rem;
   height: 1.25rem;
   margin: .2rem 0 0;
-  accent-color: var(--tp-primary);
+  accent-color: var(--tp-primary-solid);
 }
 
 .setup-check strong + span {
@@ -254,10 +242,12 @@
 .setup-view .setup-reasons {
   margin-block: 1rem;
   padding: .75rem 1rem;
-  border-inline-start: 3px solid var(--baro-warning);
-  background: var(--baro-warning-container);
-  color: var(--baro-on-warning-container);
+  border: 1px solid color-mix(in srgb, var(--tp-warning) 25%, transparent);
+  border-radius: var(--tp-radius);
+  background: color-mix(in srgb, var(--tp-warning) 10%, transparent);
+  color: var(--tp-warning);
 }
+.setup-task .setup-reasons p { color: inherit; }
 
 .setup-reasons ul {
   margin: 0;
@@ -303,7 +293,7 @@
   max-inline-size: 43rem;
 }
 
-.setup-participant-work > .baro-button {
+.setup-participant-work > .ds-button {
   justify-self: start;
 }
 

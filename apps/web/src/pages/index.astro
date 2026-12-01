@@ -20,7 +20,7 @@ const steps = [
     <link rel="icon" href="/teamplanet.svg" type="image/svg+xml" />
     <title>TeamPlanet · 팀 프로젝트 피드백</title>
   </head>
-  <body class="public-home" data-baro-theme="dark">
+  <body class="public-home">
     <a class="skip-link" href="#main-content">본문으로 이동</a>
     <header class="public-masthead">
       <div class="public-frame public-masthead-inner">
@@ -30,19 +30,16 @@ const steps = [
     </header>
     <main class="public-frame" id="main-content" tabindex="-1">
       <section class="public-hero" aria-labelledby="public-title">
-        <div>
-          <h1 id="public-title">팀의 대화에서<br /><span>협업의 근거를 찾으세요.</span></h1>
-          <p>참가자 전원이 동의한 공식 Slack 채널의 대화를 바탕으로 협업 과정을 살펴보세요. 원문 근거를 확인하고 다음 프로젝트를 위한 피드백을 전할 수 있습니다.</p>
-          <a href="/login" class="public-cta">교수 워크스페이스 로그인 <span aria-hidden="true">→</span></a>
-        </div>
-        <img class="public-hero-mark" src="/teamplanet.svg" alt="" width="224" height="224" />
+        <h1 id="public-title">팀의 대화에서<br /><span>협업의 근거를 찾으세요.</span></h1>
+        <p>참가자 전원이 동의한 공식 Slack 채널의 대화를 바탕으로 협업 과정을 살펴보세요. 원문 근거를 확인하고 다음 프로젝트를 위한 피드백을 전할 수 있습니다.</p>
+        <a href="/login" class="button primary public-cta">교수 워크스페이스 로그인 <span aria-hidden="true">→</span></a>
       </section>
       <section class="public-guide" aria-labelledby="public-guide-title">
         <h2 id="public-guide-title">교수 이용 방법</h2>
         <ul>
           {steps.map(step => (
             <li class="public-guide-row">
-              <span>{step.area}</span>
+              <span class="ds-badge">{step.area}</span>
               <div><h3>{step.title}</h3><p>{step.text}</p></div>
             </li>
           ))}

@@ -1,5 +1,5 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
-import { Button } from "@baro/ui";
+import { Button } from "./ui";
 import { StudentConsentController } from "../lib/student-consent";
 
 export default function StudentConsent() {

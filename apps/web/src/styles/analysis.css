@@ -11,15 +11,15 @@
 .analysis-dashboard h4,
 .analysis-dashboard h5,
 .analysis-dashboard h6 {
-  font-weight: 750;
+  font-weight: 600;
   line-height: 1.35;
   letter-spacing: -.03em;
   word-break: keep-all;
   overflow-wrap: anywhere;
 }
 
-.analysis-dashboard h2 { font-size: clamp(1.375rem, 2.5vw, 1.75rem); }
-.analysis-dashboard h3 { font-size: 1.25rem; }
+.analysis-dashboard h2 { font-size: 1.25rem; }
+.analysis-dashboard h3 { font-size: 1.125rem; }
 .analysis-dashboard h4 { font-size: 1.125rem; }
 .analysis-dashboard p { margin-block: .625rem; }
 .analysis-dashboard .field-help, .analysis-meta { color: var(--tp-muted); }
@@ -39,22 +39,21 @@
   flex: 1 1 19rem;
   max-inline-size: 34rem;
   min-inline-size: 0;
-  gap: .375rem;
-  font-weight: 650;
+  gap: .5rem;
+  color: var(--tp-muted);
+  font-weight: 500;
 }
 
 .analysis-team-label select { width: 100%; }
 .analysis-dashboard :is(select, input, textarea):enabled:not([type="checkbox"], [type="radio"]) { background: var(--tp-canvas); }
-.analysis-dashboard .baro-button, .student-report-page .baro-button { padding-inline: 1rem; }
-.analysis-dashboard .baro-button[data-variant="secondary"], .student-report-page .baro-button[data-variant="secondary"] { border-color: var(--tp-outline); }
 .analysis-dashboard > :is(.form-notice, .form-error) { margin-block-start: 1rem; }
 
 .analysis-empty, .analysis-section {
   min-inline-size: 0;
-  margin-block-end: clamp(1rem, 2.5vw, 1.75rem);
-  padding: clamp(1rem, 3vw, 1.875rem);
+  margin-block-end: 1.25rem;
+  padding: clamp(1rem, 2.5vw, 1.5rem);
   border: 1px solid var(--tp-line);
-  border-radius: .875rem;
+  border-radius: var(--tp-panel-radius);
   background: var(--tp-surface);
 }
 
@@ -84,13 +83,13 @@
 
 .analysis-facts > div + div { border-top: 1px solid var(--tp-line); }
 .analysis-facts dt { color: var(--tp-muted); font-weight: 650; }
-.analysis-facts dd .baro-badge { margin-inline-start: .375rem; }
+.analysis-facts dd .ds-badge { margin-inline-start: .375rem; }
 .analysis-period-form { margin-block: 1.375rem .75rem; }
 .analysis-period-form legend { margin-block-end: .75rem; font-weight: 700; }
 .analysis-period-form fieldset { max-inline-size: 45rem; }
 .analysis-period { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; }
 .analysis-period input { width: 100%; }
-.analysis-period-form .baro-button { margin-top: .375rem; }
+.analysis-period-form .ds-button { margin-top: .375rem; }
 .analysis-preview, .analysis-recovery {
   margin-block: 1.25rem;
   padding: clamp(.875rem, 2.5vw, 1.5rem);
@@ -102,20 +101,24 @@
 .analysis-recovery { background: var(--tp-soft); }
 
 .analysis-preview .button { margin-block: .5rem; }
-.analysis-preview > .baro-button { margin-top: .75rem; }
+.analysis-preview > .ds-button { margin-top: .75rem; }
 .analysis-preview .field-help { margin-block: .75rem; }
-.analysis-blocks { color: var(--baro-danger); }
+.analysis-blocks { color: var(--tp-danger); }
 .analysis-metrics {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: .75rem;
   margin: 1rem 0;
-  border-block: 1px solid var(--tp-line);
 }
 
-.analysis-metrics > div { padding: .75rem .625rem; }
-.analysis-metrics > div + div { border-inline-start: 1px solid var(--tp-line); }
-.analysis-metrics dt { color: var(--tp-muted); font-weight: 650; }
-.analysis-metrics dd { margin-top: .25rem; font-size: 1.5rem; font-weight: 740; font-variant-numeric: tabular-nums; }
+.analysis-metrics > div {
+  padding: .875rem 1rem;
+  border: 1px solid var(--tp-line);
+  border-radius: var(--tp-radius);
+  background: var(--tp-surface);
+}
+.analysis-metrics dt { color: var(--tp-muted); }
+.analysis-metrics dd { margin-top: .25rem; font-size: 1.5rem; font-weight: 600; font-variant-numeric: tabular-nums; }
 .analysis-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .625rem; }
 .analysis-stages {
   display: flex;
@@ -139,15 +142,21 @@
   font-weight: 750;
 }
 
-.analysis-history { margin-block: .875rem 0; }
+.analysis-history {
+  margin-block: .875rem 0;
+  overflow: clip;
+  border: 1px solid var(--tp-line);
+  border-radius: var(--tp-panel-radius);
+  background: var(--tp-surface);
+}
 .analysis-history li {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: .25rem .75rem;
-  padding: .625rem .75rem;
-  border-top: 1px solid var(--tp-line);
+  padding: .625rem 1.25rem;
 }
+.analysis-history li + li { border-top: 1px solid var(--tp-line); }
 
 .analysis-history li[data-current="true"] { background: var(--tp-soft); }
 .analysis-history li:not([data-current="true"]):hover { background: var(--tp-raised); }
@@ -206,7 +215,7 @@
   background: var(--tp-raised);
 }
 
-.result-evidence-heading .baro-button { padding-inline: .625rem; }
+.result-evidence-heading .ds-button { padding-inline: .625rem; }
 .result-evidence-body { padding: .5rem var(--evidence-gutter) var(--evidence-gutter); }
 
 @container result-viewer (min-width: 44rem) {
@@ -279,7 +288,7 @@
 .student-report-page p { margin-block: .625rem; }
 .report-controls { padding-bottom: 1.75rem; border-bottom: 1px solid var(--tp-line); }
 .report-controls .check-label { margin-top: .625rem; align-items: flex-start; }
-.report-controls .baro-button { margin-block: .375rem; }
+.report-controls .ds-button { margin-block: .375rem; }
 .report-document {
   margin-top: 1.75rem;
   padding: clamp(1rem, 4vw, 2rem);
@@ -311,8 +320,6 @@
 @media (max-width: 36rem) {
   .analysis-facts > div, .analysis-period, .report-metadata { grid-template-columns: minmax(0, 1fr); }
   .analysis-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .analysis-metrics > div:nth-child(odd) { border-inline-start: 0; }
-  .analysis-metrics > div:nth-child(n + 3) { border-top: 1px solid var(--tp-line); }
   .analysis-history-link { flex-basis: 100%; }
   .result-reference-grid { grid-template-columns: minmax(0, 1fr); }
   .result-assessment { padding-inline-start: .625rem; }
@@ -321,22 +328,22 @@
 @page {
   size: A4;
   margin: 16mm 18mm;
-  @top-left { content: "TeamPlanet - 학생 피드백"; font: 8pt "Malgun Gothic", sans-serif; color: #47594e; }
-  @bottom-right { content: counter(page) " / " counter(pages); font: 8pt sans-serif; color: #47594e; }
+  @top-left { content: "TeamPlanet - 학생 피드백"; font: 8pt "Malgun Gothic", sans-serif; color: #535565; }
+  @bottom-right { content: counter(page) " / " counter(pages); font: 8pt sans-serif; color: #535565; }
 }
 
 @media print {
   :root:has(.report-shell), .report-shell {
-    --tp-ink: #111714;
+    --tp-ink: #111216;
     color-scheme: light;
     color: var(--tp-ink);
     background: #fff;
   }
   .report-shell {
-    --tp-primary: #203029;
-    --tp-muted: #47594e;
-    --tp-line: #d0d5d2;
-    --tp-soft: #f2f5f3;
+    --tp-primary: #413181;
+    --tp-muted: #535565;
+    --tp-line: #d3d3dc;
+    --tp-soft: #f3f1fa;
   }
   .student-report-page { max-inline-size: none; margin: 0; padding: 0; }
   .report-controls, .report-masthead, .workspace-page { display: none !important; }

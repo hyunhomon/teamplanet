@@ -4,6 +4,7 @@ import SetupWizard from "./SetupWizard";
 import AnalysisDashboard from "./AnalysisDashboard";
 import { WorkspaceAuthFrame, WorkspaceFrame, workspacePages } from "./WorkspaceFrame";
 import WorkspaceOverview from "./WorkspaceOverview";
+import { Button, Input } from "./ui";
 import { setupLocation, workspaceFragment, workspaceHref, type WorkspaceView } from "../lib/setup";
 
 const secondsUntil = (at: number, now: number) => Math.max(0, Math.ceil((at - now) / 1000));
@@ -80,7 +81,7 @@ export default function ProfessorWorkspace({ children: brand }: { children: Reac
     const { view } = location;
     const currentScope = scope ?? { courseId: location.courseId, teamId: location.teamId };
     const navigate = (target: WorkspaceView) => workspaceHref(target, target === view ? { ...currentScope, runId: location.runId, outcome: location.outcome } : currentScope);
-    return <WorkspaceFrame brand={brand} view={view} email={state.session.professor.email} href={navigate} logout={() => void logout()}>
+    return <WorkspaceFrame view={view} email={state.session.professor.email} href={navigate} logout={() => void logout()}>
       {view === "overview" ? <WorkspaceOverview scope={currentScope} onSignedOut={signedOut} /> : view === "analysis"
         ? <AnalysisDashboard professorId={state.session.professor.id} onSignedOut={signedOut} onScopeChange={setScope} />
         : <SetupWizard view={view} onSignedOut={signedOut} onScopeChange={setScope} />}
@@ -99,9 +100,9 @@ export default function ProfessorWorkspace({ children: brand }: { children: Reac
       <h1 id="unavailable-title">{state.phase === "logout_failed" ? "로그아웃을 완료하지 못했습니다" : "로그인 상태를 확인하지 못했습니다"}</h1>
       <p className="form-error" role="alert">{state.error}</p>
       {state.phase === "logout_failed" && <p>화면의 계정 정보는 지웠지만 서버의 세션 종료는 확인되지 않았습니다. 로그아웃을 다시 시도해 주세요.</p>}
-      <button className="button primary" disabled={retrySeconds > 0} onClick={() => void (state.phase === "logout_failed" ? logout() : controller.checkSession())}>
+      <Button disabled={retrySeconds > 0} onClick={() => void (state.phase === "logout_failed" ? logout() : controller.checkSession())}>
         {retrySeconds > 0 ? `${retrySeconds}초 후 다시 시도` : state.phase === "logout_failed" ? "로그아웃 다시 시도" : "다시 확인"}
-      </button>
+      </Button>
       <a className="text-link" href="/">소개 화면으로</a>
     </section>
   </WorkspaceAuthFrame>;
@@ -115,31 +116,31 @@ export default function ProfessorWorkspace({ children: brand }: { children: Reac
       {state.phase === "signed_out" ? (
         <form onSubmit={requestCode} aria-busy={busy}>
           <label htmlFor="email">교수 이메일</label>
-          <input ref={emailInput} id="email" name="email" type="email" autoComplete="email" maxLength={254} required
+          <Input ref={emailInput} id="email" name="email" type="email" autoComplete="email" maxLength={254} required
             value={email} onChange={event => setEmail(event.target.value)} readOnly={busy}
             aria-describedby={state.error ? "auth-error" : "email-help"} />
           <p id="email-help" className="field-help">파일럿에 등록된 이메일을 사용해 주세요.</p>
-          <button className="button primary" type="submit" disabled={busy || retrySeconds > 0}>
+          <Button type="submit" disabled={busy || retrySeconds > 0}>
             {busy ? "인증 코드 요청 중…" : retrySeconds > 0 ? `${retrySeconds}초 후 요청 가능` : "인증 코드 받기"}
-          </button>
+          </Button>
         </form>
       ) : (
         <>
           <form onSubmit={verifyCode} aria-busy={busy}>
             <label htmlFor="otp">인증 코드 6자리</label>
-            <input ref={codeInput} className="otp-input" id="otp" name="code" type="text" inputMode="numeric" autoComplete="one-time-code"
+            <Input ref={codeInput} className="otp-input" id="otp" name="code" type="text" inputMode="numeric" autoComplete="one-time-code"
               pattern="[0-9]{6}" minLength={6} maxLength={6} required value={code}
               onChange={event => setCode(event.target.value.replace(/[^0-9]/g, ""))} readOnly={busy || expiredCode}
               aria-describedby={`code-help${state.error ? " auth-error" : ""}`} />
             <p id="code-help" className="field-help">{expiredCode ? "인증 코드가 만료되었습니다. 새 코드를 요청해 주세요." : `유효 시간 ${Math.floor(expiresSeconds / 60)}분 ${expiresSeconds % 60}초`}</p>
-            <button className="button primary" type="submit" disabled={busy || expiredCode || retrySeconds > 0}>
+            <Button type="submit" disabled={busy || expiredCode || retrySeconds > 0}>
               {state.pending === "verify" ? "로그인 확인 중…" : retrySeconds > 0 ? `${retrySeconds}초 후 확인 가능` : "로그인"}
-            </button>
+            </Button>
           </form>
           <div className="auth-actions">
-            <button className="button secondary" type="button" disabled={busy || resendSeconds > 0} onClick={() => { setCode(""); void controller.requestCode(state.email); }}>
+            <Button variant="secondary" disabled={busy || resendSeconds > 0} onClick={() => { setCode(""); void controller.requestCode(state.email); }}>
               {state.pending === "request" ? "인증 코드 요청 중…" : resendSeconds > 0 ? `${resendSeconds}초 후 재전송` : "인증 코드 재전송"}
-            </button>
+            </Button>
             <button className="text-button" type="button" onClick={() => { setCode(""); controller.changeEmail(); }}>다른 이메일 사용</button>
           </div>
         </>

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Button, TextareaField } from "@baro/ui";
+import { Button, TextareaField } from "./ui";
 import { consentTokenSchema, inquirySchema, inquiryStudentViewSchema, type InquiryStudentView } from "@teamplanet/contracts";
 import { inquiryRequest } from "../lib/inquiries";
 

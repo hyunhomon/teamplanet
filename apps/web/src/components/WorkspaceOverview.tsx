@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
-import { Button } from "@baro/ui";
 import { workspaceHref } from "../lib/setup";
 import { readWorkspaceOverview, WorkspaceOverviewSessionExpired, type WorkspaceOverviewMetrics } from "../lib/workspace-overview";
+import { Button } from "./ui";
 
 const operations = [
   { view: "setup", title: "수업 설정", description: "수업과 팀을 등록하고 공식 Slack 채널을 연결합니다." },
@@ -48,14 +48,14 @@ export default function WorkspaceOverview({ scope, onSignedOut }: Props) {
   const fallback = pending ? "확인 중" : "확인 불가";
 
   return <div className="workspace-overview">
-    <header className="overview-heading">
+    <header className="workspace-heading">
       <div>
         <h1 id="workspace-title">교수 워크스페이스</h1>
         <p>수업 운영 상태를 확인하고 필요한 업무로 이동하세요.</p>
       </div>
       <div className="overview-actions">
         <Button variant="secondary" disabled={pending} onClick={() => { setMetrics(null); setAttempt(count => count + 1); }}>새로고침</Button>
-        <a className="button primary" href={workspaceHref("analysis", scope)}>
+        <a className="ds-button ds-button-primary" href={workspaceHref("analysis", scope)}>
           팀 대화 분석하기 <span aria-hidden="true">→</span>
         </a>
       </div>
@@ -64,7 +64,7 @@ export default function WorkspaceOverview({ scope, onSignedOut }: Props) {
     <dl className="overview-metrics" aria-label="수업 운영 상태" aria-busy={pending} aria-live="polite">
       <div><dt>수업 수</dt><dd>{metrics?.courseCount ?? fallback}</dd></div>
       <div><dt>팀 수</dt><dd>{metrics?.teamCount ?? fallback}</dd></div>
-      <div><dt>Slack 연결</dt><dd data-connected={metrics?.slackStatus === "connected"}>{metrics?.slackStatus ? connectionLabels[metrics.slackStatus] : fallback}</dd></div>
+      <div><dt>Slack 연결</dt><dd>{metrics?.slackStatus ? connectionLabels[metrics.slackStatus] : fallback}</dd></div>
     </dl>
 
     <section className="overview-operations" aria-labelledby="overview-operations-title">
