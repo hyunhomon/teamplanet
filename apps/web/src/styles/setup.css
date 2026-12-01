@@ -36,14 +36,16 @@
   padding: .625rem .875rem;
   border: 1px solid var(--tp-outline);
   border-radius: var(--tp-radius);
-  background: white;
+  background: var(--tp-surface);
   color: var(--tp-ink);
   font: inherit;
 }
 
 .setup-choice select:disabled {
-  background: var(--tp-soft);
+  border-color: var(--tp-line);
+  background: var(--tp-canvas);
   color: var(--tp-muted);
+  cursor: not-allowed;
 }
 
 .setup-feedback:not(:empty), .setup-view > :is(.form-error, .form-notice) {
@@ -170,7 +172,7 @@
   margin: 1rem 0;
   padding: .875rem 1rem;
   border-radius: var(--tp-radius);
-  background: var(--tp-soft);
+  background: var(--tp-surface);
 }
 
 .setup-facts dd {
@@ -205,12 +207,21 @@
   padding: .625rem .75rem;
   border: 1px solid var(--tp-line);
   border-radius: var(--tp-radius);
-  background: white;
+  background: var(--tp-surface);
+}
+
+.setup-check:hover:has(input:enabled) {
+  background: var(--tp-raised);
 }
 
 .setup-check:has(input:checked) {
   border-color: var(--tp-primary);
   background: var(--tp-soft);
+}
+
+.setup-check:has(input:disabled), .setup-participant .consent-invitation .check-label:has(input:disabled) {
+  cursor: not-allowed;
+  color: var(--tp-muted);
 }
 
 .setup-check :is(strong, span) {
@@ -232,8 +243,9 @@
 .setup-view .setup-reasons {
   margin-block: 1rem;
   padding: .75rem 1rem;
-  border-inline-start: 3px solid var(--tp-primary);
-  background: var(--tp-soft);
+  border-inline-start: 3px solid var(--baro-warning);
+  background: var(--baro-warning-container);
+  color: var(--baro-on-warning-container);
 }
 
 .setup-reasons ul {
@@ -284,12 +296,13 @@
 .setup-participant-work .consent-invitation {
   padding: 1rem;
   border-radius: var(--tp-radius);
-  background: var(--tp-soft);
+  background: var(--tp-surface);
 }
 
 .setup-participant-work .consent-invitation img {
   max-width: 100%;
   height: auto;
+  background: var(--tp-white);
 }
 
 .setup-participant-work .consent-invitation a {

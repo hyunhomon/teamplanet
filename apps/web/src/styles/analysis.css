@@ -97,7 +97,7 @@
 .analysis-preview .button { margin-block: .5rem; }
 .analysis-preview > .baro-button { margin-top: .75rem; }
 .analysis-preview .field-help { margin-block: .75rem; }
-.analysis-blocks { color: #7d3025; }
+.analysis-blocks { color: var(--baro-danger); }
 .analysis-metrics {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -181,8 +181,9 @@
 .result-context article {
   margin-block: .75rem;
   padding: .875rem;
+  border: 1px solid var(--tp-line);
   border-radius: var(--tp-radius);
-  background: var(--tp-white);
+  background: var(--tp-surface);
 }
 
 .result-context article header { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .25rem .75rem; }
@@ -208,6 +209,7 @@
   max-inline-size: 56rem;
   margin-inline: auto;
   padding: clamp(1rem, 4vw, 2.5rem) var(--tp-gutter) 4rem;
+  color: var(--tp-ink);
   font-size: var(--tp-body);
   line-height: 1.7;
   overflow-wrap: anywhere;
@@ -227,7 +229,13 @@
 .report-controls { padding-bottom: 1.75rem; border-bottom: 1px solid var(--tp-line); }
 .report-controls .check-label { margin-top: .625rem; align-items: flex-start; }
 .report-controls .baro-button { margin-block: .375rem; }
-.report-document { margin-top: 1.75rem; }
+.report-document {
+  margin-top: 1.75rem;
+  padding: clamp(1rem, 4vw, 2rem);
+  border: 1px solid var(--tp-line);
+  border-radius: var(--tp-radius);
+  background: var(--tp-surface);
+}
 .report-document .report-brand { display: inline-block; color: var(--tp-primary); font-weight: 750; }
 .report-document h3 { font-size: 1.375rem; font-weight: 750; line-height: 1.35; }
 .report-document h4 { margin-top: .875rem; font-size: 1.0625rem; font-weight: 750; }
@@ -267,10 +275,22 @@
 }
 
 @media print {
-  :root, body { color: black; background: white; }
+  :root:has(.report-shell), .report-shell {
+    --tp-ink: #111714;
+    color-scheme: light;
+    color: var(--tp-ink);
+    background: #fff;
+  }
+  .report-shell {
+    --tp-primary: #203029;
+    --tp-muted: #47594e;
+    --tp-line: #d0d5d2;
+    --tp-soft: #f2f5f3;
+  }
   .student-report-page { max-inline-size: none; margin: 0; padding: 0; }
   .report-controls, .report-masthead, .workspace-page { display: none !important; }
-  .report-document { display: none; margin: 0; }
+  .report-document, .report-print-guard { color: var(--tp-ink); }
+  .report-document { display: none; margin: 0; padding: 0; border: 0; border-radius: 0; background: transparent; }
   .report-print-guard { display: block; }
   .print-authorized .report-document { display: block; }
   .print-authorized .report-print-guard { display: none; }
