@@ -161,19 +161,60 @@
 .analysis-history-link:disabled { cursor: not-allowed; }
 .analysis-current-run { color: var(--tp-primary); font-weight: 650; }
 
+.result-viewer { container: result-viewer / inline-size; }
 .result-student { margin-top: 1.5rem; padding-top: 1.25rem; border-top: 1px solid var(--tp-line); }
 .result-assessment { margin-block: 1rem; padding: 1rem 0 .5rem 1rem; border-inline-start: 2px solid var(--tp-line); }
+.result-assessment[data-evidence-open="true"] { border-inline-start-color: var(--tp-primary); }
+.result-assessment-main { min-inline-size: 0; }
 .result-assessment .analysis-section-heading { justify-content: flex-start; }
 .result-reference-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; margin-block: 1rem; }
 .result-references h5 { margin-block-end: .375rem; }
 .result-references p { color: var(--tp-muted); }
 .result-evidence-trigger[data-active="true"] { background: var(--tp-soft); color: var(--tp-primary); }
 .result-evidence {
-  margin-block: 1rem;
-  padding: clamp(.875rem, 2.5vw, 1.375rem);
+  --evidence-gutter: clamp(.875rem, 2.5vw, 1.375rem);
+  min-inline-size: 0;
+  margin-top: 1rem;
   border: 1px solid var(--tp-line);
   border-radius: var(--tp-radius);
-  background: var(--tp-soft);
+  background: var(--tp-raised);
+}
+
+.result-evidence-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 .5rem;
+  padding: .375rem var(--evidence-gutter);
+  border-bottom: 1px solid var(--tp-line);
+  border-start-start-radius: inherit;
+  border-start-end-radius: inherit;
+  background: var(--tp-raised);
+}
+
+.result-evidence-heading .baro-button { padding-inline: .625rem; }
+.result-evidence-body { padding: .5rem var(--evidence-gutter) var(--evidence-gutter); }
+
+@container result-viewer (min-width: 44rem) {
+  .result-assessment[data-evidence-open="true"] {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, .94fr);
+    align-items: start;
+    gap: 1.25rem;
+    scroll-margin-block-start: calc(var(--workspace-header-height, 0px) + .75rem);
+  }
+
+  .result-evidence {
+    position: sticky;
+    inset-block-start: calc(var(--workspace-header-height, 0px) + 1rem);
+    max-block-size: clamp(18rem, 70dvh, 40rem);
+    margin-top: 0;
+    overflow-y: auto;
+    scroll-margin-block-start: calc(var(--workspace-header-height, 0px) + .75rem);
+  }
+
+  .result-evidence-heading { position: sticky; inset-block-start: 0; z-index: 1; }
 }
 
 .result-evidence .analysis-actions, .result-limitations { margin-top: .875rem; }

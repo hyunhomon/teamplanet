@@ -51,8 +51,37 @@ export async function runBrowserJourney({browser,base,db,provider,dir,restart}:{
   await wait('rubric',async()=>Boolean(await db.prepare('SELECT 1 FROM course_rubric_settings WHERE course_id=?').bind(course.id).first()));
   await submit('팀·공식 채널 등록',{'팀 이름':'합성 E2E 팀'});await page.getByRole('heading',{name:'수집 상태와 활성화',exact:true}).waitFor();
   const team:any=await db.prepare('SELECT * FROM teams WHERE course_id=?').bind(course.id).first();await api(`teams/${team.id}/activate`,'POST',{},409);
-  await openWorkspace('학생 동의');
+
+  await page.setViewportSize({width:320,height:900});
+  const menu=page.getByRole('navigation',{name:'워크스페이스 메뉴'});
+  const openMenu=page.getByRole('button',{name:'워크스페이스 메뉴 열기',exact:true});
+  const closeMenu=page.getByRole('button',{name:'워크스페이스 메뉴 닫기',exact:true});
+  const participants=menu.getByRole('link',{name:'학생 동의',exact:true});
+  const assertNoPageOverflow=async()=>assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth),'Workspace must fit a 320px viewport');
+  await openMenu.waitFor();
+  await menu.waitFor({state:'hidden'});
+  assert.equal(await openMenu.getAttribute('aria-expanded'),'false');
+  await assertNoPageOverflow();
+  await openMenu.press('Enter');
+  await closeMenu.waitFor();
+  assert.equal(await closeMenu.getAttribute('aria-expanded'),'true');
+  assert.equal(await menu.getByRole('link',{name:'수업 설정',exact:true}).getAttribute('aria-current'),'page');
+  await assertNoPageOverflow();
+  await participants.press('Escape');
+  await openMenu.waitFor();
+  await menu.waitFor({state:'hidden'});
+  assert.ok(await openMenu.evaluate(button=>document.activeElement===button),'Escape must return focus to the menu button');
+  await openMenu.press('Enter');
+  await participants.click();
+  await page.getByRole('heading',{name:'학생 동의',exact:true,level:1}).waitFor();
+  await menu.waitFor({state:'hidden'});
   assert.equal(new URL(page.url()).searchParams.get('team'),team.id);
+  await assertNoPageOverflow();
+  await openMenu.press('Enter');
+  assert.equal(await participants.getAttribute('aria-current'),'page');
+  await page.setViewportSize({width:1280,height:900});
+  console.log('PASS responsive workspace: keyboard menu, selected route and scoped team at 320px');
+
   await submit('학생 등록',{'학생 표시명':'합성 E2E 학생'});await page.getByRole('heading',{name:'합성 E2E 학생',exact:true}).waitFor();
   const student:any=await db.prepare('SELECT * FROM students WHERE course_id=?').bind(course.id).first();
   await submit('Slack 계정 매핑',{'합성 E2E 학생의 Slack 사용자 ID':identity.user});await submit('오프라인 동의 확보 기록',{'합성 E2E 학생의 동의서 증빙 참조':'synthetic-paper-reference'});

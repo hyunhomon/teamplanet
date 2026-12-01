@@ -19,13 +19,10 @@ Astro.response.headers.set("Referrer-Policy", "same-origin");
   <body class="workspace-shell" data-baro-theme="dark">
     <a class="skip-link" href="#main-content">본문으로 이동</a>
     <div class="workspace-page">
-      <header class="site-header">
+      <ProfessorWorkspace client:load>
         <BrandLink />
-      </header>
-      <main id="main-content" tabindex="-1">
-        <ProfessorWorkspace client:load />
-        <noscript><p class="form-error">로그인 상태를 확인하려면 브라우저에서 JavaScript를 켜 주세요.</p></noscript>
-      </main>
+      </ProfessorWorkspace>
+      <noscript><p class="form-error">로그인 상태를 확인하려면 브라우저에서 JavaScript를 켜 주세요.</p></noscript>
     </div>
   </body>
 </html>
