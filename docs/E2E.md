@@ -19,7 +19,7 @@ bun run e2e:local
 
 ## 실제로 실행하는 경계
 
-`verify-e2e-local.ts`는 **빌드된 Astro SSR·정적 assets → 내부 API service binding → production Hono 라우트/세션/소유권/메일 adapter → 실제 로컬 D1·Queue → production Consumer handlers/lease runner → 실제 결과/확정/출력 UI**를 연결한다. 합성 브라우저가 설정/평가 DTO를 대신 만들어 반환하지 않는다. 초기 SQL은 운영자가 등록해야 하는 합성 교수 2명과 동의 정책뿐이다. 수업·팀·학생·동의·수집 구간·coverage·분석/평가/확정은 실제 앱 경로로 생성한다.
+`verify-e2e-local.ts`는 **빌드된 Astro SSR·정적 assets → 내부 API service binding → production Hono 라우트/세션/소유권/메일 adapter → 실제 로컬 D1·Queue → production Consumer handlers/lease runner → 실제 결과/확정/출력 UI**를 연결한다. 초기 SQL에는 기존 로그인 검증용 합성 계정 한 개와 동의 정책을 넣는다. 두 번째 계정은 브라우저의 첫 OTP 검증으로 등록하고 다른 Slack 워크스페이스를 연결한다. 수업·팀·학생·동의·수집 구간·coverage·분석/평가/확정은 실제 앱 경로로 생성한다.
 
 테스트 전용 Worker entrypoint는 시계를 주입한다. 실제 외부 서비스 경계의 Slack/OAuth·메일·OpenRouter만 `tests/e2e/provider.ts`가 응답한다. OAuth 설치 라우트가 만든 실제 state/redirect를 확인하고 외부 화면 대신 로컬 callback으로 보낸다. 브라우저의 외부 navigation 전에 가로채며 Worker outbound도 알 수 없는 목적지에서 실패한다. provider 함수는 실제 fetch로 fallback하지 않는다. 운영용 엔트리·wrangler·환경·secret을 바꾸거나 공개 테스트 API를 배포하지 않는다.
 

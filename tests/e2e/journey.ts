@@ -10,13 +10,14 @@ export async function runBrowserJourney({browser,base,db,provider,dir,restart}:{
  const context=await browser.newContext({viewport:{width:1280,height:900}}),errors:string[]=[];
  await context.addInitScript(at=>{Date.now=()=>at;},provider.state.origin);
  const page=await context.newPage(),origin=new URL(base).origin;
+ let oauthCode='synthetic-code';
  context.on('page',p=>p.on('pageerror',e=>errors.push(e.message)));page.on('pageerror',e=>errors.push(e.message));
  await context.route('**/*',async route=>{
   const u=new URL(route.request().url());
   if(u.origin===origin&&u.pathname==='/v1/slack/install') {
    const response=await route.fetch({maxRedirects:0});const authorize=new URL(response.headers().location);
    assert.equal(authorize.origin+authorize.pathname,'https://slack.com/oauth/v2/authorize');
-   return route.fulfill({status:302,headers:{Location:`${origin}/v1/slack/oauth/callback?code=synthetic-code&state=${authorize.searchParams.get('state')}`}});
+   return route.fulfill({status:302,headers:{Location:`${origin}/v1/slack/oauth/callback?code=${oauthCode}&state=${authorize.searchParams.get('state')}`}});
   }
   if(u.origin===origin)return route.continue();
   errors.push(`Blocked browser egress: ${u.origin}${u.pathname}`); console.error(errors.at(-1)); await route.abort();
@@ -38,7 +39,7 @@ export async function runBrowserJourney({browser,base,db,provider,dir,restart}:{
   assert.equal(await nav.getByRole('link',{name,exact:true}).getAttribute('aria-current'),'page');
  };
  try{
-  await page.goto(`${base}workspace`);await page.getByLabel('교수 이메일',{exact:true}).fill(identity.email);await page.getByRole('button',{name:'인증 코드 받기',exact:true}).click();
+  await page.goto(`${base}workspace`);await page.getByLabel('이메일',{exact:true}).fill(identity.email);await page.getByRole('button',{name:'인증 코드 받기',exact:true}).click();
   await wait('synthetic email',async()=>Boolean(provider.state.code));await page.getByLabel('인증 코드 6자리',{exact:true}).fill(provider.state.code);await page.getByRole('button',{name:'로그인',exact:true}).click();
   await page.getByRole('heading',{name:'교수 워크스페이스',exact:true}).waitFor();assert.equal((await context.cookies()).some(c=>c.name==='__Host-teamplanet_session'&&c.secure&&c.httpOnly),true);
   console.log('PASS built Astro/login UI -> private service binding -> OTP mail adapter -> hardened session');
@@ -163,10 +164,23 @@ export async function runBrowserJourney({browser,base,db,provider,dir,restart}:{
   const calls=provider.state.modelCalls.length;await api('analysis-runs','POST',{...range,idempotencyKey:crypto.randomUUID()},409);
   assert.equal(provider.state.modelCalls.length,calls);
   await api('auth/logout','POST',{});await page.goto(`${origin}/login`);
-  const mails=provider.state.mailCount;await page.getByLabel('교수 이메일',{exact:true}).fill(identity.otherEmail);await page.getByRole('button',{name:'인증 코드 받기',exact:true}).click();
+  assert.equal(await db.prepare('SELECT id FROM professors WHERE email=?').bind(identity.otherEmail).first(),null);
+  const mails=provider.state.mailCount;await page.getByLabel('이메일',{exact:true}).fill(identity.otherEmail);await page.getByRole('button',{name:'인증 코드 받기',exact:true}).click();
   await wait('second professor email',async()=>provider.state.mailCount>mails);await page.getByLabel('인증 코드 6자리',{exact:true}).fill(provider.state.code);await page.getByRole('button',{name:'로그인',exact:true}).click();
   await page.getByRole('heading',{name:'교수 워크스페이스',exact:true}).waitFor();
-  assert.equal((await api('auth/me')).professor.id,identity.otherProfessor);
+  const registered = (await api('auth/me')).professor;
+  assert.equal(registered.email,identity.otherEmail);
+  assert.notEqual(registered.id,identity.professor);
+  assert.deepEqual(await api('courses'),{courses:[]});
+  const ownCourse = await api('courses','POST',{name:'새 계정 전용 수업'},201);
+  assert.equal((await api('slack/connection')).status,'not_connected');
+  oauthCode='synthetic-other-code';
+  await openWorkspace('수업 설정');
+  await page.getByRole('link',{name:'Slack 연결·권한 다시 설정',exact:true}).click();
+  await page.getByText('연결됨 · 두 번째 합성 워크스페이스',{exact:true}).waitFor();
+  assert.equal((await api('slack/connection')).workspace.slackTeamId,identity.otherSlackTeam);
+  assert.deepEqual((await api('courses')).courses.map((row:{id:string})=>row.id),[ownCourse.id]);
+  console.log('PASS email OTP self-signup -> private course and Slack connection');
   await api(`analysis-runs/${run.id}/assessments`,'GET',undefined,404);await api(`analysis-runs/${run.id}/reports/${student.id}`,'GET',undefined,404);
   await api(`analysis-runs/${run.id}/finalize`,'POST',finalRequest,404);
   const cookie=(await context.cookies()).map(c=>`${c.name}=${c.value}`).join('; ');

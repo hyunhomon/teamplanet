@@ -12,6 +12,7 @@ const ORIGIN = "https://teamplanet.cloby.co";
 const TEAM = { id: "TSYNTH0001", name: "합성 파일럿" };
 const OTHER_TEAM = { id: "TSYNTH0002", name: "다른 워크스페이스" };
 const BOT_TOKEN = "xoxb-synthetic-bot-token";
+const OTHER_BOT_TOKEN = "xoxb-synthetic-other-bot-token";
 const SECRET = "synthetic-client-secret";
 const [profA, profB] = fixtures.professors;
 const ALL_SCOPES = slackBotScopes.join(",");
@@ -26,7 +27,7 @@ let app: ReturnType<typeof createApp>;
 
 const json = (body: unknown, headers: Record<string, string> = {}) => new Response(JSON.stringify(body), { headers });
 const grant = (team = TEAM, scope = ALL_SCOPES) => json({
-  ok: true, access_token: BOT_TOKEN, token_type: "bot", scope, bot_user_id: "USYNTHBOT1", app_id: "ASYNTH0001",
+  ok: true, access_token: team.id === OTHER_TEAM.id ? OTHER_BOT_TOKEN : BOT_TOKEN, token_type: "bot", scope, bot_user_id: "USYNTHBOT1", app_id: "ASYNTH0001",
   team, enterprise: null, is_enterprise_install: false, authed_user: { id: "USYNTHPROF" },
 });
 
@@ -124,15 +125,80 @@ test("install stores only a sealed token, reports connected without secrets, and
   // Checking the connection reads no messages, files or members.
   expect(calls.map(call => call.url.replace("https://slack.com/api/", ""))).toEqual(["oauth.v2.access", "auth.test"]);
 
-  // Another professor may reinstall the same pilot workspace; the row is replaced, not duplicated.
-  const cookieB = await login(profB!.email);
-  expect(await callback(cookieB, { state: await startInstall(cookieB), code: "synthetic-code-2" })).toBe("reinstalled");
+  expect(await callback(cookie, { state: await startInstall(cookie), code: "synthetic-code-2" })).toBe("reinstalled");
   expect(database.sqlite.query("SELECT COUNT(*) AS n FROM slack_installations").get()).toEqual({ n: 1 });
-  expect(installation()!.installed_by_professor_id).toBe(profB!.id);
+  expect(installation()!.installed_by_professor_id).toBe(profA!.id);
+  expect(installation()!.token_ciphertext).not.toBe(row.token_ciphertext);
   expect(auditRows()).toEqual([
     { action: "slack.install", target_type: "workspace", result: "succeeded" },
     { action: "slack.install", target_type: "workspace", result: "succeeded" },
   ]);
+});
+
+test("a self-enrolled account connects its own Slack team and cannot use or replace another installation", async () => {
+  const cookieA = await login(profA!.email);
+  expect(await callback(cookieA, { state: await startInstall(cookieA), code: "a" })).toBe("installed");
+  const workspaceA = (await connection(cookieA)).workspace!;
+  const before = installation();
+  const cookieB = await login("self-signup@example.invalid");
+  expect((await connection(cookieB)).status).toBe("not_connected");
+  expect(await callback(cookieB, { state: await startInstall(cookieB), code: "cross-account" })).toBe("workspace_mismatch");
+  expect(installation()).toEqual(before);
+  expect(auditRows().at(-1)).toMatchObject({ result: "denied" });
+
+  slack["oauth.v2.access"] = () => grant(OTHER_TEAM);
+  expect(await callback(cookieB, { state: await startInstall(cookieB), code: "b" })).toBe("installed");
+  const workspaceB = (await connection(cookieB)).workspace!;
+  expect(workspaceB.slackTeamId).toBe(OTHER_TEAM.id);
+  expect((await connection(cookieA)).workspace?.slackTeamId).toBe(TEAM.id);
+  expect(database.sqlite.query("SELECT COUNT(*) AS n FROM slack_installations").get()).toEqual({ n: 2 });
+
+  const post = (path: string, body: unknown) => app.request(`${ORIGIN}/v1${path}`, {
+    method: "POST", headers: { "Content-Type": "application/json", Origin: ORIGIN, Cookie: cookieB }, body: JSON.stringify(body),
+  }, env);
+  const course = await post("/courses", { name: "새 계정의 수업" });
+  expect(course.status).toBe(201);
+  const { id: courseId } = await course.json() as { id: string };
+  const denied = await post("/teams", { courseId, workspaceId: workspaceA.id, name: "다른 연결의 팀" });
+  expect(denied.status).toBe(400);
+  expect(calls.some(call => call.url.includes("conversations."))).toBe(false);
+
+  slack["conversations.create"] = () => json({ ok: true, channel: { id: "CSYNTH0002" } });
+  const team = await post("/teams", { courseId, workspaceId: workspaceB.id, name: "별도 Slack 팀" });
+  expect(team.status).toBe(201);
+  expect(await team.json()).toMatchObject({ workspaceId: workspaceB.id });
+  const createCall = calls.find(call => call.url.endsWith("conversations.create"))!;
+  expect(new Headers(createCall.init.headers).get("Authorization")).toBe(`Bearer ${OTHER_BOT_TOKEN}`);
+  expect((await get(`/courses/${courseId}/students`, cookieA)).status).toBe(404);
+});
+
+test("owners of existing teams retain their shared legacy connection without permission to reinstall it", async () => {
+  const cookieA = await login(profA!.email);
+  expect(await callback(cookieA, { state: await startInstall(cookieA), code: "a" })).toBe("installed");
+  const { id: workspaceId } = (await connection(cookieA)).workspace!;
+  const courseId = fixtures.courses[1]!.id;
+  database.sqlite.run("INSERT INTO courses (id, professor_id, name, created_at) VALUES (?, ?, '기존 수업', 0)", [courseId, profB!.id]);
+  database.sqlite.run("INSERT INTO teams (id, course_id, workspace_id, channel_id, name) VALUES (?, ?, ?, 'CSYNTH0001', '기존 팀')",
+    [fixtures.team.response.id, courseId, workspaceId]);
+  const cookieB = await login(profB!.email);
+  expect((await connection(cookieB)).workspace?.id).toBe(workspaceId);
+  expect(await callback(cookieB, { state: await startInstall(cookieB), code: "b" })).toBe("workspace_mismatch");
+  expect(installation()!.installed_by_professor_id).toBe(profA!.id);
+});
+
+test("concurrent callbacks cannot claim the same Slack workspace for two accounts", async () => {
+  const cookieA = await login(profA!.email);
+  const cookieB = await login(profB!.email);
+  const stateA = await startInstall(cookieA);
+  const stateB = await startInstall(cookieB);
+  const outcomes = await Promise.all([
+    callback(cookieA, { state: stateA, code: "a" }),
+    callback(cookieB, { state: stateB, code: "b" }),
+  ]);
+  expect(outcomes.sort()).toEqual(["installed", "workspace_mismatch"]);
+  expect(database.sqlite.query("SELECT COUNT(*) AS n FROM workspaces").get()).toEqual({ n: 1 });
+  expect((await Promise.all([connection(cookieA), connection(cookieB)])).map(row => row.status).sort())
+    .toEqual(["connected", "not_connected"]);
 });
 
 test("state is single use, expires, and only works for the session that started the install", async () => {
@@ -176,7 +242,7 @@ test("cancel, failed exchange and outages never store a token", async () => {
   expect(database.sqlite.query("SELECT COUNT(*) AS n FROM workspaces").get()).toEqual({ n: 0 });
 });
 
-test("a second Slack workspace never replaces the pilot workspace", async () => {
+test("an account cannot replace its connection with a different Slack workspace", async () => {
   const cookie = await login(profA!.email);
   await callback(cookie, { state: await startInstall(cookie), code: "c" });
   const before = installation();

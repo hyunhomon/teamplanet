@@ -111,6 +111,7 @@ test("out-of-scope events are acknowledged without collecting any metadata", asy
     { type: "reaction_added", user: USER },
   ]) expect((await post(callback(event))).status).toBe(200);
   expect((await post(callback(message(tsAt(START + 1000)), { team_id: "TSYNTHOTHER" }))).status).toBe(200);
+  expect((await post(callback(message(tsAt(START + 1000)), { api_app_id: "ASYNTHOTHER" }))).status).toBe(200);
   expect(outcomes()).toEqual([
     { kind: "ignored", outcome: "ignored:not_public_channel", channel_id: null },
     { kind: "ignored", outcome: "ignored:channel", channel_id: null },
@@ -118,10 +119,26 @@ test("out-of-scope events are acknowledged without collecting any metadata", asy
     { kind: "ignored", outcome: "ignored:outside_window", channel_id: null },
     { kind: "ignored", outcome: "ignored:subtype", channel_id: null },
     { kind: "ignored", outcome: "ignored:event_type", channel_id: null },
-    { kind: "ignored", outcome: "ignored:workspace", channel_id: null },
   ]);
   expect(sent).toEqual([]);
   expect(dump()).not.toContain("DSYNTHDM01");
+});
+
+test("a second workspace's uninstall event revokes only its own bot", async () => {
+  const second = fixtures.professors[1]!;
+  const workspaceId = "workspace_00000000-0000-4000-8000-0000000000b2";
+  const slackTeamId = "TSYNTH0002";
+  database.sqlite.run("INSERT INTO professors VALUES (?, ?, 0)", [second.id, second.email]);
+  database.sqlite.run("INSERT INTO workspaces VALUES (?, ?, 0)", [workspaceId, slackTeamId]);
+  database.sqlite.run(`INSERT INTO slack_installations (workspace_id, team_name, app_id, bot_user_id, scopes, token_ciphertext,
+    installed_by_slack_user_id, installed_by_professor_id, installed_at)
+    VALUES (?, 'other', 'ASYNTH0001', 'USYNTHBOT2', '', 'v1.sealed.synthetic', 'USYNTHPROF', ?, 0)`, [workspaceId, second.id]);
+  expect((await post(callback({ type: "app_uninstalled" }, { team_id: slackTeamId }))).status).toBe(200);
+  expect(sent).toHaveLength(1);
+  expect(sent[0]).toMatchObject({ job: { kind: "slack.event", workspaceId } });
+  await drain();
+  const revoked = database.sqlite.query("SELECT workspace_id FROM slack_installations WHERE token_ciphertext IS NULL").all();
+  expect(revoked).toEqual([{ workspace_id: workspaceId }]);
 });
 
 test("a message is stored once as a reference with a fingerprint; text never reaches the queue or D1", async () => {

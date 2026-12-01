@@ -129,7 +129,7 @@ function CourseSettings({ state, controller, disabled, now }: SetupProps & { now
         <div className="setup-task-heading">
           <div>
             <h2 id="slack-setup-title" tabIndex={-1}>Slack 워크스페이스 연결</h2>
-            <p>담당자가 준비한 파일럿 워크스페이스에 앱을 설치하세요. 이 단계에서는 대화를 수집하지 않습니다.</p>
+            <p>수업에서 사용할 Slack 워크스페이스에 앱을 설치하세요. 이 단계에서는 연결 상태를 확인합니다.</p>
           </div>
           <p className="setup-status">
             <Badge tone={state.connection?.status === "connected" ? "success" : "neutral"}>{state.connection ? connectionLabels[state.connection.status] : "연결 상태 미확인"}</Badge>

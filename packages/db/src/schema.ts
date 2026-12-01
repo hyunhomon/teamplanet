@@ -28,7 +28,7 @@ export const courseRubricSettings = sqliteTable("course_rubric_settings", {
 export const workspaces = sqliteTable("workspaces", {
   id: text("id").primaryKey(), slackTeamId: text("slack_team_id").notNull().unique(),
   createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
-}, () => [uniqueIndex("workspaces_single_pilot").on(sql`(1)`)]);
+});
 export const teams = sqliteTable("teams", {
   id: text("id").primaryKey(), workspaceId: text("workspace_id").notNull(),
   // Nullable only for pre-contract rows: never infer a professor for legacy data.
@@ -38,6 +38,8 @@ export const teams = sqliteTable("teams", {
   collectionStatus: text("collection_status").notNull().default("inactive"),
 }, table => [
   uniqueIndex("teams_workspace_channel_unique").on(table.workspaceId, table.channelId),
+  // The source ledger addresses Slack messages by channel ID and timestamp.
+  uniqueIndex("teams_channel_unique").on(table.channelId),
   uniqueIndex("teams_workspace_name_unique").on(table.workspaceId, table.name),
   uniqueIndex("teams_membership_scope_unique").on(table.id, table.courseId, table.workspaceId),
 ]);
@@ -143,8 +145,9 @@ export const queueRejections = sqliteTable("queue_rejections", {
 /** Professor OTP login (#2). Only SHA-256 hashes of codes and session tokens are stored. */
 export const authChallenges = sqliteTable("auth_challenges", {
   id: text("id").primaryKey(), email: text("email").notNull(),
-  // NULL for unregistered emails: the row exists only so responses and rate limits look identical.
   professorId: text("professor_id").references(() => professors.id),
+  // New challenges can register the verified email. Legacy unlinked challenges stay invalid.
+  permitsSignup: integer("permits_signup", { mode: "boolean" }).notNull().default(false),
   codeHash: text("code_hash").notNull(), attempts: integer("attempts").notNull().default(0),
   createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
   expiresAt: integer("expires_at", { mode: "timestamp_ms" }).notNull(),
@@ -184,7 +187,7 @@ export const slackOauthStates = sqliteTable("slack_oauth_states", {
   expiresAt: integer("expires_at", { mode: "timestamp_ms" }).notNull(),
   consumedAt: integer("consumed_at", { mode: "timestamp_ms" }),
 });
-/** Bot installation for the single pilot workspace (#6). The bot token is AES-GCM sealed with the SLACK_TOKEN_KEY secret and cleared on revoke. */
+/** One Slack installation per workspace and installing account. Bot tokens are sealed with SLACK_TOKEN_KEY and cleared on revoke. */
 export const slackInstallations = sqliteTable("slack_installations", {
   workspaceId: text("workspace_id").primaryKey().references(() => workspaces.id),
   teamName: text("team_name").notNull(), appId: text("app_id").notNull(), botUserId: text("bot_user_id").notNull(),
@@ -193,7 +196,10 @@ export const slackInstallations = sqliteTable("slack_installations", {
   installedByProfessorId: text("installed_by_professor_id").notNull().references(() => professors.id),
   installedAt: integer("installed_at", { mode: "timestamp_ms" }).notNull(),
   revokedAt: integer("revoked_at", { mode: "timestamp_ms" }),
-}, table => [check("slack_installations_token_state", sql`(${table.tokenCiphertext} IS NULL) = (${table.revokedAt} IS NOT NULL)`)]);
+}, table => [
+  check("slack_installations_token_state", sql`(${table.tokenCiphertext} IS NULL) = (${table.revokedAt} IS NOT NULL)`),
+  uniqueIndex("slack_installations_professor_unique").on(table.installedByProfessorId),
+]);
 
 /**
  * Consent gate (#8). Operator-approved consent form versions; rows are added only by the operator (D1), never by an API.

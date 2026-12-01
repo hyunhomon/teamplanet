@@ -35,7 +35,7 @@ try{
   const db={prepare:(sql:string)=>connection.prepare(sql),batch:(statements:any[])=>connection.batch(statements)};
   for(const migration of readMigrationFiles({migrationsFolder:join(root,"packages/db/migrations")}))await db.batch(migration.sql.map(sql=>db.prepare(sql.trim())));
   await db.prepare("CREATE TABLE e2e_deliveries (id TEXT PRIMARY KEY)").run();
-  await db.batch([db.prepare("INSERT INTO professors VALUES (?, ?, 0)").bind(identity.professor,identity.email),db.prepare("INSERT INTO professors VALUES (?, ?, 0)").bind(identity.otherProfessor,identity.otherEmail),
+  await db.batch([db.prepare("INSERT INTO professors VALUES (?, ?, 0)").bind(identity.professor,identity.email),
     db.prepare("INSERT INTO consent_policies VALUES ('e2e-form-v1',0,'synthetic-operator')")]);
   let producer=await mf.getQueueProducer("WORK_QUEUE","e2e-api"),dead=await mf.getQueueProducer("DEAD_LETTER_QUEUE","e2e-consumer");
   const probe={kind:"system.probe" as const,probeId:crypto.randomUUID()};

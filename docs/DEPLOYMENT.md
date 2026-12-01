@@ -26,11 +26,10 @@ bun run db:migrate:local
 bun run dev
 ```
 
-로컬 교수 로그인은 실제 메일 대신 API 콘솔로 OTP를 받습니다. `apps/api/.dev.vars.example`을 `apps/api/.dev.vars`로 복사하고 합성 교수를 등록합니다.
+로컬 교수 로그인은 실제 메일 대신 API 콘솔로 OTP를 받습니다. 아래 설정을 복사한 뒤 합성 이메일로 첫 인증을 완료하면 로컬 계정이 만들어집니다.
 
 ```sh
 cp apps/api/.dev.vars.example apps/api/.dev.vars
-cd apps/api && bunx wrangler d1 execute DB --local --command "INSERT INTO professors (id, email, created_at) VALUES ('prof_00000000-0000-4000-8000-000000000001', 'professor-a@example.invalid', 1793000000000)"
 ```
 
 `http://127.0.0.1:4321`에서 OTP를 요청하면 API 로그에 `[local dev only] TeamPlanet OTP ...`가 찍힙니다. 콘솔 발송은 `AUTH_DEV_LOG_OTP=true`와 loopback 요청 host가 모두 맞을 때만 동작하므로 production에서는 켜지지 않습니다. 세션 쿠키는 production과 같은 `__Host-` Secure 쿠키입니다. Chromium·Firefox는 `127.0.0.1`/`localhost`의 HTTP에서도 이 쿠키를 받습니다. Safari 로컬 로그인은 지원하지 않습니다.
@@ -114,13 +113,7 @@ bunx wrangler secret put RESEND_API_KEY
 bunx wrangler secret put AUTH_EMAIL_FROM   # 예: TeamPlanet <login@검증된-도메인>
 ```
 
-3. 교수 이메일을 production D1에 등록합니다. ID는 `prof_<소문자 UUIDv4>`, 이메일은 소문자입니다.
-
-```sh
-bunx wrangler d1 execute DB --remote --command "INSERT INTO professors (id, email, created_at) VALUES ('prof_<uuid>', '<email>', <epoch-ms>)"
-```
-
-4. 실제 전달 확인: 등록한 본인 테스트 이메일로 https://teamplanet.cloby.co 에서 OTP를 요청하고 메일 수신, 로그인, `/v1/auth/me` 200, 로그아웃 후 401을 확인합니다. Resend 대시보드의 Emails 기록과 `bunx wrangler tail teamplanet-api`의 `auth.email_delivery_failed` 유무도 확인합니다. 로그에는 OTP·토큰을 남기지 않습니다.
+3. 실제 전달은 본인 테스트 이메일로 확인합니다. [TeamPlanet](https://teamplanet.cloby.co/)에서 OTP를 요청하고 메일을 받은 뒤 로그인합니다. 새 주소의 첫 검증은 계정을 생성합니다. 같은 이메일로 다시 로그인했을 때 동일한 계정이 조회되는지 확인합니다. `/v1/auth/me`는 로그인 후 200, 로그아웃 후 401입니다. 전송 실패는 Resend의 Emails 기록과 `auth.email_delivery_failed` 로그로 확인합니다.
 
 ### 동의서 버전 승인(#8)
 
@@ -132,6 +125,8 @@ bunx wrangler d1 execute DB --remote --command "INSERT INTO consent_policies (ve
 ```
 
 ### Slack 앱(#6)
+
+기존 파일럿 외의 Slack 워크스페이스에서 설치하려면 앱 관리 화면의 **Manage Distribution**에서 배포를 활성화합니다. 실제 연결은 설치 권한이 있는 테스트 워크스페이스 두 곳에서 확인합니다. [Slack 앱 배포 문서](https://docs.slack.dev/app-management/distribution/)
 
 1. https://api.slack.com/apps → Create New App → From a manifest에서 파일럿 workspace를 고르고 [`apps/api/slack-manifest.json`](../apps/api/slack-manifest.json)을 붙여 넣습니다.
 2. Basic Information의 Client ID·Client Secret과 새 암호화 키를 API Worker secret으로 등록합니다. 키는 한 번 만들고 바꾸지 않습니다. 바꾸면 저장된 토큰을 열 수 없어 재설치가 필요합니다.

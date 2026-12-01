@@ -31,7 +31,7 @@ export function channelName(courseName: string, teamName: string) {
 export async function liveMembership(
   context: Context<SlackEnv>, team: Pick<TeamRow, "id" | "workspace_id" | "channel_id">, send: SlackFetch, now: () => number,
 ): Promise<TeamMembership | Response> {
-  const bot = await slackBot(context);
+  const bot = await slackBot(context, team.workspace_id);
   if (!bot || bot.workspaceId !== team.workspace_id) return slackNotConnected(context);
   const channelMembers = new Set<string>();
   let botInChannel: boolean;
@@ -84,7 +84,7 @@ export function teamRoutes(now: () => number, send: SlackFetch) {
     if (!course) return notFound(context);
     const bot = await slackBot(context);
     if (!bot) return slackNotConnected(context);
-    if (workspaceId !== bot.workspaceId) return invalid(context, "workspaceId", "연결된 파일럿 workspace가 아닙니다.");
+    if (workspaceId !== bot.workspaceId) return invalid(context, "workspaceId", "이 계정에 연결된 Slack 워크스페이스를 선택하세요.");
     // Check our own registry before touching Slack, so a retry never creates or joins a second channel.
     const taken = await db.prepare("SELECT 1 FROM teams WHERE workspace_id = ? AND (name = ? OR channel_id = ?)")
       .bind(workspaceId, name, input.data.channelId ?? "").first();
@@ -167,7 +167,7 @@ export function teamRoutes(now: () => number, send: SlackFetch) {
       const other = await db.prepare("SELECT 1 FROM student_slack_mappings WHERE course_id = ? AND workspace_id = ? AND slack_user_id = ?")
         .bind(team.course_id, workspaceId, slackUserId).first();
       if (other) return apiError(context, "CONFLICT", "이 Slack 계정은 수업의 다른 학생에 연결되어 있습니다.");
-      const bot = await slackBot(context);
+      const bot = await slackBot(context, team.workspace_id);
       if (!bot || bot.workspaceId !== workspaceId) return slackNotConnected(context);
       let user;
       try {
@@ -235,7 +235,7 @@ export function teamRoutes(now: () => number, send: SlackFetch) {
     // No Slack account mapped yet: workspace invites need a Slack admin, so the professor invites by hand.
     if (!mapping) return answer("manual_invite_required");
     if (!mapping.team_id) return apiError(context, "CONFLICT", "먼저 팀 멤버로 등록하세요.");
-    const bot = await slackBot(context);
+    const bot = await slackBot(context, team.workspace_id);
     if (!bot || bot.workspaceId !== team.workspace_id) return slackNotConnected(context);
     let invited;
     try {

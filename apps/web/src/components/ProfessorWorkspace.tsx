@@ -110,16 +110,16 @@ export default function ProfessorWorkspace({ children: brand }: { children: Reac
   return <WorkspaceAuthFrame brand={brand}>
     <section className="auth-card" aria-labelledby="login-title">
       <h1 id="login-title">{state.phase === "code" ? "메일의 인증 코드를 입력해 주세요" : "교수 워크스페이스에 로그인"}</h1>
-      <p className="auth-description">{state.phase === "code" ? `${state.email} 주소로 요청했습니다.` : "등록된 교수 이메일로 일회용 인증 코드를 요청하세요."}</p>
+      <p className="auth-description">{state.phase === "code" ? `${state.email} 주소로 요청했습니다.` : "이메일로 일회용 인증 코드를 받으세요. 처음 인증하면 계정이 자동으로 만들어집니다."}</p>
       {state.notice && <p className="form-notice" role="status">{state.notice}</p>}
       {state.error && <p id="auth-error" className="form-error" role="alert">{state.error}</p>}
       {state.phase === "signed_out" ? (
         <form onSubmit={requestCode} aria-busy={busy}>
-          <label htmlFor="email">교수 이메일</label>
+          <label htmlFor="email">이메일</label>
           <Input ref={emailInput} id="email" name="email" type="email" autoComplete="email" maxLength={254} required
             value={email} onChange={event => setEmail(event.target.value)} readOnly={busy}
             aria-describedby={state.error ? "auth-error" : "email-help"} />
-          <p id="email-help" className="field-help">파일럿에 등록된 이메일을 사용해 주세요.</p>
+          <p id="email-help" className="field-help">메일을 받을 수 있는 주소를 입력해 주세요.</p>
           <Button type="submit" disabled={busy || retrySeconds > 0}>
             {busy ? "인증 코드 요청 중…" : retrySeconds > 0 ? `${retrySeconds}초 후 요청 가능` : "인증 코드 받기"}
           </Button>
@@ -145,7 +145,7 @@ export default function ProfessorWorkspace({ children: brand }: { children: Reac
           </div>
         </>
       )}
-      <p className="auth-footnote">메일이 보이지 않으면 스팸함을 확인해 주세요. 계속 도착하지 않으면 파일럿 운영자에게 이메일 등록 여부를 확인해 주세요.</p>
+      <p className="auth-footnote">메일이 보이지 않으면 이메일 주소와 스팸함을 확인해 주세요.</p>
     </section>
   </WorkspaceAuthFrame>;
 }

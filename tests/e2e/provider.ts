@@ -1,6 +1,7 @@
 import { deflateSync } from "node:zlib";
-export const identity = { professor: "prof_00000000-0000-4000-8000-000000000024", otherProfessor: "prof_00000000-0000-4000-8000-000000000025",
-  email: "e2e-professor@example.invalid", otherEmail: "e2e-other@example.invalid", slackTeam: "TSYNTHE2E", bot: "USYNTHE2EBOT", user: "USYNTHE2ESTU", channel: "CSYNTHE2E", app: "ASYNTHE2E" };
+export const identity = { professor: "prof_00000000-0000-4000-8000-000000000024",
+  email: "e2e-professor@example.invalid", otherEmail: "e2e-other@example.invalid", slackTeam: "TSYNTHE2E", otherSlackTeam: "TSYNTHE2E2",
+  bot: "USYNTHE2EBOT", user: "USYNTHE2ESTU", channel: "CSYNTHE2E", app: "ASYNTHE2E" };
 export const scopes = "channels:read,channels:manage,channels:history,channels:join,users:read,files:read";
 export const bindings = { SLACK_TOKEN_KEY: btoa(String.fromCharCode(...new Uint8Array(32).fill(24))), SLACK_CLIENT_ID: "synthetic-client",
   SLACK_CLIENT_SECRET: "synthetic-client-secret", SLACK_SIGNING_SECRET: "synthetic-signature", RESEND_API_KEY: "synthetic-mail-key", AUTH_EMAIL_FROM: "e2e@example.invalid",
@@ -31,8 +32,11 @@ export function syntheticProvider() {
     if(url.hostname==="files.slack.com"){state.imageCalls++;return new Response(image,{headers:{"Content-Type":"image/png"}});}
     if(url.hostname==="slack.com"&&url.pathname.startsWith("/api/")) {
       const method=url.pathname.slice(5),params=new URLSearchParams(await request.text());
-      if(method==="oauth.v2.access")return Response.json({ok:true,access_token:"xoxb-synthetic-e2e",token_type:"bot",scope:scopes,bot_user_id:identity.bot,app_id:identity.app,
-        team:{id:identity.slackTeam,name:"합성 워크스페이스"},enterprise:null,is_enterprise_install:false,authed_user:{id:"USYNTHPROF"}});
+      if(method==="oauth.v2.access") {
+        const second = params.get("code") === "synthetic-other-code";
+        return Response.json({ok:true,access_token:second ? "xoxb-synthetic-e2e2" : "xoxb-synthetic-e2e",token_type:"bot",scope:scopes,bot_user_id:identity.bot,app_id:identity.app,
+          team:{id:second ? identity.otherSlackTeam : identity.slackTeam,name:second ? "두 번째 합성 워크스페이스" : "합성 워크스페이스"},enterprise:null,is_enterprise_install:false,authed_user:{id:"USYNTHPROF"}});
+      }
       if(method==="auth.test")return Response.json({ok:true,team_id:identity.slackTeam},{headers:{"x-oauth-scopes":scopes}});
       if(method==="conversations.create"||method==="conversations.info")return Response.json({ok:true,channel:{id:identity.channel,name:params.get("name")??"synthetic",is_channel:true,is_member:true,is_private:false,is_archived:false,is_shared:false,is_ext_shared:false}});
       if(method==="conversations.join"||method==="conversations.invite")return Response.json({ok:true});
