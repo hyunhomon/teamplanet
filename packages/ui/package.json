@@ -1,0 +1,29 @@
+{
+  "name": "@baro/ui",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./favicon": "./src/foundations/favicon.ts",
+    "./logo.svg": "./src/logo.svg",
+    "./wordmark.svg": "./src/wordmark.svg",
+    "./tailwind.css": "./src/tailwind.css"
+  },
+  "scripts": {
+    "check": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@headlessui/react": "^2.2.0",
+    "clsx": "^2.1.1",
+    "lucide-react": "^0.560.0",
+    "motion": "^14.14.0",
+    "tailwind-merge": "^3.7.1"
+  },
+  "peerDependencies": {
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "devDependencies": {
+    "@types/react": "^19.0.0"
+  }
+}

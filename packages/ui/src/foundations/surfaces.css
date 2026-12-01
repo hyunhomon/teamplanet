@@ -1,0 +1,48 @@
+@layer components {
+  :where([data-baro-surface]) {
+    container-name: baro-surface;
+    --baro-surface-tone: var(--baro-surface);
+    --baro-surface-neutral: var(--baro-surface-tone);
+    --baro-surface-fill: var(--baro-surface-neutral);
+    --baro-surface-next: raised;
+    --baro-surface-control: color-mix(in srgb, var(--baro-surface-neutral), var(--baro-on-surface) 4%);
+    --baro-surface-hover: color-mix(in srgb, var(--baro-surface-neutral), var(--baro-on-surface) 5%);
+    --baro-surface-control-hover: var(--baro-surface-selected);
+    --baro-surface-selected: color-mix(in srgb, var(--baro-surface-neutral), var(--baro-on-surface) 8%);
+    --baro-surface-outline: color-mix(in srgb, var(--baro-surface-control), var(--baro-on-surface) var(--baro-outline-weight));
+    --baro-surface-divider: color-mix(in srgb, var(--baro-surface-fill), var(--baro-on-surface) var(--baro-divider-weight));
+    --baro-surface-control-line: light-dark(
+      color-mix(in srgb, var(--baro-surface-control), var(--baro-on-surface) 56%),
+      color-mix(in srgb, var(--baro-surface-control), var(--baro-on-surface) 44%)
+    );
+    background-color: var(--baro-surface-fill);
+  }
+
+  :where([data-baro-surface="canvas"], [data-baro-surface="muted"]) {
+    --baro-surface-next: base;
+  }
+  :where([data-baro-surface="canvas"]) { --baro-surface-tone: var(--baro-surface-dim); }
+  :where([data-baro-surface="muted"]) { --baro-surface-tone: var(--baro-surface-container-low); }
+
+  :where([data-baro-surface][data-baro-overlay]) {
+    --baro-surface-neutral: light-dark(
+      color-mix(in srgb, var(--baro-surface-tone), var(--baro-surface) 64%),
+      var(--baro-surface-tone)
+    );
+  }
+
+  /* Alternate between the two raised fills as nesting gets deeper. */
+  @container baro-surface style(--baro-surface-next: raised) {
+    :where([data-baro-surface="auto"]) {
+      --baro-surface-tone: var(--baro-surface-raised-fill);
+      --baro-surface-next: high;
+    }
+  }
+
+  @container baro-surface style(--baro-surface-next: high) {
+    :where([data-baro-surface="auto"]) {
+      --baro-surface-tone: var(--baro-surface-high-fill);
+      --baro-surface-next: raised;
+    }
+  }
+}

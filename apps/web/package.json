@@ -12,6 +12,7 @@
   "dependencies": {
     "@astrojs/cloudflare": "^14.4.2",
     "@astrojs/react": "^7.1.1",
+    "@baro/ui": "workspace:*",
     "@teamplanet/contracts": "workspace:*",
     "astro": "^7.4.2",
     "qrcode-generator": "1.4.4",

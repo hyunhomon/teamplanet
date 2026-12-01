@@ -1,4 +1,5 @@
 import { useEffect, useState, useSyncExternalStore, type SubmitEvent } from "react";
+import { Badge, Button, Surface, TextField } from "@baro/ui";
 import {
   courseSchema, createCourseSchema, createStudentSchema, studentSchema, createTeamSchema, teamSchema,
   coursePilotSchema, coursePilotResponseSchema, setTeamMemberSchema, teamMemberSchema,
@@ -33,8 +34,8 @@ function SetupForm<T>({ title, fields, schema, submit, disabled }: {
   };
   return <form className="setup-form" onSubmit={onSubmit} aria-label={title}>
     <fieldset disabled={disabled}><legend>{title}</legend>
-      {fields.map(field => <label key={field.name}>{field.label}<input name={field.name} type={field.type ?? "text"} required={!field.optional} maxLength={254} /></label>)}
-      <button className="button secondary" type="submit">{title}</button>
+      {fields.map(field => <TextField key={field.name} label={field.label} name={field.name} type={field.type ?? "text"} required={!field.optional} maxLength={254} />)}
+      <Button variant="secondary" type="submit">{title}</Button>
     </fieldset>{error && <p role="alert" className="form-error">{error}</p>}
   </form>;
 }
@@ -70,21 +71,38 @@ export default function SetupWizard({ onSignedOut }: { onSignedOut: () => void }
   const consentLabel = { pending: "미동의", granted: "오프라인 동의 확보", declined: "동의 거절", withdrawn: "동의 철회" };
   const connectionLabel = { not_connected: "미연결", connected: "연결됨", insufficient_scope: "권한 부족", revoked: "연결 철회" };
   return <div className="setup-wizard" aria-label="수업 설정 마법사">
-    {state.courseId && <ProfessorInquiries key={state.courseId} courseId={state.courseId} />}
-    {location.outcome && <p className="form-notice" role="status">{oauthMessages[location.outcome]}</p>}
-    <p className="setup-policy">성인 내부 파일럿의 동의된 공식 공개 채널만 수집합니다. DM·사적 채널은 제외합니다. 실제 표시명·동의된 프로젝트 이미지 원본은 Qwen/DeepInfra ZDR로 실행 중 전송되며, 원문·이미지를 서비스에 영구 복제하지 않습니다. 교수의 최종 검토를 유지하고 요약·리포트는 수업 종료 후 3개월에 삭제합니다.</p>
-    <nav className="setup-toolbar" aria-label="설정 단계"><a href="#slack-setup-title">Slack 연결</a><a href="#course-setup-title">수업·채널</a>{state.courseId && <><a href="#rubric-title">분석 역량</a><a href="#participants-title">참가자·동의</a></>}{team && <a href="#activate-title">수집 상태</a>}</nav>
-    <div className="setup-toolbar"><button className="button secondary" disabled={disabled} onClick={() => void controller.refresh()}>{state.busy ? "서버 상태 확인 중…" : waiting ? `${waiting}초 후 다시 조회` : "최신 상태 다시 조회"}</button><span role="status">{state.busy ? "변경을 처리하고 최신 상태를 확인하고 있습니다." : state.notice}</span></div>
-    {state.error && <p role="alert" className="form-error">{state.error} 변경 요청 중 오류가 났다면 다시 조회해 저장 여부를 확인하세요.</p>}
+    <nav className="setup-navigation" aria-label="설정 단계">
+      <p>설정 단계</p>
+      <a href="#slack-setup-title">Slack 연결</a>
+      <a href="#course-setup-title">수업·채널</a>
+      {state.courseId && <><a href="#rubric-title">분석 역량</a><a href="#participants-title">학생 동의</a></>}
+      {team && <a href="#activate-title">수집 상태</a>}
+      {state.courseId && <a href="#prof-inquiries-title">학생 문의</a>}
+    </nav>
+    <Surface surface="base" className="setup-content">
+      <div className="setup-intro">
+        <div>
+          <h2>수업과 Slack 설정</h2>
+          <p>공식 채널을 연결하고 학생 동의를 확인한 뒤 수집을 시작하세요.</p>
+        </div>
+        <Button variant="solid" disabled={disabled} onClick={() => void controller.refresh()}>{state.busy ? "서버 상태 확인 중…" : waiting ? `${waiting}초 후 다시 조회` : "최신 상태 다시 조회"}</Button>
+      </div>
+      <p className="setup-notice" role="status">{state.busy ? "변경을 처리하고 최신 상태를 확인하고 있습니다." : state.notice}</p>
+      {location.outcome && <p className="form-notice" role="status">{oauthMessages[location.outcome]}</p>}
+      {state.error && <p role="alert" className="form-error">{state.error} 변경 요청 중 오류가 났다면 다시 조회해 저장 여부를 확인하세요.</p>}
+      <details className="setup-policy">
+        <summary>수집 범위와 데이터 처리 안내</summary>
+        <p>성인 내부 파일럿의 동의된 공식 공개 채널만 수집합니다. DM·사적 채널은 제외합니다. 실제 표시명·동의된 프로젝트 이미지 원본은 Qwen/DeepInfra ZDR로 실행 중 전송되며, 원문·이미지를 서비스에 영구 복제하지 않습니다. 교수의 최종 검토를 유지하고 요약·리포트는 수업 종료 후 3개월에 삭제합니다.</p>
+      </details>
 
-    <section className="setup-section" aria-labelledby="slack-setup-title"><h2 id="slack-setup-title">1. Slack 워크스페이스 연결</h2>
+    <section className="setup-section" aria-labelledby="slack-setup-title"><h2 id="slack-setup-title" tabIndex={-1}>1. Slack 워크스페이스 연결</h2>
       <p>담당자가 준비한 파일럿 워크스페이스에 앱을 설치하세요. 이 단계에서는 대화를 수집하지 않습니다.</p>
-      <p>{state.connection ? `${connectionLabel[state.connection.status]} · ${state.connection.workspace?.name ?? "연결된 워크스페이스 없음"}` : "연결 상태 미확인"}</p>
+      <p className="setup-slack-status"><Badge tone={state.connection?.status === "connected" ? "success" : "neutral"}>{state.connection ? connectionLabel[state.connection.status] : "연결 상태 미확인"}</Badge>{state.connection && ` · ${state.connection.workspace?.name ?? "연결된 워크스페이스 없음"}`}</p>
       {!!state.connection?.missingScopes.length && <p className="form-error">필요한 권한: {state.connection.missingScopes.join(", ")}</p>}
       <a className="button primary" href="/v1/slack/install">Slack 연결·권한 다시 설정</a>
     </section>
 
-    <section className="setup-section" aria-labelledby="course-setup-title"><h2 id="course-setup-title">2. 수업과 공식 채널</h2>
+    <section className="setup-section" aria-labelledby="course-setup-title"><h2 id="course-setup-title" tabIndex={-1}>2. 수업과 공식 채널</h2>
       <label>설정할 수업<select disabled={disabled || !state.courses.length} value={state.courseId} onChange={e => void controller.select(e.target.value)}><option value="">수업 선택</option>{state.courses.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
       {!state.busy && !state.error && !state.courses.length && <p>등록된 수업이 없습니다. 수업을 먼저 만드세요.</p>}
       <SetupForm title="수업 만들기" fields={[{ name: "name", label: "수업 이름" }]} schema={createCourseSchema} disabled={disabled}
@@ -103,7 +121,7 @@ export default function SetupWizard({ onSignedOut }: { onSignedOut: () => void }
       </>}
     </section>
 
-    {state.courseId && <section className="setup-section" aria-labelledby="rubric-title"><h2 id="rubric-title">3. 분석 역량 선택</h2>
+    {state.courseId && <section className="setup-section" aria-labelledby="rubric-title"><h2 id="rubric-title" tabIndex={-1}>3. 분석 역량 선택</h2>
       <p>communication-v1에서 1~4개를 직접 선택하고 저장하세요. 저장한 범위는 새 분석에 사용할 설정이며 과거 결과를 변경하지 않습니다. 분석 실행 기능은 준비 중입니다.</p>
       <p>서버에 저장된 역량: {state.rubric?.selection ? state.rubric.selection.selectedCompetencies.map(key => competencyLabels[key]).join(", ") : "미설정"}</p>
       <fieldset disabled={disabled}><legend>분석에 사용할 역량</legend>{competencyKeys.map(key => <label className="check-label" key={key}><input type="checkbox" checked={selected.includes(key)} onChange={e => setSelected(current => e.target.checked ? [...current, key] : current.filter(k => k !== key))} /><span>{competencyLabels[key]}<small>{competencyDescriptions[key]}</small></span></label>)}</fieldset>
@@ -116,7 +134,7 @@ export default function SetupWizard({ onSignedOut }: { onSignedOut: () => void }
       <p role="status">{selectionMessage}</p>
     </section>}
 
-    {state.courseId && <section className="setup-section" aria-labelledby="participants-title"><h2 id="participants-title">4. 참가자·동의 확인</h2>
+    {state.courseId && <section className="setup-section" aria-labelledby="participants-title"><h2 id="participants-title" tabIndex={-1}>4. 참가자·동의 확인</h2>
       <p>교수가 학생 본인과 종이 서류를 확인한 뒤 증빙 참조만 기록하세요. 스캔 파일·학생 대화·개인정보를 참조에 넣지 마세요. 개인 QR은 학생 본인을 확인한 후 직접 전달하세요.</p>
       <SetupForm title="학생 등록" fields={[{ name: "displayName", label: "학생 표시명" }]} schema={createStudentSchema} disabled={disabled} submit={data => controller.mutate(`courses/${state.courseId}/students`, studentSchema, data)} />
       {!state.busy && !state.students.length && <p>등록된 학생이 없습니다.</p>}
@@ -137,7 +155,7 @@ export default function SetupWizard({ onSignedOut }: { onSignedOut: () => void }
       })}
     </section>}
 
-    {team && <section className="setup-section" aria-labelledby="activate-title"><h2 id="activate-title">5. 수집 상태와 활성화</h2>
+    {team && <section className="setup-section" aria-labelledby="activate-title"><h2 id="activate-title" tabIndex={-1}>5. 수집 상태와 활성화</h2>
       <p role="status">{state.collection ? stateLabel[state.collection.collectionStatus] : "수집 상태 미확인"} · {state.rubric?.selection ? "분석 역량 설정됨 · 분석 실행 준비 중" : "분석 역량 미설정"}</p>
       <p>공식 채널: {team.channelId} · 봇 참여: {state.membership ? state.membership.botInChannel ? "확인" : "미참여" : "미확인"}</p>
       {state.membership && <><p>미매핑 채널 계정: {state.membership.unmappedChannelMembers.length}명 · 미참여 학생: {state.membership.members.filter(m => !m.inChannel).length}명</p><p>멤버십 검증 시각: {state.membership.checkedAt}</p></>}
@@ -146,5 +164,7 @@ export default function SetupWizard({ onSignedOut }: { onSignedOut: () => void }
       <button className="button secondary" disabled={disabled || state.collection?.collectionStatus === "inactive" || state.collection?.collectionStatus === "paused"} onClick={() => void controller.mutate(`teams/${team.id}/deactivate`, collectionStatusResponseSchema, {}, "POST", "수집 중지를 요청했습니다.")}>수집 중지</button>
       <p>미동의·철회·새 참가자·정책 변경·봇 권한 상실은 운영자와 확인하세요. 동의 전 구간은 수집하거나 백필하지 않습니다.</p>
     </section>}
+    {state.courseId && <ProfessorInquiries key={state.courseId} courseId={state.courseId} />}
+    </Surface>
   </div>;
 }

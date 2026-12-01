@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type SubmitEvent } from "react";
+import { Button, Surface } from "@baro/ui";
 import { AuthController } from "../lib/auth";
 import SetupWizard from "./SetupWizard";
 import AnalysisDashboard from "./AnalysisDashboard";
@@ -68,22 +69,29 @@ export default function ProfessorWorkspace() {
   const expiresSeconds = secondsUntil(Date.parse(state.challenge?.expiresAt ?? "") || 0, state.now);
   const expiredCode = state.expiredCode || expiresSeconds === 0;
 
-  if (state.phase === "authenticated" && state.session) return (
-    <section className="workspace" aria-labelledby="workspace-title">
-      <div className="workspace-heading">
-        <div><p className="eyebrow">PROFESSOR WORKSPACE</p><h1 id="workspace-title">교수 워크스페이스</h1></div>
-        <button className="button secondary" onClick={() => void logout()}>로그아웃</button>
-      </div>
-      <p className="signed-in-as"><span>로그인 계정</span> {state.session.professor.email}</p>
-      <nav className="workspace-nav" aria-label="워크스페이스 메뉴">
-        <a href="/workspace?view=analysis" aria-current={setupLocation(window.location.search).view === "analysis" ? "page" : undefined}>팀 분석</a>
-        <a href="/workspace" aria-current={setupLocation(window.location.search).view === "setup" ? "page" : undefined}>수업·Slack 설정</a>
-      </nav>
-      {setupLocation(window.location.search).view === "analysis"
-        ? <AnalysisDashboard professorId={state.session.professor.id} onSignedOut={() => controller.resetSession("세션이 만료되었습니다. 다시 로그인해 주세요.")} />
-        : <SetupWizard onSignedOut={() => controller.resetSession("세션이 만료되었습니다. 다시 로그인해 주세요.")} />}
-    </section>
-  );
+  if (state.phase === "authenticated" && state.session) {
+    const { view } = setupLocation(window.location.search);
+    return (
+      <section className="workspace" aria-labelledby="workspace-title">
+        <Surface surface="base" className="workspace-intro">
+          <div className="workspace-heading">
+            <h1 id="workspace-title">교수 워크스페이스</h1>
+            <div className="workspace-account">
+              <p className="signed-in-as">{state.session.professor.email}</p>
+              <Button variant="ghost" onClick={() => void logout()}>로그아웃</Button>
+            </div>
+          </div>
+          <nav className="workspace-nav" aria-label="워크스페이스 메뉴">
+            <a href="/workspace" aria-current={view === "setup" ? "page" : undefined}>수업·Slack 설정</a>
+            <a href="/workspace?view=analysis" aria-current={view === "analysis" ? "page" : undefined}>팀 분석</a>
+          </nav>
+        </Surface>
+        {view === "analysis"
+          ? <AnalysisDashboard professorId={state.session.professor.id} onSignedOut={() => controller.resetSession("세션이 만료되었습니다. 다시 로그인해 주세요.")} />
+          : <SetupWizard onSignedOut={() => controller.resetSession("세션이 만료되었습니다. 다시 로그인해 주세요.")} />}
+      </section>
+    );
+  }
 
   if (state.phase === "checking") return (
     <section className="auth-card" aria-busy="true" aria-labelledby="checking-title">

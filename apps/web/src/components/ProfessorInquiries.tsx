@@ -14,7 +14,7 @@ export default function ProfessorInquiries({ courseId }: { courseId: string }) {
   }
   async function perform(action: () => Promise<void>) { setBusy(true); try { await action(); } catch (e) { setMessage(e instanceof Error ? e.message : "연결을 확인하세요."); } finally { setBusy(false); } }
   useEffect(() => { void perform(refresh); const timer = window.setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(timer); }, []);
-  return <section aria-labelledby="prof-inquiries-title"><h2 id="prof-inquiries-title">학생 문의·답변</h2><p>기본 기한은 없습니다. 설정 변경은 새 문의에만 적용되며 답변해도 만료 시각은 바뀌지 않습니다.</p>
+  return <section className="setup-section" aria-labelledby="prof-inquiries-title"><h2 id="prof-inquiries-title" tabIndex={-1}>학생 문의·답변</h2><p>기본 기한은 없습니다. 설정 변경은 새 문의에만 적용되며 답변해도 만료 시각은 바뀌지 않습니다.</p>
     <form onSubmit={e => { e.preventDefault(); void perform(async () => {
       await inquiryRequest(`/courses/${courseId}/inquiry-settings`, acknowledge, { days: Number(days) }, true, "PUT"); await refresh();
     }); }}><label>접수 후 답변 기한·자동 삭제 일수 n<input type="number" min="1" step="1" required value={days} onChange={e => setDays(e.target.value)} /></label><button className="button secondary" disabled={busy}>문의 기한 저장</button></form>
