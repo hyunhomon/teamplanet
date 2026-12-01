@@ -5,6 +5,7 @@
 @import "./analysis.css";
 @import "./workspace.css";
 @import "./workspace-overview.css";
+@import "./workspace-quick-jump.css";
 
 :root {
   --tp-font: "Noto Sans KR Variable", "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif;

@@ -82,6 +82,16 @@ export async function runBrowserJourney({browser,base,db,provider,dir,restart}:{
   await page.setViewportSize({width:1280,height:900});
   console.log('PASS responsive workspace: keyboard menu, selected route and scoped team at 320px');
 
+  await page.keyboard.press('Control+k');
+  const quickJump=page.getByRole('dialog',{name:'빠른 이동',exact:true});
+  const jumpSearch=quickJump.getByLabel('이동할 메뉴 검색',{exact:true});
+  await jumpSearch.fill('팀 분석');
+  await jumpSearch.press('Enter');
+  await page.getByRole('heading',{name:'팀 분석',exact:true,level:1}).waitFor();
+  assert.equal(new URL(page.url()).searchParams.get('team'),team.id);
+  await openWorkspace('학생 동의');
+  console.log('PASS workspace quick jump: keyboard search and scoped route');
+
   await submit('학생 등록',{'학생 표시명':'합성 E2E 학생'});await page.getByRole('heading',{name:'합성 E2E 학생',exact:true}).waitFor();
   const student:any=await db.prepare('SELECT * FROM students WHERE course_id=?').bind(course.id).first();
   await submit('Slack 계정 매핑',{'합성 E2E 학생의 Slack 사용자 ID':identity.user});await submit('오프라인 동의 확보 기록',{'합성 E2E 학생의 동의서 증빙 참조':'synthetic-paper-reference'});

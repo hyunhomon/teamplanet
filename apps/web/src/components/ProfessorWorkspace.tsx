@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode, type SubmitEvent } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode, type SubmitEvent } from "react";
 import { AuthController } from "../lib/auth";
 import SetupWizard from "./SetupWizard";
 import AnalysisDashboard from "./AnalysisDashboard";
@@ -12,6 +12,7 @@ type WorkspaceScope = { courseId: string; teamId: string };
 
 export default function ProfessorWorkspace({ children: brand }: { children: ReactNode }) {
   const [controller] = useState(() => new AuthController());
+  const signedOut = useCallback(() => controller.resetSession("세션이 만료되었습니다. 다시 로그인해 주세요."), [controller]);
   const state = useSyncExternalStore(controller.subscribe, controller.getSnapshot, controller.getSnapshot);
   const [email, setEmail] = useState("");
   const [code, setCode] = useState("");
@@ -79,9 +80,8 @@ export default function ProfessorWorkspace({ children: brand }: { children: Reac
     const { view } = location;
     const currentScope = scope ?? { courseId: location.courseId, teamId: location.teamId };
     const navigate = (target: WorkspaceView) => workspaceHref(target, target === view ? { ...currentScope, runId: location.runId, outcome: location.outcome } : currentScope);
-    const signedOut = () => controller.resetSession("세션이 만료되었습니다. 다시 로그인해 주세요.");
     return <WorkspaceFrame brand={brand} view={view} email={state.session.professor.email} href={navigate} logout={() => void logout()}>
-      {view === "overview" ? <WorkspaceOverview scope={currentScope} /> : view === "analysis"
+      {view === "overview" ? <WorkspaceOverview scope={currentScope} onSignedOut={signedOut} /> : view === "analysis"
         ? <AnalysisDashboard professorId={state.session.professor.id} onSignedOut={signedOut} onScopeChange={setScope} />
         : <SetupWizard view={view} onSignedOut={signedOut} onScopeChange={setScope} />}
     </WorkspaceFrame>;
