@@ -1,0 +1,208 @@
+.public-home,
+.student-page {
+  min-height: 100vh;
+  font: 400 var(--tp-body)/1.7 var(--tp-font);
+}
+
+.public-home {
+  --public-surface: #111914;
+  --public-ink: #f3faf5;
+  --public-muted: #b6c7bb;
+  --public-divider: #32443a;
+  background: var(--public-surface);
+  color: var(--public-ink);
+}
+
+.public-frame {
+  width: calc(100% - 2 * var(--tp-gutter));
+  max-width: 70rem;
+  margin-inline: auto;
+}
+
+.public-masthead {
+  border-bottom: 1px solid var(--public-divider, var(--tp-line));
+}
+
+.public-masthead-inner,
+.public-footer-inner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .75rem;
+}
+
+.public-masthead-inner { min-height: 4.5rem; }
+.public-masthead nav a {
+  display: inline-flex;
+  min-height: var(--tp-control);
+  align-items: center;
+  border-radius: .5rem;
+  font-weight: 650;
+  color: var(--public-muted);
+}
+.public-masthead nav a:hover { color: var(--public-ink); }
+.public-home :focus-visible { outline: 3px solid var(--tp-accent); outline-offset: 4px; }
+.public-home .skip-link { color: var(--tp-ink); }
+
+.public-hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: clamp(1rem, 5vw, 5rem);
+  padding-block: clamp(3.25rem, 8vw, 7.25rem);
+  border-bottom: 1px solid var(--public-divider);
+}
+
+.public-hero h1 {
+  color: var(--public-ink);
+  font-size: clamp(2rem, 5.2vw, 4.5rem);
+  font-weight: 790;
+  line-height: 1.19;
+  letter-spacing: -.063em;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+.public-hero h1 span { color: var(--tp-accent); }
+.public-hero p {
+  max-width: 34rem;
+  margin-block: 1.375rem 1.75rem;
+  color: var(--public-muted);
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.public-hero-mark { width: clamp(8rem, 17vw, 14rem); height: auto; }
+.public-cta {
+  display: inline-flex;
+  min-height: var(--tp-control);
+  max-width: 100%;
+  align-items: center;
+  justify-content: center;
+  gap: .625rem;
+  padding: .75rem 1rem;
+  border-radius: .5rem;
+  background: var(--tp-accent);
+  color: var(--tp-ink);
+  font-weight: 750;
+  text-align: center;
+  word-break: keep-all;
+}
+.public-cta:hover { background: #6cfba8; }
+.public-cta span { flex: none; }
+
+.public-guide, .public-student-access { padding-block: clamp(2rem, 5vw, 3.5rem); }
+.public-guide h2, .public-student-access h2 { font-size: 1.5rem; font-weight: 730; letter-spacing: -.033em; }
+.public-guide ul { margin-top: 1.25rem; }
+.public-guide-row {
+  display: grid;
+  grid-template-columns: minmax(6rem, .24fr) minmax(0, 1fr);
+  gap: .5rem 1rem;
+  padding-block: 1.375rem;
+  border-bottom: 1px solid var(--public-divider);
+}
+.public-guide-row > span { color: var(--tp-accent); font-weight: 650; }
+.public-guide-row h3 { font-size: 1.25rem; font-weight: 720; letter-spacing: -.023em; }
+.public-guide-row p, .public-student-access p { max-width: 44rem; color: var(--public-muted); word-break: keep-all; overflow-wrap: anywhere; }
+.public-guide-row p { margin-top: .25rem; }
+.public-student-access { padding-top: 0; scroll-margin-top: 1rem; }
+.public-student-access p { margin-top: .625rem; }
+.public-footer { border-top: 1px solid var(--public-divider); }
+.public-footer-inner { padding-block: 1.25rem; flex-wrap: wrap; color: var(--public-muted); }
+.public-footer .service-status { color: var(--public-muted); font-size: .875rem; }
+
+.student-page { background: #f9fbf9; }
+.student-audience { color: var(--tp-muted); font-weight: 650; white-space: nowrap; }
+.student-main { max-width: 46rem; padding-block: clamp(2.5rem, 8vw, 5.5rem); }
+.student-flow { min-width: 0; word-break: keep-all; overflow-wrap: anywhere; }
+.student-flow h1 {
+  margin: 0 0 1rem;
+  font-size: clamp(1.85rem, 5vw, 2.65rem);
+  font-weight: 780;
+  line-height: 1.28;
+  letter-spacing: -.05em;
+  word-break: keep-all;
+}
+.student-flow h2 {
+  margin: 2rem 0 .75rem;
+  font-size: 1.375rem;
+  font-weight: 730;
+  letter-spacing: -.025em;
+  line-height: 1.4;
+}
+.student-flow p { margin: .75rem 0; }
+.student-flow > p:first-of-type { color: var(--tp-muted); }
+.student-flow > p a { color: var(--tp-primary); text-decoration: underline; text-underline-offset: .18em; }
+.student-flow dl {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+  margin: 1.5rem 0;
+  padding: clamp(.875rem, 3vw, 1.375rem);
+  border: 1px solid var(--tp-line);
+  border-radius: .75rem;
+  background: white;
+}
+.student-flow dt { color: var(--tp-muted); }
+.student-flow dd { margin: .125rem 0 0; font-weight: 650; }
+.student-flow form {
+  display: grid;
+  justify-items: start;
+  gap: .75rem;
+  margin-block: 1.5rem;
+  padding: clamp(.875rem, 3vw, 1.375rem);
+  border: 1px solid var(--tp-line);
+  border-radius: .75rem;
+  background: white;
+}
+.student-flow form p { margin: 0; }
+.student-flow .baro-field { width: 100%; }
+.student-flow :is(.baro-label, .baro-input) { font: inherit; }
+.student-flow .baro-label { font-weight: 650; }
+.student-flow .baro-input { min-height: 7rem; border-color: var(--tp-outline); background: white; }
+.student-flow .check-label {
+  display: flex;
+  min-height: var(--tp-control);
+  align-items: flex-start;
+  gap: .75rem;
+  font-weight: 650;
+  cursor: pointer;
+}
+.student-flow input[type=checkbox] {
+  flex: none;
+  width: 1.375rem;
+  height: 1.375rem;
+  margin-top: .3rem;
+  accent-color: var(--tp-primary);
+}
+.student-flow .field-help { color: var(--tp-muted); font-size: var(--tp-body); }
+.student-flow :is(.baro-button, .button) {
+  min-height: var(--tp-control);
+  max-width: 100%;
+  padding-inline: 1rem;
+  font: inherit;
+  font-weight: 650;
+}
+.student-flow :is(.baro-button[data-variant=secondary], .button.secondary) { border-color: var(--tp-outline); }
+.student-flow > :is(.baro-button, .button) { margin: .25rem .375rem .25rem 0; }
+.student-flow article {
+  margin-block: .75rem;
+  padding-block: .5rem;
+  border-top: 1px solid var(--tp-line);
+}
+.student-flow .form-error { color: var(--baro-on-danger-container); background: var(--baro-danger-container); border-color: var(--baro-danger-container); }
+.student-flow .form-notice { color: var(--baro-on-success-container); background: var(--baro-success-container); }
+
+@media (max-width: 45rem) {
+  .public-hero { grid-template-columns: minmax(0, 1fr); }
+  .public-hero-mark { display: none; }
+  .public-guide-row { grid-template-columns: minmax(0, 1fr); }
+}
+
+@media (max-width: 24rem) {
+  .public-masthead nav a { font-size: .9375rem; }
+  .student-flow dl { grid-template-columns: minmax(0, 1fr); }
+}
+
+@media print {
+  .report-masthead { display: none; }
+}

@@ -1,17 +1,52 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type SubmitEvent } from "react";
-import { Button, Surface } from "@baro/ui";
+import { Button } from "@baro/ui";
 import { AuthController } from "../lib/auth";
 import SetupWizard from "./SetupWizard";
 import AnalysisDashboard from "./AnalysisDashboard";
-import { setupLocation } from "../lib/setup";
+import { setupLocation, workspaceFragment, workspaceHref, type WorkspaceView } from "../lib/setup";
 
 const secondsUntil = (at: number, now: number) => Math.max(0, Math.ceil((at - now) / 1000));
+
+const workspacePages = {
+  overview: { label: "홈", title: "교수 워크스페이스" },
+  setup: { label: "수업 설정", title: "수업 설정" },
+  participants: { label: "학생 동의", title: "학생 동의" },
+  analysis: { label: "팀 분석", title: "팀 분석" },
+  inquiries: { label: "학생 문의", title: "학생 문의" },
+} as const;
+const workspaceMenu = ["overview", "setup", "participants", "analysis", "inquiries"] as const;
+const overviewTasks = [
+  { view: "setup", title: "Slack과 수업 설정", description: "공식 채널, 수업 기간과 분석 역량을 설정합니다." },
+  { view: "participants", title: "학생 등록과 동의 확인", description: "학생을 등록하고 개인 QR로 동의를 재확인합니다." },
+  { view: "inquiries", title: "학생 문의와 답변", description: "접수된 문의를 확인하고 답변합니다." },
+] as const;
+type WorkspaceScope = { courseId: string; teamId: string };
+
+function WorkspaceOverview({ scope }: { scope: WorkspaceScope }) {
+  return <>
+    <div className="workspace-hero">
+      <h1 id="workspace-title">교수 워크스페이스</h1>
+      <p>팀 대화에서 근거를 찾고,<br className="workspace-hero-break" /> 학생에게 피드백을 전하세요.</p>
+      <a className="button primary" href={workspaceHref("analysis", scope)}>팀 대화 분석하기 <span aria-hidden="true">→</span></a>
+    </div>
+    <section className="workspace-directory" aria-labelledby="workspace-directory-title">
+      <h2 id="workspace-directory-title">수업 운영</h2>
+      <ul>{overviewTasks.map(task => <li key={task.view}>
+        <a href={workspaceHref(task.view, scope)}>
+          <span><strong>{task.title}</strong><span>{task.description}</span></span>
+          <span className="workspace-task-arrow" aria-hidden="true">→</span>
+        </a>
+      </li>)}</ul>
+    </section>
+  </>;
+}
 
 export default function ProfessorWorkspace() {
   const [controller] = useState(() => new AuthController());
   const state = useSyncExternalStore(controller.subscribe, controller.getSnapshot, controller.getSnapshot);
   const [email, setEmail] = useState("");
   const [code, setCode] = useState("");
+  const [scope, setScope] = useState<WorkspaceScope | null>(null);
   const codeInput = useRef<HTMLInputElement>(null);
   const emailInput = useRef<HTMLInputElement>(null);
   const channel = useRef<BroadcastChannel | null>(null);
@@ -46,12 +81,13 @@ export default function ProfessorWorkspace() {
 
   useEffect(() => {
     if (state.phase === "code") codeInput.current?.focus();
-    if (state.phase === "signed_out") { setEmail(""); setCode(""); emailInput.current?.focus(); }
+    if (state.phase === "signed_out") { setEmail(""); setCode(""); setScope(null); emailInput.current?.focus(); }
     if (state.phase === "authenticated" || state.phase === "checking") { setEmail(""); setCode(""); }
     if (state.phase === "authenticated" || state.phase === "signed_out") {
       const path = state.phase === "authenticated" ? "/workspace" : "/login";
-      window.history.replaceState(null, "", path + setupLocation(window.location.search).search);
-      document.title = `${state.phase === "authenticated" ? "교수 워크스페이스" : "교수 로그인"} · TeamPlanet`;
+      const location = setupLocation(window.location.search);
+      window.history.replaceState(null, "", path + location.search + workspaceFragment(window.location.hash));
+      document.title = `${state.phase === "authenticated" ? workspacePages[location.view].title : "교수 로그인"} · TeamPlanet`;
     }
   }, [state.phase]);
 
@@ -70,39 +106,44 @@ export default function ProfessorWorkspace() {
   const expiredCode = state.expiredCode || expiresSeconds === 0;
 
   if (state.phase === "authenticated" && state.session) {
-    const { view } = setupLocation(window.location.search);
+    const location = setupLocation(window.location.search);
+    const { view } = location;
+    const currentScope = scope ?? { courseId: location.courseId, teamId: location.teamId };
+    const navigate = (target: WorkspaceView) => workspaceHref(target, target === view ? { ...currentScope, runId: location.runId, outcome: location.outcome } : currentScope);
+    const signedOut = () => controller.resetSession("세션이 만료되었습니다. 다시 로그인해 주세요.");
     return (
       <section className="workspace" aria-labelledby="workspace-title">
-        <Surface surface="base" className="workspace-intro">
-          <div className="workspace-heading">
-            <h1 id="workspace-title">교수 워크스페이스</h1>
-            <div className="workspace-account">
-              <p className="signed-in-as">{state.session.professor.email}</p>
+        <div className="workspace-bar">
+          <nav className="workspace-nav" aria-label="워크스페이스 메뉴">
+            {workspaceMenu.map(target => <a key={target} href={navigate(target)} aria-current={view === target ? "page" : undefined}>{workspacePages[target].label}</a>)}
+          </nav>
+          <details className="workspace-account">
+            <summary>계정</summary>
+            <div className="workspace-account-menu">
+              <p>{state.session.professor.email}</p>
               <Button variant="ghost" onClick={() => void logout()}>로그아웃</Button>
             </div>
-          </div>
-          <nav className="workspace-nav" aria-label="워크스페이스 메뉴">
-            <a href="/workspace" aria-current={view === "setup" ? "page" : undefined}>수업·Slack 설정</a>
-            <a href="/workspace?view=analysis" aria-current={view === "analysis" ? "page" : undefined}>팀 분석</a>
-          </nav>
-        </Surface>
-        {view === "analysis"
-          ? <AnalysisDashboard professorId={state.session.professor.id} onSignedOut={() => controller.resetSession("세션이 만료되었습니다. 다시 로그인해 주세요.")} />
-          : <SetupWizard onSignedOut={() => controller.resetSession("세션이 만료되었습니다. 다시 로그인해 주세요.")} />}
+          </details>
+        </div>
+        {view === "overview" ? <WorkspaceOverview scope={currentScope} /> : <>
+          <div className="workspace-title"><h1 id="workspace-title">{workspacePages[view].title}</h1></div>
+          {view === "analysis"
+            ? <AnalysisDashboard professorId={state.session.professor.id} onSignedOut={signedOut} onScopeChange={setScope} />
+            : <SetupWizard view={view} onSignedOut={signedOut} onScopeChange={setScope} />}
+        </>}
       </section>
     );
   }
 
   if (state.phase === "checking") return (
     <section className="auth-card" aria-busy="true" aria-labelledby="checking-title">
-      <p className="eyebrow">TEAMPLANET</p><h1 id="checking-title">{state.pending === "logout" ? "로그아웃 중입니다" : "로그인 상태를 확인하고 있습니다"}</h1>
+      <h1 id="checking-title">{state.pending === "logout" ? "로그아웃 중입니다" : "로그인 상태를 확인하고 있습니다"}</h1>
       <p role="status">잠시만 기다려 주세요.</p>
     </section>
   );
 
   if (state.phase === "unavailable" || state.phase === "logout_failed") return (
     <section className="auth-card" aria-labelledby="unavailable-title">
-      <p className="eyebrow">TEAMPLANET</p>
       <h1 id="unavailable-title">{state.phase === "logout_failed" ? "로그아웃을 완료하지 못했습니다" : "로그인 상태를 확인하지 못했습니다"}</h1>
       <p className="form-error" role="alert">{state.error}</p>
       {state.phase === "logout_failed" && <p>화면의 계정 정보는 지웠지만 서버의 세션 종료는 확인되지 않았습니다. 로그아웃을 다시 시도해 주세요.</p>}
@@ -115,7 +156,6 @@ export default function ProfessorWorkspace() {
 
   return (
     <section className="auth-card" aria-labelledby="login-title">
-      <p className="eyebrow">PROFESSOR SIGN IN</p>
       <h1 id="login-title">{state.phase === "code" ? "메일의 인증 코드를 입력해 주세요" : "교수 워크스페이스에 로그인"}</h1>
       <p className="auth-description">{state.phase === "code" ? `${state.email} 주소로 요청했습니다.` : "등록된 교수 이메일로 일회용 인증 코드를 요청하세요."}</p>
       {state.notice && <p className="form-notice" role="status">{state.notice}</p>}

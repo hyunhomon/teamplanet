@@ -1,0 +1,326 @@
+.setup-view {
+  min-inline-size: 0;
+  color: var(--tp-ink);
+  font-size: var(--tp-body);
+  overflow-wrap: anywhere;
+}
+
+.setup-tools {
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 1rem;
+  padding-block: 1rem 1.5rem;
+}
+
+.setup-scope {
+  display: grid;
+  flex: 1 1 24rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  gap: 1rem;
+  max-inline-size: 37rem;
+}
+
+.setup-choice {
+  display: grid;
+  gap: .375rem;
+  min-inline-size: 0;
+  font-weight: 650;
+}
+
+.setup-choice select {
+  width: 100%;
+  min-width: 0;
+  min-height: var(--tp-control);
+  padding: .625rem .875rem;
+  border: 1px solid var(--tp-outline);
+  border-radius: var(--tp-radius);
+  background: white;
+  color: var(--tp-ink);
+  font: inherit;
+}
+
+.setup-choice select:disabled {
+  background: var(--tp-soft);
+  color: var(--tp-muted);
+}
+
+.setup-feedback:not(:empty), .setup-view > :is(.form-error, .form-notice) {
+  margin: 0 0 1rem;
+}
+
+.setup-feedback:empty {
+  margin: 0;
+}
+
+.setup-task {
+  min-width: 0;
+  padding: clamp(1.375rem, 3vw, 2.25rem) 0;
+  border-top: 1px solid var(--tp-line);
+}
+
+.setup-task :is(h2, h3) {
+  color: var(--tp-ink);
+  font-weight: 740;
+  line-height: 1.35;
+  scroll-margin-top: 7rem;
+  word-break: keep-all;
+}
+
+.setup-task h2 {
+  margin: 0 0 .625rem;
+  font-size: clamp(1.25rem, 2.5vw, 1.625rem);
+  letter-spacing: -.025em;
+}
+
+.setup-task h3 {
+  margin: 0 0 .375rem;
+  font-size: 1.125rem;
+}
+
+.setup-task :is(p, li, dd, dt) {
+  font-size: var(--tp-body);
+  line-height: 1.65;
+}
+
+.setup-task p {
+  max-inline-size: 66ch;
+}
+
+.setup-task :is(p:not(.form-error, .form-notice), dt, .setup-feedback) {
+  color: var(--tp-muted);
+}
+
+.setup-task-heading, .setup-participant-heading, .setup-inquiry-meta {
+  display: flex;
+  gap: .5rem 1.5rem;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+
+.setup-task-heading {
+  margin-block-end: .75rem;
+}
+
+.setup-status, .setup-participant-status {
+  min-inline-size: 0;
+}
+
+.setup-participant-status, .setup-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .75rem;
+}
+
+.setup-view .baro-badge {
+  min-height: 2rem;
+  padding-inline: .625rem;
+  font-size: var(--tp-body);
+  line-height: 1.35;
+}
+
+.setup-edit, .setup-edit fieldset {
+  min-inline-size: 0;
+}
+
+.setup-edit {
+  display: grid;
+  gap: .875rem;
+  margin: 1rem 0 0;
+}
+
+.setup-edit fieldset {
+  display: grid;
+  align-items: end;
+  gap: .875rem;
+}
+
+.setup-edit .baro-button {
+  justify-self: start;
+}
+
+.setup-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  align-items: start;
+  gap: .875rem 1rem;
+}
+
+.setup-fields:has(> :only-child) {
+  max-inline-size: 32rem;
+}
+
+.setup-edit :is(.baro-label, .baro-input) {
+  font-size: var(--tp-body);
+}
+
+.setup-subtask {
+  margin-block-start: 1.75rem;
+  padding-block-start: 1.5rem;
+  border-top: 1px solid var(--tp-line);
+}
+
+.setup-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+  gap: .875rem 1.125rem;
+  margin: 1rem 0;
+  padding: .875rem 1rem;
+  border-radius: var(--tp-radius);
+  background: var(--tp-soft);
+}
+
+.setup-facts dd {
+  margin: 0;
+  font-weight: 600;
+}
+
+.setup-rubric {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr));
+  gap: .5rem;
+  min-inline-size: 0;
+  max-inline-size: 48rem;
+  margin-block: 1rem;
+}
+
+.setup-rubric legend {
+  margin-block-end: .625rem;
+  font-weight: 650;
+}
+
+.setup-check, .setup-participant .consent-invitation .check-label {
+  display: flex;
+  align-items: start;
+  gap: .625rem;
+  cursor: pointer;
+  min-height: var(--tp-control);
+  line-height: 1.55;
+}
+
+.setup-check {
+  padding: .625rem .75rem;
+  border: 1px solid var(--tp-line);
+  border-radius: var(--tp-radius);
+  background: white;
+}
+
+.setup-check:has(input:checked) {
+  border-color: var(--tp-primary);
+  background: var(--tp-soft);
+}
+
+.setup-check :is(strong, span) {
+  display: block;
+}
+
+.setup-check input[type=checkbox], .setup-participant .consent-invitation input[type=checkbox] {
+  flex: none;
+  width: 1.25rem;
+  height: 1.25rem;
+  margin: .2rem 0 0;
+  accent-color: var(--tp-primary);
+}
+
+.setup-check strong + span {
+  color: var(--tp-muted);
+}
+
+.setup-view .setup-reasons {
+  margin-block: 1rem;
+  padding: .75rem 1rem;
+  border-inline-start: 3px solid var(--tp-primary);
+  background: var(--tp-soft);
+}
+
+.setup-reasons ul {
+  margin: 0;
+  padding-inline-start: 1.25rem;
+  list-style: disc;
+}
+
+.setup-actions {
+  margin-block: 1rem;
+}
+
+.setup-policy-notes {
+  border-block: 1px solid var(--tp-line);
+  margin-block: .625rem;
+}
+
+.setup-policy-notes summary, .setup-participant-details summary {
+  min-height: var(--tp-control);
+  padding-block: .75rem;
+  cursor: pointer;
+  color: var(--tp-primary);
+  font-weight: 650;
+}
+
+.setup-policy-notes > p {
+  max-inline-size: 66ch;
+  padding-block-end: 1rem;
+}
+
+.setup-participant, .setup-inquiry {
+  padding-block: 1.125rem;
+  margin-block-start: 1rem;
+  border-top: 1px solid var(--tp-line);
+}
+
+.setup-participant-work {
+  display: grid;
+  align-items: start;
+  gap: 1rem;
+  max-inline-size: 43rem;
+}
+
+.setup-participant-work > .baro-button {
+  justify-self: start;
+}
+
+.setup-participant-work .consent-invitation {
+  padding: 1rem;
+  border-radius: var(--tp-radius);
+  background: var(--tp-soft);
+}
+
+.setup-participant-work .consent-invitation img {
+  max-width: 100%;
+  height: auto;
+}
+
+.setup-participant-work .consent-invitation a {
+  color: var(--tp-primary);
+  font-weight: 650;
+  text-decoration: underline;
+}
+
+.setup-next {
+  margin-block-start: 1.25rem;
+}
+
+.setup-inquiry-copy {
+  margin-block-start: .75rem;
+  white-space: pre-wrap;
+}
+
+.setup-inquiry-meta {
+  margin-block-end: .75rem;
+}
+
+@media (min-width: 45rem) {
+  .setup-edit fieldset:has(.setup-fields > :only-child) {
+    grid-template-columns: minmax(0, 32rem) auto;
+    justify-content: start;
+  }
+}
+
+@media (max-width: 34rem) {
+  .setup-tools {
+    align-items: stretch;
+    padding-block-start: .5rem;
+  }
+}

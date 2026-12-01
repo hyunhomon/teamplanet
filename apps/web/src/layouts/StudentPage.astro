@@ -1,0 +1,38 @@
+---
+import BrandLink from "../components/BrandLink.astro";
+import "../styles/global.css";
+import "../styles/public.css";
+
+interface Props {
+  title: string;
+  noscript: string;
+}
+
+const { title, noscript } = Astro.props;
+Astro.response.headers.set("Cache-Control", "no-store");
+Astro.response.headers.set("Referrer-Policy", "no-referrer");
+---
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex,nofollow" />
+    <meta name="referrer" content="no-referrer" />
+    <meta name="color-scheme" content="light" />
+    <link rel="icon" href="/teamplanet.svg" type="image/svg+xml" />
+    <title>{title} · TeamPlanet</title>
+  </head>
+  <body class="student-page" data-baro-theme="light">
+    <header class="public-masthead">
+      <div class="public-frame public-masthead-inner">
+        <BrandLink />
+        <span class="student-audience">학생용</span>
+      </div>
+    </header>
+    <main class="public-frame student-main">
+      <slot />
+      <noscript><p class="form-error">{noscript}</p></noscript>
+    </main>
+  </body>
+</html>

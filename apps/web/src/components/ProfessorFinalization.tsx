@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type SubmitEvent } from "react";
+import { Badge, Button, TextareaField } from "@baro/ui";
 import { competencyLabels, finalizeRequestSchema, finalizationResponseSchema, type ResultResponse, type ProfessorFinalization } from "@teamplanet/contracts";
 import { judgementLabels } from "../lib/results";
 export default function ProfessorFinalizationForm({ result, onSaved, onSignedOut, onVerificationFailed }: { result: ResultResponse; onSaved(): void; onSignedOut(): void; onVerificationFailed(message: string): void }) {
@@ -39,23 +40,32 @@ export default function ProfessorFinalizationForm({ result, onSaved, onSignedOut
     } catch { if (mounted.current) onVerificationFailed("응답을 확인하지 못했습니다. 최신 결과를 다시 조회해 확정 여부를 확인하세요."); }
     finally { clearTimeout(timeout); inFlight.current = false; if (mounted.current) setBusy(false); }
   };
-  return <section className="professor-finalization"><h4>교수 최종 검토·확정</h4>
+  return <section className="professor-finalization" aria-labelledby="finalization-title">
+    <header className="analysis-section-heading"><h3 id="finalization-title">교수 최종 검토·확정</h3></header>
     <p>AI 초안은 보존됩니다. 근거 없는 판단을 만들지 말고 각 역량의 최종 판단과 사유를 기록하세요. 관찰 부족·반례·이견은 확정 후에도 유지됩니다.</p>
     {error && <p className="form-error" role="alert">{error}</p>}
-    {saved ? <div className="form-notice"><p>교수 확인 완료 · {new Date(saved.confirmedAt).toLocaleString("ko-KR", { timeZone: "Asia/Seoul" })} (한국 시각)</p>
-      {saved.assessments.map(row => <p key={`${row.studentId}:${row.key}`}>{result.students.find(s => s.id === row.studentId)?.displayName} · {competencyLabels[row.key]} · {judgementLabels[row.judgement]}: {row.narrative}</p>)}
-      {saved.decisions.map(d => <p key={`${d.studentId}:${d.key}`}>검토·변경 사유{": "}{d.reason}</p>)}
+    {saved ? <div className="finalization-record">
+      <p><Badge tone="success">교수 확인 완료</Badge> · {new Date(saved.confirmedAt).toLocaleString("ko-KR", { timeZone: "Asia/Seoul" })} (한국 시각)</p>
+      {saved.assessments.map(row => <div className="finalization-decision" key={`${row.studentId}:${row.key}`}>
+        <h4>{result.students.find(s => s.id === row.studentId)?.displayName} · {competencyLabels[row.key]}</h4>
+        <p><strong>{judgementLabels[row.judgement]}</strong> · {row.narrative}</p>
+        <p className="analysis-meta">검토·변경 사유 · {saved.decisions.find(d => d.studentId === row.studentId && d.key === row.key)?.reason}</p>
+      </div>)}
       <p>원문 변경·철회·만료 시 이 확정본도 무효화됩니다. 수정이 필요하면 새 분석 버전에서 다시 검토하세요.</p></div>
       : result.status === "finalized" ? <p role="status">확정본을 다시 검증하고 있습니다.</p> : <form onSubmit={event => void submit(event)} aria-label="교수 최종 판단 확정">
         <fieldset disabled={busy}><legend>학생별 선택 역량의 최종 판단</legend>
-          {decisions.map((d,i) => <div className="result-card" key={`${d.studentId}:${d.key}`}><h5>{result.students.find(s => s.id === d.studentId)?.displayName} · {competencyLabels[d.key]}</h5>
-            <label htmlFor={`final-judgement-${i}`}>최종 판단</label><select id={`final-judgement-${i}`} value={d.judgement} onChange={e => { setChecked(false); setDecisions(values => values.map((v,j) => j === i ? { ...v, judgement: e.target.value as typeof d.judgement } : v)); }}>
-              {Object.entries(judgementLabels).map(([value,label]) => <option key={value} value={value}>{label}</option>)}</select>
-            <label htmlFor={`final-narrative-${i}`}>교수 최종 서술</label><textarea id={`final-narrative-${i}`} required maxLength={4000} value={d.narrative} onChange={e => { setChecked(false); setDecisions(values => values.map((v,j) => j === i ? { ...v, narrative: e.target.value } : v)); }} />
-            <label htmlFor={`final-reason-${i}`}>검토·변경 사유</label><textarea id={`final-reason-${i}`} required maxLength={1000} value={d.reason} onChange={e => { setChecked(false); setDecisions(values => values.map((v,j) => j === i ? { ...v, reason: e.target.value } : v)); }} />
+          {decisions.map((d,i) => <div className="finalization-decision" key={`${d.studentId}:${d.key}`}>
+            <h4>{result.students.find(s => s.id === d.studentId)?.displayName} · {competencyLabels[d.key]}</h4>
+            <label>최종 판단
+              <select value={d.judgement} onChange={e => { setChecked(false); setDecisions(values => values.map((v,j) => j === i ? { ...v, judgement: e.target.value as typeof d.judgement } : v)); }}>
+                {Object.entries(judgementLabels).map(([value,label]) => <option key={value} value={value}>{label}</option>)}
+              </select>
+            </label>
+            <TextareaField label="교수 최종 서술" required maxLength={4000} value={d.narrative} onChange={e => { setChecked(false); setDecisions(values => values.map((v,j) => j === i ? { ...v, narrative: e.target.value } : v)); }} />
+            <TextareaField label="검토·변경 사유" required maxLength={1000} value={d.reason} onChange={e => { setChecked(false); setDecisions(values => values.map((v,j) => j === i ? { ...v, reason: e.target.value } : v)); }} />
           </div>)}
           <label className="check-label"><input type="checkbox" checked={checked} onChange={e => setChecked(e.target.checked)} />학생 전원과 모든 근거·반례·관찰 한계·모델 이견을 검토했으며, 위 판단을 교수의 최종 판단으로 확인합니다.</label>
-          <button className="button primary" type="submit" disabled={!checked || busy}>{busy ? "원문 재검증·확정 중…" : "교수 판단 확정"}</button>
+          <Button type="submit" disabled={!checked || busy}>{busy ? "원문 재검증·확정 중…" : "교수 판단 확정"}</Button>
         </fieldset>
       </form>}
   </section>;

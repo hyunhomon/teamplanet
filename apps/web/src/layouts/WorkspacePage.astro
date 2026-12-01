@@ -1,5 +1,6 @@
 ---
 import ProfessorWorkspace from "../components/ProfessorWorkspace";
+import BrandLink from "../components/BrandLink.astro";
 import "../styles/global.css";
 // The SSR document contains a public loading shell only, never account/course data.
 Astro.response.headers.set("Cache-Control", "no-store");
@@ -12,13 +13,14 @@ Astro.response.headers.set("Referrer-Policy", "same-origin");
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="robots" content="noindex" />
     <meta name="color-scheme" content="light" />
+    <link rel="icon" href="/teamplanet.svg" type="image/svg+xml" />
     <title>교수 워크스페이스 · TeamPlanet</title>
   </head>
   <body class="workspace-shell" data-baro-theme="light">
     <a class="skip-link" href="#main-content">본문으로 이동</a>
     <div class="workspace-page">
       <header class="site-header">
-        <a href="/" class="brand-link" aria-label="TeamPlanet 홈"><span class="brand-mark" aria-hidden="true"></span><span>TeamPlanet</span></a>
+        <BrandLink />
       </header>
       <main id="main-content" tabindex="-1">
         <ProfessorWorkspace client:load />

@@ -9,20 +9,48 @@ import {
 } from "@teamplanet/contracts";
 
 export type Schema<T> = { safeParse(data: unknown): { success: true; data: T } | { success: false } };
+
+const workspaceViews = ["overview", "setup", "participants", "analysis", "inquiries"] as const;
+export type WorkspaceView = typeof workspaceViews[number];
+const workspaceAnchors = new Set(["#main-content", "#slack-setup-title", "#course-setup-title", "#rubric-title", "#participants-title", "#activate-title", "#prof-inquiries-title"]);
+
+export function workspaceFragment(hash: string) {
+  return workspaceAnchors.has(hash) ? hash : "";
+}
+
+type WorkspaceSelection = {
+  courseId?: string;
+  teamId?: string;
+  runId?: string;
+  outcome?: string | null;
+};
+
+export function workspaceHref(view: WorkspaceView, { courseId, teamId, runId, outcome }: WorkspaceSelection = {}) {
+  const params = new URLSearchParams();
+  if (view !== "overview" || courseId || teamId) params.set("view", view);
+  if (courseId) params.set("course", courseId);
+  if (teamId) params.set("team", teamId);
+  if (view === "setup" && outcome) params.set("slack", outcome);
+  if (view === "analysis" && runId) params.set("run", runId);
+  return `/workspace${params.size ? `?${params}` : ""}`;
+}
+
 export function setupLocation(search: string) {
   const params = new URLSearchParams(search);
   const course = courseIdSchema.safeParse(params.get("course"));
   const team = teamIdSchema.safeParse(params.get("team"));
   const outcome = slackInstallOutcomeSchema.safeParse(params.get("slack"));
   const run = runIdSchema.safeParse(params.get("run"));
-  const view = params.get("view") === "analysis" ? "analysis" : "setup";
-  const safe = new URLSearchParams();
-  if (course.success) safe.set("course", course.data);
-  if (team.success) safe.set("team", team.data);
-  if (outcome.success) safe.set("slack", outcome.data);
-  if (view === "analysis") { safe.set("view", view); if (run.success) safe.set("run", run.data); }
-  return { courseId: course.success ? course.data : "", teamId: team.success ? team.data : "",
-    outcome: outcome.success ? outcome.data : null, runId: run.success && view === "analysis" ? run.data : "", view, search: safe.size ? `?${safe}` : "" };
+  const requestedView = workspaceViews.find(view => view === params.get("view"));
+  // OAuth callbacks and bookmarked course/team URLs predate the workspace menu.
+  const view = requestedView ?? (outcome.success || course.success || team.success ? "setup" : "overview");
+  const selection = {
+    courseId: course.success ? course.data : "",
+    teamId: team.success ? team.data : "",
+    outcome: outcome.success && view === "setup" ? outcome.data : null,
+    runId: run.success && view === "analysis" ? run.data : "",
+  };
+  return { ...selection, view, search: workspaceHref(view, selection).slice("/workspace".length) };
 }
 
 export const oauthMessages = {

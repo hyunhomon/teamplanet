@@ -1,0 +1,28 @@
+---
+interface Props {
+  href?: string;
+}
+
+const { href = "/" } = Astro.props;
+---
+<a class="brand-lockup" href={href} aria-label="TeamPlanet 홈">
+  <img src="/teamplanet.svg" alt="" width="36" height="36" />
+  <span>TeamPlanet</span>
+</a>
+
+<style>
+  .brand-lockup {
+    display: inline-flex;
+    min-height: 3.5rem;
+    max-width: 100%;
+    align-items: center;
+    gap: .625rem;
+    border-radius: .5rem;
+    color: inherit;
+    font: 850 1.25rem/1.1 "Inter", "Segoe UI", system-ui, sans-serif;
+    letter-spacing: -.06em;
+    text-decoration: none;
+  }
+
+  .brand-lockup img { flex: none; }
+</style>
