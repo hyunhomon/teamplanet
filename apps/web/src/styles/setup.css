@@ -57,6 +57,29 @@
   margin: 0;
 }
 
+.setup-next-step {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: .25rem 1rem;
+  margin-block-end: 1.25rem;
+  padding: .5rem clamp(1rem, 2.5vw, 1.5rem);
+  border-radius: var(--tp-radius);
+  background: var(--tp-soft);
+  color: var(--tp-ink);
+  font-weight: 650;
+}
+
+.setup-next-step a {
+  display: inline-flex;
+  min-height: var(--tp-control);
+  align-items: center;
+  color: var(--tp-primary);
+  text-decoration: underline;
+  text-underline-offset: .2em;
+}
+
 .setup-task {
   min-width: 0;
   margin-block-end: 1.25rem;

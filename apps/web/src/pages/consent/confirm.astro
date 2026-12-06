@@ -1,7 +1,0 @@
----
-import StudentPage from "../../layouts/StudentPage.astro";
-import StudentConsent from "../../components/StudentConsent";
----
-<StudentPage title="학생 동의서 재확인" noscript="동의서를 확인하려면 JavaScript를 켜 주세요. 불가능하면 담당 교수에게 문의하세요.">
-  <StudentConsent client:only="react"><p slot="fallback" role="status">개인 동의서 안내를 확인하고 있습니다.</p></StudentConsent>
-</StudentPage>

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { WorkspaceView } from "../lib/setup";
 import { Button } from "./ui";
 import WorkspaceQuickJump from "./WorkspaceQuickJump";
+import { WorkspaceLink } from "./WorkspaceLink";
 
 export const workspacePages = {
   overview: { label: "홈", title: "교수 워크스페이스", description: "" },
@@ -12,9 +13,16 @@ export const workspacePages = {
 } as const;
 
 const menu = ["overview", "setup", "participants", "analysis", "inquiries"] as const;
+const menuIcons = {
+  overview: "m3 10 9-7 9 7v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM9 21v-7h6v7",
+  setup: "M3 6h18M3 12h18M3 18h18M8 4v4m8 2v4m-6 2v4",
+  participants: "M13 6a4 4 0 1 1-8 0 4 4 0 0 1 8 0ZM3 21v-3a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v3m2-9 2 2 4-4",
+  analysis: "M3 3v18h18M7 15l4-5 4 3 6-7",
+  inquiries: "M5 4h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9l-5 3v-3a2 2 0 0 1-1-2V6a2 2 0 0 1 2-2ZM7 9h10M7 13h7",
+} as const;
 
 function MenuIcon({ path }: { path: string }) {
-  return <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={path} /></svg>;
+  return <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={path} /></svg>;
 }
 
 type WorkspaceFrameProps = {
@@ -28,6 +36,15 @@ type WorkspaceFrameProps = {
 export function WorkspaceFrame({ view, email, href, logout, children }: WorkspaceFrameProps) {
   const [menuOpen, setMenuOpen] = useState(false);
   const menuToggle = useRef<HTMLButtonElement>(null);
+  const previousView = useRef(view);
+  const main = useRef<HTMLElement>(null);
+
+  useEffect(() => {
+    if (previousView.current === view) return;
+    previousView.current = view;
+    setMenuOpen(false);
+    if (!window.location.hash) main.current?.querySelector<HTMLElement>('#workspace-title')?.focus({ preventScroll: true });
+  }, [view]);
 
   useEffect(() => {
     if (!menuOpen) return;
@@ -49,22 +66,30 @@ export function WorkspaceFrame({ view, email, href, logout, children }: Workspac
             <MenuIcon path={menuOpen ? "m6 6 12 12M18 6 6 18" : "M4 6h16M4 12h16M4 18h16"} />
             <span>{menuOpen ? "닫기" : "메뉴"}</span>
           </button>
-          <a className="workspace-mobile-brand" href="/" aria-label="TeamPlanet 홈"><span className="workspace-brand-mark"><img src="/teamplanet.svg" width="24" height="24" alt="" /></span></a>
-          <span className="workspace-toolbar-label">교수 워크스페이스</span>
+          <WorkspaceLink className="workspace-mobile-brand" href={href("overview")} aria-label="TeamPlanet 워크스페이스 홈">
+            <img src="/teamplanet-wordmark.svg" width="257" height="40" alt="" />
+          </WorkspaceLink>
         </div>
         <div className="workspace-toolbar-actions">
-          <a className="workspace-public-link" href="/">소개 페이지 <span aria-hidden="true">→</span></a>
           <WorkspaceQuickJump href={href} />
         </div>
       </header>
       <aside className="workspace-sidebar" id="workspace-sidebar" data-expanded={menuOpen}>
-        <a className="workspace-sidebar-brand" href="/" aria-label="TeamPlanet 홈">
-          <span className="workspace-brand-mark"><img src="/teamplanet.svg" width="24" height="24" alt="" /></span>
-          <span><strong>TeamPlanet</strong><small>교수용 워크스페이스</small></span>
-        </a>
+        <WorkspaceLink className="brand-lockup workspace-sidebar-brand" href={href("overview")} aria-label="TeamPlanet 워크스페이스 홈">
+          <img src="/teamplanet-wordmark.svg" width="257" height="40" alt="" />
+        </WorkspaceLink>
         <nav className="workspace-nav" aria-label="워크스페이스 메뉴">
           <ul>{menu.map(target => (
-            <li key={target}><a href={href(target)} aria-current={view === target ? "page" : undefined}>{workspacePages[target].label}</a></li>
+            <li key={target}>
+              <WorkspaceLink href={href(target)} aria-current={view === target ? "page" : undefined} onClick={event => {
+                if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+                setMenuOpen(false);
+                if (menuOpen && target === view) menuToggle.current?.focus();
+              }}>
+                <MenuIcon path={menuIcons[target]} />
+                {workspacePages[target].label}
+              </WorkspaceLink>
+            </li>
           ))}</ul>
         </nav>
         <footer className="workspace-account">
@@ -72,12 +97,9 @@ export function WorkspaceFrame({ view, email, href, logout, children }: Workspac
           <Button variant="secondary" onClick={logout}>로그아웃</Button>
         </footer>
       </aside>
-      <main className="workspace-main" id="main-content" tabIndex={-1} aria-labelledby="workspace-title">
+      <main ref={main} className="workspace-main" id="main-content" tabIndex={-1} aria-labelledby="workspace-title">
         <div className="workspace-content">
-          <nav className="workspace-breadcrumbs" aria-label="현재 위치">
-            {view === "overview" ? <span aria-current="page">운영 홈</span> : <><a href={href("overview")}>운영 홈</a><span aria-hidden="true">/</span><span aria-current="page">{workspacePages[view].label}</span></>}
-          </nav>
-          {view !== "overview" && <header className="workspace-heading"><h1 id="workspace-title">{workspacePages[view].title}</h1><p>{workspacePages[view].description}</p></header>}
+          {view !== "overview" && <header className="workspace-heading"><h1 id="workspace-title" tabIndex={-1}>{workspacePages[view].title}</h1><p>{workspacePages[view].description}</p></header>}
           {children}
         </div>
       </main>

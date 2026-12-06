@@ -1,5 +1,5 @@
-import { mkdirSync, mkdtempSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { globSync, mkdirSync, mkdtempSync, readFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
 import { readMigrationFiles } from "drizzle-orm/migrator";
 import { Miniflare, convertV4MiniflareOptions, type V4MiniflareOptions } from "miniflare";
 import { chromium } from "playwright-core";
@@ -14,17 +14,43 @@ const dir=process.env.TEAMPLANET_E2E_DIR??mkdtempSync(join(cache,"e2e-local-"));
 if(!process.env.TEAMPLANET_E2E_NODE){
   const workers=await Bun.build({entrypoints:[join(root,"tests/e2e/api-worker.ts"),join(root,"tests/e2e/consumer-worker.ts")],root,outdir:dir,target:"browser",format:"esm"});
   if(!workers.success)throw Error(`E2E worker build: ${workers.logs}`);
-  const web=await Bun.build({entrypoints:[join(root,"apps/web/dist/server/entry.mjs")],outdir:join(dir,"web"),target:"browser",format:"esm",external:["cloudflare:workers","node:*"]});
-  if(!web.success)throw Error(`E2E built SSR bundle: ${web.logs}`);
   const runner=await Bun.build({entrypoints:[import.meta.path],target:"node",format:"esm",external:["miniflare","drizzle-orm/migrator","zod","playwright-core"],outdir:join(dir,"runner"),define:{"import.meta.dir":JSON.stringify(import.meta.dir)}});
   if(!runner.success)throw Error(`E2E runner build: ${runner.logs}`);
   const child=Bun.spawn(["node",runner.outputs[0]!.path],{stdin:"ignore",stdout:"inherit",stderr:"inherit",env:{...process.env,TEAMPLANET_E2E_NODE:"1",TEAMPLANET_E2E_DIR:dir}});process.exit(await child.exited);
 }
+const deployConfigPath = join(root, "apps/web/.wrangler/deploy/config.json");
+const { configPath } = JSON.parse(readFileSync(deployConfigPath, "utf8")) as { configPath: string };
+const workerConfigPath = resolve(dirname(deployConfigPath), configPath);
+const webRoot = dirname(workerConfigPath);
+const webConfig = JSON.parse(readFileSync(workerConfigPath, "utf8")) as {
+  main: string;
+  compatibility_date: string;
+  compatibility_flags: string[];
+  assets: { directory: string; binding?: string; run_worker_first?: boolean | string[] };
+};
+const webMain = resolve(webRoot, webConfig.main);
+const webChunks = globSync("**/*.{js,mjs}", { cwd: webRoot })
+  .map(path => resolve(webRoot, path))
+  .filter(path => path !== webMain);
+
 const started=performance.now(),provider=syntheticProvider(), common={compatibilityDate:"2026-10-24",compatibilityFlags:["nodejs_compat"],outboundService:provider.send};
 const d1Databases={DB:"e2e-isolated"},queue="e2e-jobs",dlq="e2e-dlq";
 const options={host:"127.0.0.1",port:0,defaultPersistRoot:join(dir,"state"),workers:[
-  {name:"e2e-web",modules:true,scriptPath:join(dir,"web/entry.js"),...common,serviceBindings:{API:"e2e-api"},kvNamespaces:["SESSION"],
-    assets:{directory:join(root,"apps/web/dist/client"),binding:"ASSETS",routerConfig:{has_user_worker:true}}},
+  {
+    name: "e2e-web",
+    modulesRoot: webRoot,
+    modules: [webMain, ...webChunks].map(path => ({ type: "ESModule" as const, path })),
+    compatibilityDate: webConfig.compatibility_date,
+    compatibilityFlags: webConfig.compatibility_flags,
+    outboundService: provider.send,
+    serviceBindings: { API: "e2e-api" },
+    assets: {
+      directory: resolve(webRoot, webConfig.assets.directory),
+      binding: webConfig.assets.binding,
+      run_worker_first: webConfig.assets.run_worker_first,
+      routerConfig: { has_user_worker: true },
+    },
+  },
   {name:"e2e-api",modules:true,scriptPath:join(dir,"tests/e2e/api-worker.js"),...common,bindings,d1Databases,queueProducers:{WORK_QUEUE:queue}},
   {name:"e2e-consumer",modules:true,scriptPath:join(dir,"tests/e2e/consumer-worker.js"),...common,bindings,d1Databases,
     queueProducers:{WORK_QUEUE:queue,DEAD_LETTER_QUEUE:dlq},queueConsumers:{[queue]:{maxBatchSize:1,maxBatchTimeout:0,maxRetries:4,retryDelay:1,deadLetterQueue:dlq}}},

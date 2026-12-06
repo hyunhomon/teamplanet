@@ -1,7 +1,0 @@
----
-import StudentPage from "../layouts/StudentPage.astro";
-import StudentInquiries from "../components/StudentInquiries";
----
-<StudentPage title="본인 문의" noscript="JavaScript를 사용할 수 없으면 담당 교수 이메일로 문의하세요.">
-  <StudentInquiries client:only="react"><p slot="fallback" role="status">본인 문의 안내를 확인하고 있습니다.</p></StudentInquiries>
-</StudentPage>

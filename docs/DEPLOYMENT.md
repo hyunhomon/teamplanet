@@ -5,13 +5,12 @@
 | 항목 | 구성 |
 |---|---|
 | 웹 주소 | `https://teamplanet.cloby.co` |
-| 웹 Worker | `teamplanet-web` — Astro SSR + React + Tailwind |
+| 웹 Worker | `teamplanet-web` — TanStack Start SSR + React + Tailwind |
 | API Worker | `teamplanet-api` — Hono, 공개 URL 없음 |
 | Consumer 배포 대상 | `teamplanet-consumer` — Queue/cron 전용, 공개 URL 없음 |
 | Queue 배포 대상 | `teamplanet-jobs`, `teamplanet-jobs-dlq` — 같은 production 계정 |
 | API 진입점 | 웹의 `/v1/*` → `API` service binding → API Worker |
 | DB | `teamplanet-production` — D1, APAC |
-| 세션 저장소 | `teamplanet-web-session` KV — 웹의 `SESSION` 바인딩 |
 | Cloudflare 계정 | `d09b11497e0618d6dceff0559855a7b2` |
 
 루트 `cloby.co`의 기존 DNS는 변경하지 않습니다. `teamplanet.cloby.co` Custom Domain과 Cloudflare DNS/TLS를 유지합니다. 웹·API·Consumer 모두 `workers.dev`와 버전 preview URL을 비활성화합니다. API와 Consumer를 별도로 공개하지 않으므로 CORS나 추가 API용 DNS 설정이 필요하지 않습니다. Queue/Consumer는 #10의 배포 대상이며 이 문서 수정만으로 실제 리소스가 생성된 것은 아닙니다.
@@ -37,6 +36,8 @@ cp apps/api/.dev.vars.example apps/api/.dev.vars
 웹은 `http://127.0.0.1:4321`, 로컬 API는 `http://127.0.0.1:8787`입니다. 두 개발 서버를 함께 실행해야 서비스 바인딩이 연결됩니다. 로컬 DB는 Wrangler의 `.wrangler/state`에 보관되며 production DB를 사용하지 않습니다.
 
 `bun run typecheck`, `bun test`, `bun run build`로 공통 패키지와 세 앱을 검증합니다. `bun run queue:verify:local`은 실제 Consumer·격리된 로컬 Queue/D1 왕복과 native DLQ를 검증합니다. 빌드 후 `bun run e2e:local`은 [합성 전체 흐름](E2E.md)의 실제 웹/API/Queue/D1 연결을 검사합니다. `/v1/health`는 API와 DB 연결 상태만 확인하며 학생 데이터를 반환하지 않습니다. Consumer는 Events/History·A/B/C·정리를 처리하며, 실제 외부 연동에는 별도의 운영 키/권한이 필요합니다. 세션 없는 `/v1` 요청은 미구현 경로도 401, 로그인 상태의 미구현 경로는 404입니다. 일반 개발에서 생산자·Consumer 연결과 같은 D1 persist 경로 사용법은 [Queue 운영 문서](QUEUE_OPERATIONS.md)를 참고하세요.
+
+Cloudflare Vite 플러그인이 웹의 `dist`와 `.wrangler/deploy/config.json`을 생성합니다. 로컬에서 배포 번들을 확인하려면 `bun run --cwd apps/web build` 후 `apps/web`에서 `bunx wrangler deploy --dry-run`을 실행합니다. Wrangler는 생성된 설정에서 Worker와 정적 자산을 읽습니다.
 
 ## GitHub Actions CI / CD
 
@@ -84,7 +85,7 @@ GitHub 저장소 `hyunhomon/teamplanet`에는 다음 값을 설정합니다.
 
 - production Worker는 `teamplanet-web`, `teamplanet-api` 두 개입니다.
 - `teamplanet.cloby.co` Custom Domain은 웹 Worker에 연결되어 있습니다. 루트 `cloby.co`는 기존 설정을 유지합니다.
-- 웹에는 정적 자산 `ASSETS`, 세션 KV `SESSION`, 내부 API 서비스 `API`가 바인딩되어 있습니다. API에는 D1 `DB`가 바인딩되어 있습니다.
+- 웹에는 정적 자산 `ASSETS`와 내부 API 서비스 `API`가 바인딩되어 있습니다. API에는 D1 `DB`가 바인딩되어 있습니다.
 - D1은 `teamplanet-production`, KV는 `teamplanet-web-session`을 사용합니다. D1 초기 테이블과 동의 이력 트리거는 SQL 마이그레이션으로 관리합니다.
 - 위 목록은 2026-10-26에 확인한 배포 상태입니다. #10은 `teamplanet-consumer`와 production 작업 큐/DLQ의 구성·생성·배포·smoke 경로를 추가하지만 실제 생성 여부는 첫 CD 결과로 확인해야 합니다. R2 바인딩과 실제 Slack·메일·모델 자격 증명은 후속 이슈 범위입니다. preview URL과 `workers.dev`는 계속 비활성화합니다.
 
@@ -145,7 +146,7 @@ bunx wrangler secret put SLACK_TOKEN_KEY   # API와 같은 값 (#12 History 보�
 
 OpenRouter 비밀 값은 분석을 실행하는 Consumer Worker의 `OPENROUTER_API_KEY` secret으로 등록합니다. 자세한 슬롯/키 설정은 아래 분석 Consumer 설정을 따릅니다. `.dev.vars`, `.env`, 인증 토큰과 학생 데이터는 커밋하지 않습니다. UI의 연결 표시는 실제 API 상태이며, 초기 화면에서 로그인이나 분석이 구현된 것처럼 표시하지 않습니다.
 
-참고: [Cloudflare GitHub Actions](https://developers.cloudflare.com/workers/ci-cd/external-cicd/github-actions/), [Workers Custom Domains](https://developers.cloudflare.com/workers/configuration/routing/custom-domains/), [Astro Cloudflare 어댑터](https://docs.astro.build/en/guides/integrations-guide/cloudflare/).
+[Cloudflare GitHub Actions](https://developers.cloudflare.com/workers/ci-cd/external-cicd/github-actions/) · [Workers Custom Domains](https://developers.cloudflare.com/workers/configuration/routing/custom-domains/) · [TanStack Start와 Cloudflare Workers](https://developers.cloudflare.com/workers/framework-guides/web-apps/tanstack-start/)
 
 OTP 요청의 202는 요청 접수만 뜻합니다. 공급자 전송은 Worker waitUntil에서 실행하며 실패 시 auth.email_delivery_failed 고정 코드로 기록하고 코드를 사용할 수 없게 합니다. 등록 여부 노출 방지를 위해 개별 전송 실패도 동일한 접수 응답과 재요청 제한을 유지합니다. 운영자가 실제 수신·메일 제공자 기록을 확인해야 전달 성공으로 판단합니다. OTP나 이메일·공급자 본문을 로그에 남기지 않습니다.
 # 데이터 보관 정리

@@ -6,12 +6,12 @@ import {
   setConsentSchema, consentSchema, inviteTeamResponseSchema, activateTeamResponseSchema,
   collectionStatusResponseSchema, competencyLabels, competencyKeys, rubricSelectionSchema, courseRubricResponseSchema,
 } from "@teamplanet/contracts";
-import { SetupController, setupLocation, workspaceHref, workspaceFragment, activationReasons, oauthMessages, type Schema, type SetupState } from "../lib/setup";
+import { SetupController, workspaceHref, activationReasons, oauthMessages, type setupLocation, type Schema, type SetupState } from "../lib/setup";
 import ConsentInvitation from "./ConsentInvitation";
 import ProfessorInquiries from "./ProfessorInquiries";
+import { WorkspaceLink } from "./WorkspaceLink";
 
 type SetupView = "setup" | "participants" | "inquiries";
-type Scope = { courseId: string; teamId: string };
 type SetupProps = { state: SetupState; controller: SetupController; disabled: boolean };
 
 const competencyDescriptions = {
@@ -23,6 +23,18 @@ const competencyDescriptions = {
 const collectionLabels = { active: "수집 중", inactive: "수집 비활성", paused: "수집 중지" };
 const consentLabels = { pending: "미동의", granted: "오프라인 동의 확보", declined: "동의 거절", withdrawn: "동의 철회" };
 const connectionLabels = { not_connected: "미연결", connected: "연결됨", insufficient_scope: "권한 부족", revoked: "연결 철회" };
+
+function SetupNextStep({ state }: { state: SetupState }) {
+  if (state.busy || state.error || !state.connection) return null;
+  const href = workspaceHref("setup", state);
+  if (state.connection.status !== "connected") return <WorkspaceLink href={`${href}#slack-setup-title`}>Slack 연결 상태 확인</WorkspaceLink>;
+  if (!state.teamId || !state.pilot?.startsAt || !state.pilot.endsAt || !state.pilot.policyApproved) {
+    return <WorkspaceLink href={`${href}#course-setup-title`}>수업과 공식 채널 설정</WorkspaceLink>;
+  }
+  if (!state.rubric?.selection) return <WorkspaceLink href={`${href}#rubric-title`}>분석 역량 선택</WorkspaceLink>;
+  if (state.collection?.collectionStatus === "active") return <WorkspaceLink href={workspaceHref("analysis", state)}>팀 분석 열기</WorkspaceLink>;
+  return <WorkspaceLink href={`${href}#activate-title`}>수집 활성화 조건 확인</WorkspaceLink>;
+}
 
 function SetupForm<T>({ title, fields, schema, submit, disabled, primary = false }: {
   title: string;
@@ -65,7 +77,7 @@ function ScopeControls({ state, controller, disabled, view }: SetupProps & { vie
       <label className="setup-choice">
         수업
         <select disabled={disabled || !state.courses.length} value={state.courseId} onChange={event => void controller.select(event.target.value)}>
-          <option value="">{state.courses.length ? "수업 선택" : "등록된 수업 없음"}</option>
+          <option value="">{state.courses.length ? "수업 선택" : state.busy ? "수업 확인 중…" : "등록된 수업 없음"}</option>
           {state.courses.map(course => <option key={course.id} value={course.id}>{course.name}</option>)}
         </select>
       </label>
@@ -73,7 +85,7 @@ function ScopeControls({ state, controller, disabled, view }: SetupProps & { vie
         <label className="setup-choice">
           공식 채널 팀
           <select disabled={disabled || !state.teams.length} value={state.teamId} onChange={event => void controller.select(state.courseId, event.target.value)}>
-            <option value="">{state.teams.length ? "팀 선택" : "등록된 팀 없음"}</option>
+            <option value="">{state.teams.length ? "팀 선택" : state.busy ? "팀 확인 중…" : "등록된 팀 없음"}</option>
             {state.teams.map(team => <option key={team.id} value={team.id}>{team.name}</option>)}
           </select>
         </label>
@@ -129,7 +141,7 @@ function CourseSettings({ state, controller, disabled, now }: SetupProps & { now
         <div className="setup-task-heading">
           <div>
             <h2 id="slack-setup-title" tabIndex={-1}>Slack 워크스페이스 연결</h2>
-            <p>수업에서 사용할 Slack 워크스페이스에 앱을 설치하세요. 이 단계에서는 연결 상태를 확인합니다.</p>
+            <p>수업에서 사용할 워크스페이스에 TeamPlanet을 설치하세요.</p>
           </div>
           <p className="setup-status">
             <Badge tone={state.connection?.status === "connected" ? "success" : "neutral"}>{state.connection ? connectionLabels[state.connection.status] : "연결 상태 미확인"}</Badge>
@@ -197,7 +209,7 @@ function CourseSettings({ state, controller, disabled, now }: SetupProps & { now
         </dl>
         {reasons.length > 0 && !state.busy && <div className="setup-reasons">
           <ul>{reasons.map(reason => <li key={reason}>{reason}</li>)}</ul>
-          <a className="text-link" href={workspaceHref("participants", state)}>학생 동의 확인</a>
+          <WorkspaceLink className="text-link" href={workspaceHref("participants", state)}>학생 동의 확인</WorkspaceLink>
         </div>}
         <div className="setup-actions">
           <Button disabled={disabled || reasons.length > 0 || state.collection?.collectionStatus === "active"}
@@ -229,7 +241,7 @@ function Participants({ state, controller, disabled }: SetupProps) {
       <section className="setup-task" aria-labelledby="participants-title">
         <h2 id="participants-title" tabIndex={-1}>팀별 동의와 Slack 참여</h2>
         <p>교수가 학생 본인과 종이 서류를 확인한 뒤 증빙 참조를 기록하세요. 스캔 파일·학생 대화·개인정보를 참조에 넣지 마세요. 개인 QR은 학생 본인을 확인한 후 직접 전달하세요.</p>
-        {!team && !state.busy && <p>수업에 공식 채널 팀을 먼저 등록하세요. <a className="text-link" href={`${workspaceHref("setup", state)}#course-setup-title`}>팀 등록으로 이동</a></p>}
+        {!team && !state.busy && <p>수업에 공식 채널 팀을 먼저 등록하세요. <WorkspaceLink className="text-link" href={`${workspaceHref("setup", state)}#course-setup-title`}>팀 등록으로 이동</WorkspaceLink></p>}
         {team && !state.busy && !state.students.length && <p>등록된 학생이 없습니다.</p>}
         {team && state.students.map(student => {
           const member = state.members.find(item => item.studentId === student.id);
@@ -265,23 +277,24 @@ function Participants({ state, controller, disabled }: SetupProps) {
         })}
         {team && <div className="setup-next">
           <p>학생 재확인과 Slack 계정 매핑·실제 채널 참여가 모두 확인되기 전에는 수집할 수 없습니다.</p>
-          <a className="text-link" href={`${workspaceHref("setup", state)}#activate-title`}>수집 상태 확인</a>
+          <WorkspaceLink className="text-link" href={`${workspaceHref("setup", state)}#activate-title`}>수집 상태 확인</WorkspaceLink>
         </div>}
       </section>
     </>
   );
 }
 
-export default function SetupWizard({ view, onSignedOut, onScopeChange }: {
+export default function SetupWizard({ view, initialSelection, hash, onSignedOut, replaceSelection }: {
   view: SetupView;
+  initialSelection: ReturnType<typeof setupLocation>;
+  hash: string;
   onSignedOut: () => void;
-  onScopeChange?: (scope: Scope) => void;
+  replaceSelection(href: string): void;
 }) {
-  const [location] = useState(() => setupLocation(window.location.search));
-  const [controller] = useState(() => new SetupController(onSignedOut, fetch, location));
+  const [controller] = useState(() => new SetupController(onSignedOut, fetch, initialSelection));
   const state = useSyncExternalStore(controller.subscribe, controller.getSnapshot, controller.getSnapshot);
   const [now, setNow] = useState(Date.now());
-  const visitedHash = useRef(false);
+  const visitedHash = useRef("");
   const { courseId, teamId } = state;
   const ownedCourse = state.courses.some(course => course.id === courseId);
   const waiting = Math.max(0, Math.ceil((state.retryAt - now) / 1000));
@@ -293,18 +306,17 @@ export default function SetupWizard({ view, onSignedOut, onScopeChange }: {
     return () => { clearInterval(timer); controller.dispose(); };
   }, [controller]);
   useEffect(() => {
-    onScopeChange?.({ courseId, teamId });
-    const href = workspaceHref(view, { courseId, teamId, outcome: view === "setup" ? location.outcome : null });
-    window.history.replaceState(null, "", href + workspaceFragment(window.location.hash));
-  }, [view, courseId, teamId, location.outcome, onScopeChange]);
+    replaceSelection(workspaceHref(view, { courseId, teamId, outcome: initialSelection.outcome }));
+  }, [view, courseId, teamId, initialSelection.outcome, replaceSelection]);
   useEffect(() => {
-    if (visitedHash.current || view !== "setup" || state.busy) return;
-    const target = document.getElementById(workspaceFragment(window.location.hash).slice(1));
+    if (!hash || visitedHash.current === hash || view !== "setup" || state.busy) return;
+    const target = document.getElementById(hash.slice(1));
     if (target?.matches(".setup-task h2")) {
       target.focus();
-      visitedHash.current = true;
+      target.scrollIntoView({ block: "start" });
+      visitedHash.current = hash;
     }
-  }, [view, state.busy, teamId]);
+  }, [hash, view, state.busy, teamId]);
 
   return (
     <div className="setup-view">
@@ -316,9 +328,13 @@ export default function SetupWizard({ view, onSignedOut, onScopeChange }: {
           </Button>
         )}
       </div>
-      <p className="setup-feedback" role="status">{state.busy ? "서버에서 최신 상태를 확인하고 있습니다." : state.notice}</p>
-      {view === "setup" && location.outcome && <p className="form-notice" role="status">{oauthMessages[location.outcome]}</p>}
+      <p className="setup-feedback" role="status">{state.busy ? "수업 정보를 확인하고 있습니다." : state.notice}</p>
+      {view === "setup" && initialSelection.outcome && <p className="form-notice" role="status">{oauthMessages[initialSelection.outcome]}</p>}
       {state.error && <p role="alert" className="form-error">{state.error} 변경 요청 중 오류가 났다면 다시 조회해 저장 여부를 확인하세요.</p>}
+      {view === "setup" && !disabled && !state.error && state.connection && <div className="setup-next-step">
+        <span>이어서 할 일</span>
+        <SetupNextStep state={state} />
+      </div>}
       {view === "setup" && <CourseSettings state={state} controller={controller} disabled={disabled} now={now} />}
       {view === "participants" && ownedCourse && <Participants key={courseId} state={state} controller={controller} disabled={disabled} />}
       {view === "inquiries" && ownedCourse && <ProfessorInquiries key={courseId} courseId={courseId} />}
@@ -326,7 +342,7 @@ export default function SetupWizard({ view, onSignedOut, onScopeChange }: {
         <section className="setup-task">
           <h2>수업을 먼저 등록해 주세요</h2>
           <p>등록된 수업에서 학생 동의와 문의를 관리할 수 있습니다.</p>
-          <a className="button primary" href={`${workspaceHref("setup")}#course-setup-title`}>수업 설정으로 이동</a>
+          <WorkspaceLink className="button primary" href={`${workspaceHref("setup")}#course-setup-title`}>수업 설정으로 이동</WorkspaceLink>
         </section>
       )}
       {view === "inquiries" && state.error && (

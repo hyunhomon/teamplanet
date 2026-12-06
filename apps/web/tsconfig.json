@@ -1,10 +1,9 @@
 {
-  "extends": "astro/tsconfigs/strict",
+  "extends": "../../tsconfig.json",
   "compilerOptions": {
-    "jsx": "react-jsx",
-    "jsxImportSource": "react",
-    "types": ["astro/client", "@cloudflare/workers-types"]
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "types": ["vite/client", "@cloudflare/workers-types"]
   },
-  "include": [".astro/types.d.ts", "src/**/*"],
+  "include": ["src", "vite.config.ts"],
   "exclude": ["dist"]
 }

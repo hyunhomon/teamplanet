@@ -2,6 +2,7 @@ import { Combobox, ComboboxInput, ComboboxOption, ComboboxOptions, Dialog, Dialo
 import { useEffect, useId, useRef, useState } from "react";
 import type { WorkspaceView } from "../lib/setup";
 import { Button } from "./ui";
+import { useWorkspaceNavigation } from "./WorkspaceLink";
 
 const destinations = [
   { view: "overview", label: "홈", description: "운영 현황과 다음 할 일" },
@@ -22,6 +23,7 @@ function CommandIcon({ name }: { name: keyof typeof paths }) {
 }
 
 export default function WorkspaceQuickJump({ href }: { href(view: WorkspaceView): string }) {
+  const navigate = useWorkspaceNavigation();
   const id = useId();
   const trigger = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
@@ -72,7 +74,7 @@ export default function WorkspaceQuickJump({ href }: { href(view: WorkspaceView)
           <Combobox<WorkspaceView> immediate onChange={view => {
             if (!view) return;
             setOpen(false);
-            window.location.assign(href(view));
+            void navigate(href(view));
           }}>
             <div className="workspace-quick-jump-search">
               <CommandIcon name="search" />

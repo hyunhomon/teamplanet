@@ -2,7 +2,7 @@
 
 ## 1. Repo foundation
 
-Bun workspaces, Astro+React+Tailwind web and Hono Cloudflare Worker API (each separate deployed Worker), D1 Drizzle migrations, Queue consumer.
+Bun workspaces, TanStack Start + React + Tailwind web and Hono Cloudflare Worker API (each separate deployed Worker), D1 Drizzle migrations, Queue consumer.
 
 ## 2. Professor auth + Slack setup
 

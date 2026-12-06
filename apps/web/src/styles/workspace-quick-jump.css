@@ -14,7 +14,7 @@
 }
 
 .workspace-quick-jump-dialog { position: fixed; inset: 0; z-index: 90; }
-.workspace-quick-jump-backdrop { position: fixed; inset: 0; background: #000b; backdrop-filter: blur(4px); }
+.workspace-quick-jump-backdrop { position: fixed; inset: 0; background: #21173366; backdrop-filter: blur(4px); }
 
 .workspace-quick-jump-position {
   position: fixed;
@@ -35,7 +35,7 @@
   border-radius: var(--tp-panel-radius);
   color: var(--tp-ink);
   background: var(--tp-surface);
-  box-shadow: 0 1.5rem 3rem #0005;
+  box-shadow: 0 1.5rem 4rem #21173330;
 }
 
 .workspace-quick-jump-heading {
@@ -101,7 +101,7 @@
   word-break: keep-all;
 }
 
-.workspace-quick-jump-option[data-focus] { background: var(--tp-raised); }
+.workspace-quick-jump-option[data-focus] { color: var(--tp-primary); background: var(--tp-soft); }
 .workspace-quick-jump-empty { padding: 2.5rem 1rem; color: var(--tp-muted); text-align: center; }
 
 .workspace-quick-jump-hints {
