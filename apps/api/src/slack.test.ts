@@ -254,6 +254,34 @@ test("an account cannot replace its connection with a different Slack workspace"
   expect(auditRows().at(-1)).toEqual({ action: "slack.install", target_type: "workspace", result: "denied" });
 });
 
+test("user list returns active people of the connected workspace by name only, across pages", async () => {
+  const cookie = await login(profA!.email);
+  expect((await get("/slack/users", cookie)).status).toBe(503);
+  expect(await callback(cookie, { state: await startInstall(cookie), code: "c" })).toBe("installed");
+  const pages = [
+    json({ ok: true, members: [
+      { id: "USYNTHSTU1", team_id: TEAM.id, profile: { display_name: "학생가", real_name: "합성 학생 가", email: "never@example.invalid" } },
+      { id: "USYNTHBOTX", team_id: TEAM.id, is_bot: true, profile: { real_name: "봇" } },
+      { id: "USYNTHGONE", team_id: TEAM.id, deleted: true, profile: { real_name: "탈퇴" } },
+    ], response_metadata: { next_cursor: "next" } }),
+    json({ ok: true, members: [
+      { id: "USYNTHSTU2", team_id: TEAM.id, profile: { display_name: "", real_name: "합성 학생 나" } },
+      { id: "USYNTHOUT1", team_id: OTHER_TEAM.id, profile: { real_name: "외부 사용자" } },
+    ], response_metadata: { next_cursor: "" } }),
+  ];
+  slack["users.list"] = () => pages.shift()!;
+  const response = await get("/slack/users", cookie);
+  expect(response.status).toBe(200);
+  const body = await response.json() as { users: unknown[] };
+  expect(body.users).toEqual([
+    { id: "USYNTHSTU1", displayName: "학생가", realName: "합성 학생 가" },
+    { id: "USYNTHSTU2", displayName: "", realName: "합성 학생 나" },
+  ]);
+  expect(JSON.stringify(body)).not.toContain("example.invalid");
+  expect(calls.filter(call => call.url.endsWith("users.list")).map(call => String(call.init.body))).toEqual(["limit=200", "limit=200&cursor=next"]);
+  expect((await get("/slack/users")).status).toBe(401);
+});
+
 test("connection reports not connected, missing scopes, revocation and Slack outages", async () => {
   const cookie = await login(profA!.email);
   expect(await connection(cookie)).toEqual({ status: "not_connected", workspace: null, missingScopes: [] });

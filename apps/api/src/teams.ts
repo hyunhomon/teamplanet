@@ -1,7 +1,7 @@
 import { Hono, type Context } from "hono";
 import {
-  createTeamSchema, inviteTeamSchema, setTeamMemberSchema, slackChannelIdSchema, slackUserIdSchema, teamParamsSchema,
-  teamStudentParamsSchema, type InviteTeamResponse, type Team, type TeamMember, type TeamMembership,
+  createTeamSchema, inviteTeamSchema, linkStudentSlackSchema, setTeamMemberSchema, slackChannelIdSchema, slackUserIdSchema, studentIdSchema, teamParamsSchema,
+  teamStudentParamsSchema, type DeleteTeamResponse, type RemoveTeamMemberResponse, type InviteTeamResponse, type StudentSlackLink, type Team, type TeamMember, type TeamMembership,
 } from "@teamplanet/contracts";
 import { iso } from "./auth";
 import { apiError, parseBody } from "./errors";
@@ -13,12 +13,12 @@ const toTeam = (team: TeamRow): Team => ({
   id: team.id, courseId: team.course_id, workspaceId: team.workspace_id,
   channelId: team.channel_id, name: team.name, collectionStatus: team.collection_status,
 });
-type MemberRow = { team_id: string; student_id: string; course_id: string; workspace_id: string; slack_user_id: string };
+type MemberRow = { team_id: string; student_id: string; course_id: string; workspace_id: string; slack_user_id: string | null };
 const toMember = (row: MemberRow): TeamMember => ({
   teamId: row.team_id, studentId: row.student_id, courseId: row.course_id, workspaceId: row.workspace_id, slackUserId: row.slack_user_id,
 });
 const MEMBERS_SQL = `SELECT m.team_id, m.student_id, m.course_id, m.workspace_id, s.slack_user_id FROM team_members m
-  JOIN student_slack_mappings s ON s.student_id = m.student_id WHERE m.team_id = ? ORDER BY m.student_id`;
+  LEFT JOIN student_slack_mappings s ON s.student_id = m.student_id WHERE m.team_id = ? ORDER BY m.student_id`;
 
 /** `teamplanet-{course}-{team}` within Slack's rules: lowercase, no spaces or punctuation except - and _, at most 80 chars. */
 export function channelName(courseName: string, teamName: string) {
@@ -50,11 +50,13 @@ export async function liveMembership(
     return slackFailure(context, "conversations.members", { error: "network" });
   }
   const { results } = await context.env.DB.prepare(MEMBERS_SQL).bind(team.id).all<MemberRow>();
-  const members = results.map(row => ({ studentId: row.student_id, slackUserId: row.slack_user_id, inChannel: channelMembers.has(row.slack_user_id) }));
+  const members = results.flatMap(row => row.slack_user_id
+    ? [{ studentId: row.student_id, slackUserId: row.slack_user_id, inChannel: channelMembers.has(row.slack_user_id) }] : []);
   const known = new Set([bot.botUserId, ...members.map(member => member.slackUserId)]);
   // ponytail: any unmapped account (also other apps' bots) blocks completeness; add a per-user bot lookup if pilots need other apps.
   const unmappedChannelMembers = [...channelMembers].filter(id => !known.has(id)).sort();
-  const complete = botInChannel && members.length > 0 && members.every(member => member.inChannel) && unmappedChannelMembers.length === 0;
+  // A placed student without a linked Slack account cannot be in the channel yet, so the team is not complete.
+  const complete = botInChannel && results.length > 0 && members.length === results.length && members.every(member => member.inChannel) && unmappedChannelMembers.length === 0;
   return { teamId: team.id, checkedAt: iso(now()), botInChannel, members, unmappedChannelMembers, complete };
 }
 
@@ -145,6 +147,66 @@ export function teamRoutes(now: () => number, send: SlackFetch) {
     return context.json(toTeam(team), 200);
   });
 
+  /**
+   * Deletes a team registered by mistake. Only an unused team qualifies: no students, no consent records and never
+   * collected, so no consent history, collected data or result can lose its team. The Slack channel is left as it is.
+   */
+  routes.delete("/teams/:teamId", async context => {
+    const parsed = params(context);
+    if (!parsed.success) return apiError(context, "VALIDATION_ERROR", "요청 형식을 확인하세요.");
+    const { teamId } = parsed.data;
+    const db = context.env.DB;
+    const team = await owned<TeamRow>(context, "team", teamId);
+    if (!team) {
+      await audit(context, { action: "team.delete", targetType: "team", targetId: teamId, result: "denied" }, now).run();
+      return notFound(context);
+    }
+    const used = team.collection_status !== "inactive" || await db.prepare(`SELECT 1 WHERE
+      EXISTS (SELECT 1 FROM team_members WHERE team_id = ?1) OR EXISTS (SELECT 1 FROM consents WHERE team_id = ?1)
+      OR EXISTS (SELECT 1 FROM consent_history WHERE team_id = ?1) OR EXISTS (SELECT 1 FROM consent_confirmations WHERE team_id = ?1)
+      OR EXISTS (SELECT 1 FROM collection_windows WHERE team_id = ?1)`).bind(teamId).first();
+    if (used) return apiError(context, "CONFLICT", "학생이 배정됐거나 동의·수집 기록이 있는 팀은 지울 수 없습니다.");
+    await db.batch([
+      // team_data_init made this version row with the team; an unused team's row has nothing to keep.
+      db.prepare("DELETE FROM team_data_versions WHERE team_id = ?").bind(teamId),
+      db.prepare("DELETE FROM teams WHERE id = ? AND collection_status = 'inactive'").bind(teamId),
+      audit(context, { action: "team.delete", targetType: "team", targetId: teamId, result: "succeeded" }, now),
+    ]);
+    return context.json({ teamId, deleted: true } satisfies DeleteTeamResponse, 200);
+  });
+
+  /**
+   * Statements that link a student to an active Slack user of the workspace, or the error Response.
+   * Empty when the student already has exactly this account.
+   */
+  async function slackLink(context: Context<SlackEnv>, courseId: string, workspaceId: string, studentId: string, slackUserId: string) {
+    const db = context.env.DB;
+    const mapped = await db.prepare("SELECT slack_user_id FROM student_slack_mappings WHERE student_id = ?").bind(studentId).first<{ slack_user_id: string }>();
+    if (mapped) return mapped.slack_user_id === slackUserId ? [] : apiError(context, "CONFLICT", "이미 다른 Slack 계정에 연결된 학생입니다.");
+    const other = await db.prepare("SELECT 1 FROM student_slack_mappings WHERE course_id = ? AND workspace_id = ? AND slack_user_id = ?")
+      .bind(courseId, workspaceId, slackUserId).first();
+    if (other) return apiError(context, "CONFLICT", "이 Slack 계정은 수업의 다른 학생에 연결되어 있습니다.");
+    const bot = await slackBot(context, workspaceId);
+    if (!bot || bot.workspaceId !== workspaceId) return slackNotConnected(context);
+    let user;
+    try {
+      user = await callSlack(send, bot.token, "users.info", { user: slackUserId });
+    } catch {
+      return slackFailure(context, "users.info", { error: "network" });
+    }
+    if (!user.ok) return user.error === "user_not_found" ? invalid(context, "slackUserId", "Slack 사용자를 찾을 수 없습니다.") : slackFailure(context, "users.info", user);
+    const profile = user.body.user ?? {};
+    if (profile.deleted === true || profile.is_bot === true || profile.team_id !== bot.slackTeamId) {
+      return invalid(context, "slackUserId", "이 workspace의 활성 사용자만 연결할 수 있습니다.");
+    }
+    return [
+      db.prepare("INSERT INTO slack_users (workspace_id, slack_user_id) VALUES (?, ?) ON CONFLICT DO NOTHING").bind(workspaceId, slackUserId),
+      db.prepare(`INSERT INTO student_slack_mappings (student_id, course_id, workspace_id, slack_user_id) VALUES (?, ?, ?, ?)
+        ON CONFLICT (student_id) DO NOTHING`).bind(studentId, courseId, workspaceId, slackUserId),
+    ];
+  }
+
+  // Placement no longer needs a Slack account; one given here is linked in the same step (older clients).
   routes.put("/teams/:teamId/members/:studentId", async context => {
     const path = teamStudentParamsSchema.safeParse({ teamId: context.req.param("teamId"), studentId: context.req.param("studentId") });
     if (!path.success) return apiError(context, "VALIDATION_ERROR", "요청 형식을 확인하세요.");
@@ -160,32 +222,26 @@ export function teamRoutes(now: () => number, send: SlackFetch) {
       return notFound(context);
     }
     if (workspaceId !== team.workspace_id) return invalid(context, "workspaceId", "팀의 workspace와 다릅니다.");
-
-    const mapped = await db.prepare("SELECT slack_user_id FROM student_slack_mappings WHERE student_id = ?").bind(studentId).first<{ slack_user_id: string }>();
-    if (mapped && mapped.slack_user_id !== slackUserId) return apiError(context, "CONFLICT", "이미 다른 Slack 계정에 연결된 학생입니다.");
-    if (!mapped) {
-      const other = await db.prepare("SELECT 1 FROM student_slack_mappings WHERE course_id = ? AND workspace_id = ? AND slack_user_id = ?")
-        .bind(team.course_id, workspaceId, slackUserId).first();
-      if (other) return apiError(context, "CONFLICT", "이 Slack 계정은 수업의 다른 학생에 연결되어 있습니다.");
-      const bot = await slackBot(context, team.workspace_id);
-      if (!bot || bot.workspaceId !== workspaceId) return slackNotConnected(context);
-      let user;
-      try {
-        user = await callSlack(send, bot.token, "users.info", { user: slackUserId });
-      } catch {
-        return slackFailure(context, "users.info", { error: "network" });
-      }
-      if (!user.ok) return user.error === "user_not_found" ? invalid(context, "slackUserId", "Slack 사용자를 찾을 수 없습니다.") : slackFailure(context, "users.info", user);
-      const profile = user.body.user ?? {};
-      if (profile.deleted === true || profile.is_bot === true || profile.team_id !== bot.slackTeamId) {
-        return invalid(context, "slackUserId", "이 workspace의 활성 사용자만 연결할 수 있습니다.");
-      }
-    }
+    const link = slackUserId ? await slackLink(context, team.course_id, workspaceId, studentId, slackUserId) : [];
+    if (link instanceof Response) return link;
+    // A student is in one team per course, so placing a student of another team moves it (teams change mid-project).
+    const from = await db.prepare("SELECT team_id FROM team_members WHERE student_id = ? AND course_id = ? AND team_id <> ?")
+      .bind(studentId, team.course_id, teamId).first<{ team_id: string }>();
+    // The consent moves with the student: per ADR-0002 it belongs to the course, not the team. An UPDATE, not a
+    // DELETE: the audit trigger records the grant under the new team, and the old team's collected messages stay
+    // (a deleted consent row counts as a withdrawal and erases them). The confirmation of the current grant follows
+    // it, so the student need not re-confirm. ponytail: consent rows are keyed by team until the normalization issue.
+    const move = from ? [
+      db.prepare("UPDATE consents SET team_id = ?1 WHERE team_id = ?2 AND student_id = ?3").bind(teamId, from.team_id, studentId),
+      db.prepare(`UPDATE consent_confirmations SET team_id = ?1, consent_history_id = (SELECT MAX(id) FROM consent_history WHERE team_id = ?1 AND student_id = ?3)
+        WHERE team_id = ?2 AND student_id = ?3 AND consent_history_id = (SELECT MAX(id) FROM consent_history WHERE team_id = ?2 AND student_id = ?3)
+          AND EXISTS (SELECT 1 FROM consents WHERE team_id = ?1 AND student_id = ?3)`).bind(teamId, from.team_id, studentId),
+      db.prepare("DELETE FROM team_members WHERE team_id = ? AND student_id = ?").bind(from.team_id, studentId),
+    ] : [];
     try {
       await db.batch([
-        db.prepare("INSERT INTO slack_users (workspace_id, slack_user_id) VALUES (?, ?) ON CONFLICT DO NOTHING").bind(workspaceId, slackUserId),
-        db.prepare(`INSERT INTO student_slack_mappings (student_id, course_id, workspace_id, slack_user_id) VALUES (?, ?, ?, ?)
-          ON CONFLICT (student_id) DO NOTHING`).bind(studentId, team.course_id, workspaceId, slackUserId),
+        ...link,
+        ...move,
         db.prepare("INSERT INTO team_members (team_id, student_id, course_id, workspace_id) VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING")
           .bind(teamId, studentId, team.course_id, workspaceId),
         audit(context, { action: "team.member_set", targetType: "student", targetId: studentId, result: "succeeded" }, now),
@@ -194,7 +250,66 @@ export function teamRoutes(now: () => number, send: SlackFetch) {
       if (isUniqueViolation(error)) return apiError(context, "CONFLICT", "이 Slack 계정은 수업의 다른 학생에 연결되어 있습니다.");
       throw error;
     }
-    return context.json({ teamId, studentId, courseId: team.course_id, workspaceId, slackUserId } satisfies TeamMember, 200);
+    const mapped = await db.prepare("SELECT slack_user_id FROM student_slack_mappings WHERE student_id = ?").bind(studentId).first<{ slack_user_id: string }>();
+    return context.json({ teamId, studentId, courseId: team.course_id, workspaceId, slackUserId: mapped?.slack_user_id ?? null } satisfies TeamMember, 200);
+  });
+
+  /**
+   * Takes a student out of a team placed by mistake (to move one, PUT it into the new team). Only while nothing hangs on the placement:
+   * the team never collected, and this student has no consent, QR or inquiry record in it.
+   */
+  routes.delete("/teams/:teamId/members/:studentId", async context => {
+    const path = teamStudentParamsSchema.safeParse({ teamId: context.req.param("teamId"), studentId: context.req.param("studentId") });
+    if (!path.success) return apiError(context, "VALIDATION_ERROR", "요청 형식을 확인하세요.");
+    const { teamId, studentId } = path.data;
+    const db = context.env.DB;
+    const team = await owned<TeamRow>(context, "team", teamId);
+    const student = await owned<{ course_id: string }>(context, "student", studentId);
+    if (!team || !student || student.course_id !== team.course_id) {
+      await audit(context, { action: "team.member_remove", targetType: "student", targetId: studentId, result: "denied" }, now).run();
+      return notFound(context);
+    }
+    // The same check guards the DELETE itself, so a record written in between still keeps the placement.
+    const recorded = `(SELECT collection_status FROM teams WHERE id = ?1) <> 'inactive'
+      OR EXISTS (SELECT 1 FROM collection_windows WHERE team_id = ?1)
+      OR EXISTS (SELECT 1 FROM consents WHERE team_id = ?1 AND student_id = ?2) OR EXISTS (SELECT 1 FROM consent_history WHERE team_id = ?1 AND student_id = ?2)
+      OR EXISTS (SELECT 1 FROM consent_confirmations WHERE team_id = ?1 AND student_id = ?2) OR EXISTS (SELECT 1 FROM inquiries WHERE team_id = ?1 AND student_id = ?2)
+      OR EXISTS (SELECT 1 FROM inquiry_tickets WHERE team_id = ?1 AND student_id = ?2) OR EXISTS (SELECT 1 FROM inquiry_effects WHERE team_id = ?1 AND student_id = ?2)`;
+    const [removed] = await db.batch([
+      db.prepare(`DELETE FROM team_members WHERE team_id = ?1 AND student_id = ?2 AND NOT (${recorded})`).bind(teamId, studentId),
+    ]);
+    if (!removed!.meta.changes && await db.prepare("SELECT 1 FROM team_members WHERE team_id = ? AND student_id = ?").bind(teamId, studentId).first()) {
+      return apiError(context, "CONFLICT", "동의·수집 기록이 있는 학생은 팀에서 뺄 수 없습니다.");
+    }
+    await audit(context, { action: "team.member_remove", targetType: "student", targetId: studentId, result: "succeeded" }, now).run();
+    return context.json({ teamId, studentId, removed: true } satisfies RemoveTeamMemberResponse, 200);
+  });
+
+  routes.put("/students/:studentId/slack", async context => {
+    const studentId = studentIdSchema.safeParse(context.req.param("studentId"));
+    if (!studentId.success) return apiError(context, "VALIDATION_ERROR", "요청 형식을 확인하세요.");
+    const input = await parseBody(context, linkStudentSlackSchema);
+    if (input.error) return input.error;
+    const { workspaceId, slackUserId } = input.data;
+    const db = context.env.DB;
+    const student = await owned<{ course_id: string }>(context, "student", studentId.data);
+    if (!student) {
+      await audit(context, { action: "student.slack_link", targetType: "student", targetId: studentId.data, result: "denied" }, now).run();
+      return notFound(context);
+    }
+    // A placed student's account must come from the workspace of the team's channel.
+    if (await db.prepare("SELECT 1 FROM team_members WHERE student_id = ? AND workspace_id <> ?").bind(studentId.data, workspaceId).first()) {
+      return invalid(context, "workspaceId", "팀의 workspace와 다릅니다.");
+    }
+    const link = await slackLink(context, student.course_id, workspaceId, studentId.data, slackUserId);
+    if (link instanceof Response) return link;
+    try {
+      await db.batch([...link, audit(context, { action: "student.slack_link", targetType: "student", targetId: studentId.data, result: "succeeded" }, now)]);
+    } catch (error) {
+      if (isUniqueViolation(error)) return apiError(context, "CONFLICT", "이 Slack 계정은 수업의 다른 학생에 연결되어 있습니다.");
+      throw error;
+    }
+    return context.json({ studentId: studentId.data, workspaceId, slackUserId } satisfies StudentSlackLink, 200);
   });
 
   routes.get("/teams/:teamId/members", async context => {

@@ -39,7 +39,8 @@ export const studentSchema = z.strictObject({
 });
 export const teamMemberSchema = z.strictObject({
   teamId: teamIdSchema, studentId: studentIdSchema, courseId: courseIdSchema,
-  workspaceId: workspaceIdSchema, slackUserId: slackUserIdSchema,
+  // null until the student's Slack account is linked; placement no longer waits for it.
+  workspaceId: workspaceIdSchema, slackUserId: slackUserIdSchema.nullable(),
 });
 
 export const otpRequestSchema = z.strictObject({ email: emailSchema });
@@ -58,8 +59,11 @@ export const createTeamSchema = z.strictObject({
   courseId: courseIdSchema, workspaceId: workspaceIdSchema, channelId: slackChannelIdSchema.optional(), name: nameSchema,
 });
 export const setTeamMemberSchema = z.strictObject({
-  workspaceId: workspaceIdSchema, slackUserId: slackUserIdSchema,
+  workspaceId: workspaceIdSchema, slackUserId: slackUserIdSchema.optional(),
 });
+/** Links a placed or unplaced student to a Slack account of the workspace, separately from team placement. */
+export const linkStudentSlackSchema = z.strictObject({ workspaceId: workspaceIdSchema, slackUserId: slackUserIdSchema });
+export const studentSlackLinkSchema = z.strictObject({ studentId: studentIdSchema, workspaceId: workspaceIdSchema, slackUserId: slackUserIdSchema });
 export const inviteTeamSchema = z.strictObject({ studentId: studentIdSchema });
 export const inviteTeamResponseSchema = z.strictObject({
   teamId: teamIdSchema, studentId: studentIdSchema,
@@ -119,6 +123,11 @@ export const slackConnectionSchema = z.strictObject({
   }).nullable(),
   missingScopes: z.array(z.string()),
 });
+// Active people in the connected workspace, for choosing and name-matching student accounts. Names only, no emails.
+export const slackUserListResponseSchema = z.strictObject({
+  workspaceId: workspaceIdSchema,
+  users: z.array(z.strictObject({ id: slackUserIdSchema, displayName: z.string().max(200), realName: z.string().max(200) })),
+});
 // Result the OAuth callback appends to its redirect back to the web app: `/workspace?slack=<outcome>`.
 export const slackInstallOutcomeSchema = z.enum([
   "installed", "reinstalled", "insufficient_scope", "cancelled", "invalid_state", "workspace_mismatch", "failed",
@@ -131,6 +140,9 @@ export const teamMembershipSchema = z.strictObject({
   complete: z.boolean(),
 });
 export const teamParamsSchema = z.strictObject({ teamId: teamIdSchema });
+/** DELETE /teams/:teamId: only an unused team (no students, consent or collection records) can be deleted. */
+export const deleteTeamResponseSchema = z.strictObject({ teamId: teamIdSchema, deleted: z.literal(true) });
+export const removeTeamMemberResponseSchema = z.strictObject({ teamId: teamIdSchema, studentId: studentIdSchema, removed: z.literal(true) });
 export const courseParamsSchema = z.strictObject({ courseId: courseIdSchema });
 export const teamStudentParamsSchema = z.strictObject({ teamId: teamIdSchema, studentId: studentIdSchema });
 
@@ -163,8 +175,12 @@ export type CreateCourse = z.infer<typeof createCourseSchema>;
 export type CreateStudent = z.infer<typeof createStudentSchema>;
 export type CreateTeam = z.infer<typeof createTeamSchema>;
 export type SetTeamMember = z.infer<typeof setTeamMemberSchema>;
+export type LinkStudentSlack = z.infer<typeof linkStudentSlackSchema>;
+export type StudentSlackLink = z.infer<typeof studentSlackLinkSchema>;
 export type InviteTeam = z.infer<typeof inviteTeamSchema>;
 export type InviteTeamResponse = z.infer<typeof inviteTeamResponseSchema>;
+export type DeleteTeamResponse = z.infer<typeof deleteTeamResponseSchema>;
+export type RemoveTeamMemberResponse = z.infer<typeof removeTeamMemberResponseSchema>;
 export type SetConsent = z.infer<typeof setConsentSchema>;
 export type Consent = z.infer<typeof consentSchema>;
 export type ActivateTeam = z.infer<typeof activateTeamSchema>;
@@ -175,6 +191,7 @@ export type StudentListResponse = z.infer<typeof studentListResponseSchema>;
 export type TeamMemberListResponse = z.infer<typeof teamMemberListResponseSchema>;
 export type ConsentListResponse = z.infer<typeof consentListResponseSchema>;
 export type SlackConnection = z.infer<typeof slackConnectionSchema>;
+export type SlackUser = z.infer<typeof slackUserListResponseSchema>["users"][number];
 export type SlackInstallOutcome = z.infer<typeof slackInstallOutcomeSchema>;
 export type TeamMembership = z.infer<typeof teamMembershipSchema>;
 export type CoursePilot = z.infer<typeof coursePilotSchema>;

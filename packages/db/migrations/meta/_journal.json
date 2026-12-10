@@ -134,6 +134,13 @@
       "when": 1796112366249,
       "tag": "0018_self_signup_workspace_isolation",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "6",
+      "when": 1796903155277,
+      "tag": "0019_team_members_without_slack",
+      "breakpoints": true
     }
   ]
 }

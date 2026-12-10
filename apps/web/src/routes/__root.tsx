@@ -23,10 +23,16 @@ export const Route = createRootRoute({
   ),
 });
 
+// Runs before first paint so a dark page never flashes light.
+const themeScript = `try{var t=localStorage.getItem("tp-theme");if(t!=="light"&&t!=="dark")t=matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light";document.documentElement.dataset.theme=t}catch(e){}`;
+
 function Document({ children }: { children: ReactNode }) {
   return (
-    <html lang="ko">
-      <head><HeadContent /></head>
+    <html lang="ko" suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: themeScript }} />
+        <HeadContent />
+      </head>
       <body>
         {children}
         <Scripts />

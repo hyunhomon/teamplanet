@@ -60,12 +60,14 @@ export default function ProfessorWorkspace({ children: brand }: { children: Reac
   }, [state.phase]);
 
   useEffect(() => {
+    // Leaving the professor pages (the logo link to "/") must not be pulled back to /login or /workspace.
+    if (route.pathname !== "/login" && route.pathname !== "/workspace") return;
     if (state.phase === "authenticated" || state.phase === "signed_out") {
       const path = state.phase === "authenticated" ? "/workspace" : "/login";
       void go(path + location.search + hash, true);
       document.title = `${state.phase === "authenticated" ? workspacePages[location.view].title : "교수 로그인"} · TeamPlanet`;
     }
-  }, [state.phase, route.href, location.search, location.view, hash, go]);
+  }, [state.phase, route.href, route.pathname, location.search, location.view, hash, go]);
 
   const replaceSelection = useCallback((href: string) => { void go(href + hash, true); }, [go, hash]);
 

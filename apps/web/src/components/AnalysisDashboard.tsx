@@ -1,12 +1,12 @@
-import { useEffect, useState, useSyncExternalStore, type SubmitEvent } from "react";
-import { Badge, Button, TextField } from "./ui";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { Badge, Button } from "./ui";
+import { CollectionBadge } from "./CollectionBadge";
 import { competencyLabels } from "@teamplanet/contracts";
-import { DashboardController, blockLabels, limitationLabels, runningStatuses, seoulDateTime, seoulInput, statusLabels } from "../lib/analysis-dashboard";
+import { DashboardController, blockLabels, limitationLabels, runningStatuses, statusLabels } from "../lib/analysis-dashboard";
 import { workspaceHref, type setupLocation } from "../lib/setup";
 import ResultViewer from "./ResultViewer";
 import { WorkspaceLink } from "./WorkspaceLink";
 const time = (iso: string | null) => iso ? new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", dateStyle: "medium", timeStyle: "short" }).format(new Date(iso)) : "설정 안 됨";
-const collectionLabel = { active: "수집 중", inactive: "수집 비활성", paused: "수집 중지" };
 export default function AnalysisDashboard({ professorId, initialSelection, onSignedOut, replaceSelection }: {
   professorId: string;
   initialSelection: ReturnType<typeof setupLocation>;
@@ -20,8 +20,8 @@ export default function AnalysisDashboard({ professorId, initialSelection, onSig
     return new DashboardController(onSignedOut, professorId, storage, fetch, initialSelection);
   });
   const state = useSyncExternalStore(controller.subscribe, controller.getSnapshot, controller.getSnapshot);
-  const [from, setFrom] = useState(""), [to, setTo] = useState("");
-  const [inputError, setInputError] = useState(""), [now, setNow] = useState(Date.now());
+  const autoPreviewed = useRef("");
+  const [now, setNow] = useState(Date.now());
   useEffect(() => {
     void controller.load();
     const timer = setInterval(() => {
@@ -35,9 +35,6 @@ export default function AnalysisDashboard({ professorId, initialSelection, onSig
     window.addEventListener("focus", refresh); document.addEventListener("visibilitychange", refresh);
     return () => { clearInterval(timer); window.removeEventListener("focus", refresh); document.removeEventListener("visibilitychange", refresh); controller.dispose(); };
   }, [controller]);
-  useEffect(() => {
-    setFrom(state.range ? seoulInput(state.range.from) : ""); setTo(state.range ? seoulInput(state.range.to) : "");
-  }, [state.range]);
   const waiting = Math.max(0, Math.ceil((state.retryAt - now) / 1000)), disabled = state.busy || waiting > 0;
   const team = state.teams.find(t => t.team.id === state.teamId), run = state.run;
   const selectedCourseId = team?.team.courseId;
@@ -47,43 +44,37 @@ export default function AnalysisDashboard({ professorId, initialSelection, onSig
   }, [selectedCourseId, state.teamId, state.run?.id, state.stale, state.busy, replaceSelection]);
   const cannotResume = run?.errors.some(error => ["PROVIDER_OUTCOME_UNKNOWN", "MODEL_INVALID", "CONTEXT_LIMIT", "STAGE_INVALID"].includes(error.code));
   const preview = state.preview, fresh = preview && now - Date.parse(preview.checkedAt) <= 60000;
-  const editPeriod = (nextFrom: string, nextTo: string) => {
-    setFrom(nextFrom); setTo(nextTo); setInputError("");
-    controller.invalidatePreview();
-  };
-  const submit = (event: SubmitEvent<HTMLFormElement>) => {
-    event.preventDefault(); const a = seoulDateTime(from), b = seoulDateTime(to);
-    if (!a || !b || a >= b) { setInputError("시작은 종료보다 앞서야 하며 실제 달력 날짜를 입력해야 합니다."); return; }
-    controller.setRange({ from: a, to: b, timezone: "Asia/Seoul" }); void controller.preview();
-  };
+  const ready = !!team?.selection && !!team.startsAt && !!team.endsAt;
+  // The period is always the team project period, so check it once per team without asking.
+  useEffect(() => {
+    if (!team || !ready || state.busy || state.stale || autoPreviewed.current === team.team.id) return;
+    autoPreviewed.current = team.team.id;
+    void controller.previewTeam();
+  }, [team, ready, state.busy, state.stale, controller]);
+  const checked = !!team && autoPreviewed.current === team.team.id && !state.busy;
+  // The server only runs on a preview under a minute old, so refresh an older one right before running.
+  async function runAnalysis() {
+    if (!fresh) await controller.previewTeam();
+    const latest = controller.getSnapshot();
+    if (latest.preview?.allowed && !latest.error) await controller.create();
+  }
   const periodSection = team && <section className="analysis-section" aria-labelledby="period-title">
     <header className="analysis-section-heading">
-      <h2 id="period-title">분석 기간</h2>
-      <Badge tone={team.team.collectionStatus === "active" ? "success" : "neutral"}>{collectionLabel[team.team.collectionStatus]}</Badge>
+      <h2 id="period-title">분석</h2>
+      <CollectionBadge status={team.team.collectionStatus} />
     </header>
     <dl className="analysis-facts">
       <div><dt>학생 동의</dt><dd>재확인 {team.confirmed}명 / 참가자 {team.members}명{team.unmapped > 0 && ` · 계정 미연결 ${team.unmapped}명`}</dd></div>
-      <div><dt>수업 기간</dt><dd>{time(team.startsAt)} — {time(team.endsAt)} (한국 시각)</dd></div>
-      <div><dt>선택 역량</dt><dd>{team.selection ? team.selection.selectedCompetencies.map(k => competencyLabels[k]).join(" · ") : "미설정"} {team.selection && <Badge>{team.selection.rubricVersion}</Badge>}</dd></div>
+      <div><dt>선택 역량</dt><dd>{team.selection ? team.selection.selectedCompetencies.map(k => competencyLabels[k]).join(" · ") : "미설정"}</dd></div>
     </dl>
-    {team.team.collectionStatus !== "active" && <p className="form-notice">현재 신규 수집은 중지돼 있습니다. 과거 허용 구간의 분석 가능 여부는 서버 프리뷰에서 확인하세요.</p>}
-    {(!team.selection || !team.startsAt || !team.endsAt) && <div className="form-error">
+    {team.team.collectionStatus !== "active" && <p className="form-notice">현재 신규 수집은 중지돼 있습니다. 이전에 허용된 구간은 분석할 수 있습니다.</p>}
+    {!ready ? <div className="form-error">
       <p>수업 기간과 선택 역량을 먼저 설정하세요.</p>
-      <WorkspaceLink className="text-link" href={workspaceHref("setup", { courseId: team.team.courseId, teamId: team.team.id })}>수업 설정으로 이동</WorkspaceLink>
-    </div>}
-    <form className="analysis-period-form" onSubmit={submit} aria-label="분석 기간 프리뷰">
-      <fieldset disabled={disabled}>
-        <legend>시작과 종료 시각을 입력하세요</legend>
-        <div className="analysis-period">
-          <TextField label="시작 시각" type="datetime-local" required value={from} onChange={event => editPeriod(event.target.value, to)} />
-          <TextField label="종료 시각" type="datetime-local" required value={to} onChange={event => editPeriod(from, event.target.value)} />
-        </div>
-        <p className="field-help">한국 시각을 사용합니다. 시작 시각은 포함하고 종료 시각은 포함하지 않습니다. 수업 기간 안의 시각을 지정하세요.</p>
-        {inputError && <p className="form-error" role="alert">{inputError}</p>}
-        <Button type="submit" variant={preview ? "secondary" : "primary"}>기간 프리뷰 확인</Button>
-      </fieldset>
-    </form>
-    {preview && <div className="analysis-preview" aria-live="polite"><h3>기간 프리뷰</h3><p>{time(preview.from)} — {time(preview.to)}</p>
+      <WorkspaceLink className="text-link" href={workspaceHref("setup", { courseId: team.team.courseId })}>수업 관리로 이동</WorkspaceLink>
+    </div> : checked && !state.range && !state.error && <p className="form-notice">학생 동의를 받고 수집을 시작한 뒤 분석할 수 있습니다. 분석은 수집을 시작한 때부터 지금까지의 대화를 봅니다.</p>}
+    {ready && (!checked || state.range) && <Button disabled={disabled || state.stale || !!preview && !preview.allowed || !!state.saved || !!run && runningStatuses.has(run.status)}
+      onClick={() => void runAnalysis()}>분석 실행</Button>}
+    {preview && <div className="analysis-preview" aria-live="polite"><h3>분석 준비 상태</h3>
       <p>수집 확인: {preview.coverage.status === "complete" ? "전체 기간 확인 완료" : "전체 기간 확인 미완료"} · 마지막 확인 {time(preview.coverage.asOf)}</p>
       <dl className="analysis-metrics"><div><dt>메시지 참조</dt><dd>{preview.coverage.sources}</dd></div><div><dt>원문 재확인 필요</dt><dd>{preview.coverage.unverifiedSources}</dd></div>
         <div><dt>이미지 참조 / 제약</dt><dd>{preview.coverage.imageReferences} / {preview.coverage.imageLimitations}</dd></div><div><dt>기간 밖 시작 스레드 / 제외</dt><dd>{preview.coverage.threadRootsOutsidePeriod} / {preview.coverage.excluded}</dd></div></dl>
@@ -93,19 +84,17 @@ export default function AnalysisDashboard({ professorId, initialSelection, onSig
         disabled={disabled || !!state.history && ["pending", "running", "retry"].includes(state.history.status)} onClick={() => void controller.collectHistory()}>기간 대화 확인</button>}
       {state.history && <p role="status">수집 확인: {state.history.status === "completed" ? "완료" : state.history.status === "dead" ? "중단" : "진행 중"} · {state.history.coverage === "complete" ? "전체 기간 확인" : "전체 기간 확인 전"}</p>}
       <ul className="field-help">{preview.coverage.limitations.map(l => <li key={l}>{limitationLabels[l] ?? "수집 과정에서 추가 제약이 기록됐습니다. 실행 후 교수 검토에서 한계를 확인하세요."}</li>)}</ul>
-      {!fresh && <p className="form-notice">프리뷰가 1분 지났습니다. 기간 프리뷰를 다시 확인하세요.</p>}
-      <Button disabled={disabled || state.stale || !preview.allowed || !fresh || !!state.saved || !!run && runningStatuses.has(run.status)} onClick={() => void controller.create()}>이 기간 분석 실행</Button>
     </div>}
   </section>;
   return <div className="analysis-dashboard">
     <div className="analysis-toolbar">
       {state.teams.length > 0 && <label className="analysis-team-label">수업 / 팀
-        <select value={state.teamId} disabled={disabled} onChange={event => { setFrom(""); setTo(""); void controller.selectTeam(event.target.value); }}>
+        <select value={state.teamId} disabled={disabled} onChange={event => void controller.selectTeam(event.target.value)}>
           <option value="" disabled>팀 선택</option>
           {state.teams.map(t => <option key={t.team.id} value={t.team.id}>{t.courseName} / {t.team.name}</option>)}
         </select>
       </label>}
-      <Button variant="secondary" disabled={disabled} onClick={() => void controller.load()}>{state.busy ? "확인 중…" : "최신 상태 확인"}</Button>
+      <Button variant="secondary" disabled={disabled} onClick={() => void controller.load()}>{state.busy ? "확인 중…" : "새로고침"}</Button>
     </div>
     {waiting > 0 && <p role="status">{waiting}초 후 다시 확인할 수 있습니다.</p>}
     {state.error && <p className="form-error" role="alert">{state.error}</p>}
@@ -116,15 +105,15 @@ export default function AnalysisDashboard({ professorId, initialSelection, onSig
       <p className="field-help">새로고침 뒤에도 기존 요청을 확인해 중복 분석을 방지합니다.</p></div>}
     {!state.teams.length && !state.busy && !state.error && <section className="analysis-empty" aria-labelledby="analysis-empty-title">
       <h2 id="analysis-empty-title">아직 분석할 팀이 없습니다</h2>
-      <p>수업 설정에서 팀과 공식 Slack 채널을 등록하면 분석할 팀을 선택할 수 있습니다.</p>
-      <WorkspaceLink className="button secondary" href={workspaceHref("setup")}>수업 설정으로 이동</WorkspaceLink>
+      <p>수업 관리에서 팀과 공식 Slack 채널을 등록하면 분석할 팀을 선택할 수 있습니다.</p>
+      <WorkspaceLink className="button secondary" href={workspaceHref("setup")}>수업 관리로 이동</WorkspaceLink>
     </section>}
     {state.teams.length > 0 && <>
       {run && <section className="analysis-section" aria-labelledby="run-title">
         <header className="analysis-section-heading"><h2 id="run-title">분석 버전 {run.version}</h2>
           <Badge role="status" tone={run.status === "finalized" ? "success" : "neutral"}>{statusLabels[run.status]}</Badge>
         </header>
-        <p>{time(run.from)} — {time(run.to)} · {run.timezone}</p><p>실행에 고정된 역량: {run.snapshot.rubric.selectedCompetencies.map(k => competencyLabels[k]).join(" · ")} ({run.snapshot.rubric.rubricVersion})</p>
+        <p>{time(run.from)} — {time(run.to)} · {run.timezone}</p><p>실행에 고정된 역량: {run.snapshot.rubric.selectedCompetencies.map(k => competencyLabels[k]).join(" · ")}</p>
         <ol className="analysis-stages">{(["queued", "collecting", "evidence_extraction", "assessment", "review", "awaiting_professor"] as const).map(s => <li key={s} aria-current={run.status === s ? "step" : undefined}>{statusLabels[s]}</li>)}</ol>
         <p aria-live="polite">확인된 원문 {run.progress.sources}개 · A 처리 단위 {run.progress.completedChunks}/{run.progress.chunks}개</p>
         {run.status === "blocked_provider_billing" && <p className="form-error">실제 공급자 402로 중단됐습니다. 운영자가 공급자 잔액·키 제한·동시 요청 제한을 확인해야 합니다.</p>}

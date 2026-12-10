@@ -70,9 +70,9 @@ export default function ProfessorInquiries({ courseId }: { courseId: string }) {
   const inbox = <section className="setup-task" aria-labelledby="prof-inquiries-title" aria-busy={busy}>
         <div className="setup-task-heading">
           <h2 id="prof-inquiries-title">받은 문의</h2>
-          <Button variant="secondary" disabled={busy} onClick={() => void perform(refresh)}>최신 문의 조회</Button>
+          <Button variant="ghost" disabled={busy} onClick={() => void perform(refresh)}>새로고침</Button>
         </div>
-        {!busy && !error && visibleItems.length === 0 && <p>접수된 문의가 없습니다.</p>}
+        {!busy && !error && visibleItems.length === 0 && <p className="setup-empty">접수된 문의가 없습니다.</p>}
         {visibleItems.map(item => (
           <article className="setup-inquiry" key={item.id}>
             <div className="setup-inquiry-meta">

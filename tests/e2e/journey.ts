@@ -43,14 +43,18 @@ export async function runBrowserJourney({browser,base,db,provider,dir,restart}:{
   assert.equal(await disconnected.getAttribute('data-tone'),'danger');
   const [slack]=await Promise.all([
    context.waitForEvent('page'),
-   page.getByRole('link',{name:'Slack 연결 (새 탭)',exact:true}).click(),
+   page.getByRole('link',{name:'Slack 연결하기',exact:true}).click(),
   ]);
-  await slack.getByText(workspace,{exact:false}).waitFor();
-  await page.getByText(workspace,{exact:false}).waitFor();
+  await slack.getByText('연결됨',{exact:true}).waitFor();
+  await page.getByText('연결됨',{exact:true}).waitFor();assert.equal((await api('slack/connection')).workspace.name,workspace);
   assert.equal(await page.getByText('연결됨',{exact:true}).getAttribute('data-tone'),'success');
   await slack.close();
  };
- const assertNoPageOverflow=async()=>assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth),'Page must fit a 320px viewport');
+ const assertNoPageOverflow=async()=>{
+  // On failure, name what sticks out past the viewport so the layout bug is findable.
+  const wide=await page.evaluate(()=>{const w=document.documentElement.clientWidth;const name=(e:Element)=>`${e.tagName.toLowerCase()}.${Array.from(e.classList).join('.')}`;return document.documentElement.scrollWidth<=w?null:[`scrollWidth ${document.documentElement.scrollWidth}`,...Array.from(document.querySelectorAll('body *')).filter(e=>e.getBoundingClientRect().right>w).slice(0,5).map(e=>`${name(e)} ${Math.round(e.getBoundingClientRect().right)}px`),...Array.from(document.querySelectorAll('body *')).filter(e=>e.scrollWidth>e.clientWidth+1&&getComputedStyle(e).overflowX==='visible').slice(-5).map(e=>`${name(e)} content ${e.scrollWidth}/${e.clientWidth}`)];});
+  assert.equal(wide,null,`Page must fit a 320px viewport: ${wide?.join(', ')}`);
+ };
  try{
   await page.setViewportSize({width:320,height:900});
   const landing=await page.goto(base);
@@ -73,15 +77,23 @@ export async function runBrowserJourney({browser,base,db,provider,dir,restart}:{
   const connectSlack=page.getByRole('link',{name:'Slack 연결하기',exact:true});
   await connectSlack.waitFor();
   await connectSlack.click();
-  await page.getByRole('heading',{name:'수업 설정',exact:true,level:1}).waitFor();
+  await page.getByRole('heading',{name:'수업 관리',exact:true,level:1}).waitFor();
   assert.equal(new URL(page.url()).hash,'#slack-setup-title');
   await connectWorkspace('합성 워크스페이스');
-  await submit('수업 만들기',{'수업 이름':'합성 E2E 수업'});
+  const createCourse=page.getByRole('form',{name:'수업 만들기',exact:true});await createCourse.getByLabel('수업 이름',{exact:true}).fill('합성 E2E 수업');await createCourse.getByRole('button',{name:'만들기',exact:true}).click();
   const period=page.getByRole('form',{name:'수업 기간',exact:true});
-  const startsAt=new Date(provider.state.origin-86400000).toISOString(),endsAt=new Date(provider.state.origin+60*86400000).toISOString();
-  assert.equal(await period.getByLabel('시작 날짜와 시간').getAttribute('type'),'datetime-local');
-  await period.getByLabel('시작 날짜와 시간').fill(seoulMinute(startsAt));
-  await period.getByLabel('종료 날짜와 시간').fill(seoulMinute(endsAt));
+  // Two-month calendar: click the first day, then the last (moving months as needed). The course runs 0시 to 24시 (23:59) Seoul time.
+  const startDay=seoulMinute(new Date(provider.state.origin-86400000).toISOString()).slice(0,10),endDay=seoulMinute(new Date(provider.state.origin+60*86400000).toISOString()).slice(0,10);
+  const startsAt=new Date(`${startDay}T00:00:00+09:00`).toISOString(),endsAt=new Date(`${endDay}T23:59:00+09:00`).toISOString();
+  const pickDay=async(day:string)=>{
+   for(let i=0;i<24&&!(await period.locator(`[data-date="${day}"]`).count());i++){
+    const first=(await period.locator('[data-date]').first().getAttribute('data-date'))??'';
+    await period.getByRole('button',{name:day<first?'왼쪽 달력 이전 달':'왼쪽 달력 다음 달',exact:true}).click();
+   }
+   await period.locator(`[data-date="${day}"]`).click();
+  };
+  await pickDay(startDay);await pickDay(endDay);
+  await period.getByText(/\(\d+일\)/).waitFor();
   await period.getByLabel('종이 동의서 버전').fill('e2e-form-v1');
   await period.getByRole('button',{name:'저장',exact:true}).click();
   const course:any=await db.prepare('SELECT * FROM courses WHERE professor_id=?').bind(identity.professor).first();
@@ -93,7 +105,8 @@ export async function runBrowserJourney({browser,base,db,provider,dir,restart}:{
   await page.getByRole('group',{name:'분석에 사용할 역량',exact:true}).getByRole('checkbox').first().check();
   await page.getByRole('region',{name:'분석 역량',exact:true}).getByRole('button',{name:'저장',exact:true}).click();
   await wait('rubric',async()=>Boolean(await db.prepare('SELECT 1 FROM course_rubric_settings WHERE course_id=?').bind(course.id).first()));
-  await submit('팀·공식 채널 등록',{'팀 이름':'합성 E2E 팀'});await page.getByRole('heading',{name:'수집 상태와 활성화',exact:true}).waitFor();
+  const teamForm=page.getByRole('form',{name:'팀 등록',exact:true});await teamForm.getByLabel('팀 1 이름',{exact:true}).fill('합성 E2E 팀');await teamForm.getByRole('button',{name:'등록',exact:true}).click();
+  await page.getByRole('region',{name:'팀',exact:true}).getByText('합성 E2E 팀',{exact:true}).waitFor();
   const team:any=await db.prepare('SELECT * FROM teams WHERE course_id=?').bind(course.id).first();await api(`teams/${team.id}/activate`,'POST',{},409);
 
   await page.setViewportSize({width:320,height:900});
@@ -108,7 +121,7 @@ export async function runBrowserJourney({browser,base,db,provider,dir,restart}:{
   await openMenu.press('Enter');
   await closeMenu.waitFor();
   assert.equal(await closeMenu.getAttribute('aria-expanded'),'true');
-  assert.equal(await menu.getByRole('link',{name:'수업 설정',exact:true}).getAttribute('aria-current'),'page');
+  assert.equal(await menu.getByRole('link',{name:'수업 관리',exact:true}).getAttribute('aria-current'),'page');
   await assertNoPageOverflow();
   await participants.press('Escape');
   await openMenu.waitFor();
@@ -118,8 +131,8 @@ export async function runBrowserJourney({browser,base,db,provider,dir,restart}:{
   await participants.click();
   await page.getByRole('heading',{name:'학생 동의',exact:true,level:1}).waitFor();
   await menu.waitFor({state:'hidden'});
-  assert.equal(new URL(page.url()).searchParams.get('team'),team.id);
-  await page.getByRole('form',{name:'학생 등록',exact:true}).waitFor();
+  await wait('scoped team',async()=>new URL(page.url()).searchParams.get('team')===team.id);
+  await page.getByRole('heading',{name:'수집 상태',exact:true}).waitFor();
   await assertNoPageOverflow();
   await openMenu.press('Enter');
   assert.equal(await participants.getAttribute('aria-current'),'page');
@@ -152,13 +165,26 @@ export async function runBrowserJourney({browser,base,db,provider,dir,restart}:{
   assert.equal(await page.evaluate(()=>performance.timeOrigin),workspaceDocument,'History navigation must keep the current document');
   console.log('PASS workspace quick jump and browser Back/Forward preserve the selected scope without a document reload');
 
-  await submit('학생 등록',{'학생 표시명':'합성 E2E 학생'});await page.getByRole('heading',{name:'합성 E2E 학생',exact:true}).waitFor();
+  // Students are added and placed in 수업 관리; the add panel is open because the course has no students yet.
+  await openWorkspace('수업 관리');
+  const addStudents=page.getByRole('form',{name:'학생 추가',exact:true});await addStudents.getByLabel('학생 이름',{exact:true}).fill('합성 E2E 학생');await addStudents.getByRole('button',{name:'등록',exact:true}).click();
+  await page.getByRole('group',{name:'배치할 팀',exact:true}).getByRole('button',{name:/^합성 E2E 팀/}).click();
+  await page.getByRole('button',{name:'합성 E2E 학생 (팀 없음)',exact:true}).click();await page.getByRole('button',{name:'저장 (1명)',exact:true}).click();
+  await page.getByRole('button',{name:'합성 E2E 학생 (합성 E2E 팀)',exact:true}).waitFor();
   const student:any=await db.prepare('SELECT * FROM students WHERE course_id=?').bind(course.id).first();
-  await submit('Slack 계정 매핑',{'합성 E2E 학생의 Slack 사용자 ID':identity.user});await submit('오프라인 동의 확보 기록',{'합성 E2E 학생의 동의서 증빙 참조':'synthetic-paper-reference'});
-  await page.getByRole('checkbox',{name:/교수가 합성 E2E 학생 본인/}).check();await page.getByRole('button',{name:'학생 개인 QR 발급',exact:true}).click();
+  assert.equal(await db.prepare('SELECT 1 FROM student_slack_mappings WHERE student_id=?').bind(student.id).first(),null,'placement does not need a Slack account');
+  // The Slack account is linked in its own section; the one same-named account is preselected.
+  const slackLinks=page.getByRole('region',{name:'Slack 계정 연결',exact:true});
+  assert.equal(await slackLinks.getByLabel('합성 E2E 학생의 Slack 계정',{exact:true}).inputValue(),identity.user);
+  await slackLinks.getByRole('button',{name:'연결 (1명)',exact:true}).click();
+  await slackLinks.getByText('팀에 배치된 학생 모두 Slack 계정이 연결됐습니다.',{exact:true}).waitFor();
+  assert.equal((await db.prepare('SELECT slack_user_id FROM student_slack_mappings WHERE student_id=?').bind(student.id).first<any>())?.slack_user_id,identity.user,'Slack name auto-mapping');
+  // Paper consent is recorded for every placed student at once, after a confirmation step.
+  await openWorkspace('학생 동의');
+  await page.getByRole('button',{name:'동의서 받음 일괄 처리 (1명)',exact:true}).click();await page.getByRole('button',{name:'동의서 받음 기록',exact:true}).click();
+  await page.getByRole('button',{name:'학생 개인 QR 발급',exact:true}).click();
   const link=page.getByRole('link',{name:'학생 재확인 페이지 열기',exact:true});await link.waitFor();const personal=await link.getAttribute('href');assert.ok(personal);
-  await openWorkspace('수업 설정');
-  await page.getByRole('heading',{name:'수집 상태와 활성화',exact:true}).waitFor();
+  await page.getByRole('heading',{name:'수집 상태',exact:true}).waitFor();
   assert.equal(await page.getByRole('button',{name:'수집 활성화 요청',exact:true}).isDisabled(),true);
   const anonymous=await browser.newContext();await anonymous.addInitScript(at=>{Date.now=()=>at;},provider.state.origin);
   const studentPage=await anonymous.newPage();
@@ -174,10 +200,11 @@ export async function runBrowserJourney({browser,base,db,provider,dir,restart}:{
   await openWorkspace('학생 문의');
   await page.getByLabel('접수 후 답변 기한·자동 삭제 일수 n',{exact:true}).fill('2');await page.getByRole('button',{name:'문의 기한 저장',exact:true}).click();
   await studentPage.getByRole('link',{name:'본인 웹 문의·답변',exact:true}).click();await studentPage.getByLabel('문의 내용',{exact:true}).fill('합성 문의: 피드백 전달 방법을 확인합니다.');await studentPage.getByRole('button',{name:'문의 접수',exact:true}).click();await studentPage.getByText(/접수했습니다/).waitFor();
-  await page.getByRole('button',{name:'최신 문의 조회',exact:true}).click();await page.getByLabel('답변',{exact:true}).fill('합성 답변: 최신 리포트로 안내합니다.');await page.getByRole('button',{name:'답변 저장',exact:true}).click();await studentPage.getByRole('button',{name:'최신 상태 조회',exact:true}).click();await studentPage.getByText(/합성 답변: 최신 리포트로 안내합니다/).waitFor();await anonymous.close();
-  await openWorkspace('팀 분석');await page.getByLabel('시작 시각',{exact:true}).fill(seoulMinute(periodFrom));await page.getByLabel('종료 시각',{exact:true}).fill(seoulMinute(periodTo));await page.getByRole('button',{name:'기간 프리뷰 확인',exact:true}).click();await page.getByRole('button',{name:'기간 대화 확인',exact:true}).click();
+  await page.getByRole('button',{name:'새로고침',exact:true}).click();await page.getByLabel('답변',{exact:true}).fill('합성 답변: 최신 리포트로 안내합니다.');await page.getByRole('button',{name:'답변 저장',exact:true}).click();await studentPage.getByRole('button',{name:'새로고침',exact:true}).click();await studentPage.getByText(/합성 답변: 최신 리포트로 안내합니다/).waitFor();await anonymous.close();
+  // The period is chosen automatically from activation to a minute ago, so move the page clock past the synthetic message.
+  await page.evaluate(at=>{Date.now=()=>at;},provider.state.now);await openWorkspace('팀 분석');await page.getByRole('button',{name:'기간 대화 확인',exact:true}).click();
   await wait('history coverage',async()=>Boolean(await db.prepare("SELECT 1 FROM collection_coverage WHERE team_id=? AND status='complete'").bind(team.id).first()));
-  await page.getByRole('button',{name:'이 기간 분석 실행',exact:true}).click();await wait('A/B/C Queue',async()=>Boolean(await db.prepare("SELECT 1 FROM analysis_runs WHERE team_id=? AND status='awaiting_professor'").bind(team.id).first()));
+  await page.getByRole('button',{name:'분석 실행',exact:true}).click();await wait('A/B/C Queue',async()=>Boolean(await db.prepare("SELECT 1 FROM analysis_runs WHERE team_id=? AND status='awaiting_professor'").bind(team.id).first()));
   await page.getByRole('heading',{name:'결과와 원문 근거',exact:true}).waitFor();const run:any=await db.prepare('SELECT id FROM analysis_runs WHERE team_id=?').bind(team.id).first();const artifacts=await api(`analysis-runs/${run.id}/artifacts`);assert.equal(artifacts.candidate.assessments.length,1);assert.ok(provider.state.imageCalls>0);
   await page.getByRole('button',{name:'근거 1 확인',exact:true}).click();await page.getByRole('button',{name:'원문·스레드 문맥 1',exact:true}).click();await page.locator('.result-context article').first().waitFor();
   await page.getByLabel('검토·변경 사유',{exact:true}).fill('합성 원문·반례·한계를 확인했습니다.');await page.locator('.professor-finalization input[type=checkbox]').check();await page.getByRole('button',{name:'교수 판단 확정',exact:true}).click();await page.getByText(/교수 확인 완료/).first().waitFor();
@@ -247,7 +274,7 @@ export async function runBrowserJourney({browser,base,db,provider,dir,restart}:{
   const ownCourse = await api('courses','POST',{name:'새 계정 전용 수업'},201);
   assert.equal((await api('slack/connection')).status,'not_connected');
   oauthCode='synthetic-other-code';
-  await openWorkspace('수업 설정');
+  await openWorkspace('수업 관리');
   await connectWorkspace('두 번째 합성 워크스페이스');
   assert.equal((await api('slack/connection')).workspace.slackTeamId,identity.otherSlackTeam);
   assert.deepEqual((await api('courses')).courses.map((row:{id:string})=>row.id),[ownCourse.id]);

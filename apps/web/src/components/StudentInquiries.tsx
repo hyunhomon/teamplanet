@@ -38,6 +38,6 @@ export default function StudentInquiries() {
         <p>접수: {i.receivedAt} · 종료: {i.expiresAt} ({i.days}일)</p><p style={{ whiteSpace: "pre-wrap" }}>{i.body}</p>
         <p style={{ whiteSpace: "pre-wrap" }}>교수 답변: {i.answer ?? "아직 답변이 없습니다."}</p>
       </article>)}<p>철회·정정 요청은 교수의 별도 처리 확인이 필요합니다. 문의 만료가 철회를 취소하지 않습니다.</p></>}
-    <Button variant="secondary" disabled={busy} onClick={() => void perform(refresh)}>최신 상태 조회</Button>
+    <Button variant="secondary" disabled={busy} onClick={() => void perform(refresh)}>새로고침</Button>
   </section>;
 }

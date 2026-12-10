@@ -1,10 +1,10 @@
 import { expect, test } from "bun:test";
 import { course, team, student, consent, workspace, failures } from "@teamplanet/contracts/fixtures";
 import { activateTeamResponseSchema, inviteTeamResponseSchema, courseRubricResponseSchema, type RubricSelection } from "@teamplanet/contracts";
-import { activationReasons, SetupController, setupLocation, workspaceFragment, workspaceHref } from "../apps/web/src/lib/setup";
+import { activationReasons, channelIdFrom, defaultTeamName, teamsToRegister, readStudentCsv, studentLine, matchSlackUser, suggestSlackUser, parseStudentRows, SetupController, setupLocation, workspaceFragment, workspaceHref } from "../apps/web/src/lib/setup";
 
 const at = Date.parse("2026-10-26T00:00:00.000Z");
-function fixture() {
+function fixture(withSlackUsers = false) {
   const calls: { path: string; method: string; body: unknown }[] = [];
   let activated = false;
   let denied = false;
@@ -19,6 +19,10 @@ function fixture() {
     [`courses/${course.response.id}/pilot`]: { courseId: course.response.id, professorEmail: "professor-a@example.invalid", startsAt: "2026-10-01T00:00:00.000Z", consentVersion: consent.grant.version, endsAt: "2027-02-28T00:00:00.000Z", policyApproved: true },
     [`courses/${course.response.id}/rubric`]: { courseId: course.response.id, selection: null, updatedAt: null },
     [`teams/${team.response.id}/members`]: team.members,
+    "slack/users": { workspaceId: workspace.id, users: [
+      { id: "USYNTHNAME1", displayName: "", realName: "합성 학생 가" },
+      { id: "USYNTHNAME2", displayName: "동명", realName: "합성 동명" }, { id: "USYNTHNAME3", displayName: "동명", realName: "" },
+    ] },
     [`teams/${team.response.id}/membership`]: { teamId: team.response.id, checkedAt: "2026-10-26T00:00:00.000Z", botInChannel: true, members: [{ ...team.members.members[0], inChannel: true }], unmappedChannelMembers: [], complete: true },
   };
   // Keep exact shared response shapes; no actual workspace or student data.
@@ -41,13 +45,27 @@ function fixture() {
       activated = true; return Response.json(team.activated);
     }
     if (method === "POST" && path.endsWith("invite")) return Response.json(team.manualInvite);
+    if (method === "POST" && path.endsWith("/students")) {
+      const { displayName } = JSON.parse(String(init?.body));
+      return Response.json({ ...student.response, id: `student_00000000-0000-4000-8000-0000000001${String(calls.length).padStart(2, "0")}`, displayName }, { status: 201 });
+    }
+    if (method === "PUT" && path.includes("/members/")) {
+      const studentId = path.split("/").at(-1);
+      return Response.json({ teamId: team.response.id, studentId, courseId: course.response.id, workspaceId: workspace.id, slackUserId: JSON.parse(String(init?.body)).slackUserId ?? null });
+    }
+    if (method === "DELETE" && path.includes("/members/")) {
+      return Response.json({ teamId: path.split("/").at(-3), studentId: path.split("/").at(-1), removed: true });
+    }
+    if (method === "PUT" && path.endsWith("/slack")) {
+      return Response.json({ studentId: path.split("/").at(-2), ...JSON.parse(String(init?.body)) });
+    }
     if (path.endsWith("/collection")) return Response.json({ teamId: mismatched ? "team_00000000-0000-4000-8000-000000000002" : team.response.id, collectionStatus: activated ? "active" : "inactive", windows: [] });
     if (path.endsWith("/consents")) return Response.json({ consents: [{ ...consent.response, studentConfirmedAt: confirmed ? "2026-10-26T00:00:00.000Z" : null }] });
     if (!(path in replies)) throw new Error(`Unexpected request: ${path}`);
     return Response.json(replies[path]);
   }) as typeof fetch;
   let expired = 0;
-  const controller = new SetupController(() => expired++, fetcher, { courseId: "", teamId: "" }, () => at);
+  const controller = new SetupController(() => expired++, fetcher, { courseId: "", teamId: "" }, () => at, withSlackUsers);
   return { controller, calls, replies, expired: () => expired,
     deny: () => { denied = true; }, revoke: () => { confirmed = false; }, mismatch: () => { mismatched = true; },
     signOut: () => { signedOut = true; }, delay: (value: Promise<void>) => { delay = value; } };
@@ -60,12 +78,86 @@ test("restores selection from server lists and live membership, not client query
   expect(s.collection?.collectionStatus).toBe("inactive"); expect(activationReasons(s, at)).toEqual([]);
   expect(h.calls.every(c => c.method === "GET")).toBe(true);
 });
-test("activation is not optimistic; actual server denial removes usable activation state", async () => {
+test("activation is not optimistic; a denial reloads server state and keeps activation blocked", async () => {
   const h = fixture(); await h.controller.refresh(); h.deny();
   await h.controller.mutate(`teams/${team.response.id}/activate`, activateTeamResponseSchema, {});
-  expect(h.controller.getSnapshot().collection).toBeNull();
+  expect(h.controller.getSnapshot().collection?.collectionStatus).toBe("inactive");
+  expect(h.controller.getSnapshot().students).toEqual(student.list.students);
+  expect(h.calls.at(-1)?.method).toBe("GET");
   expect(h.controller.getSnapshot().error).toContain("동의");
   expect(activationReasons(h.controller.getSnapshot(), at).length).toBeGreaterThan(0);
+});
+test("student rows take the first column as name and an optional team, skipping header, blanks and repeats", () => {
+  const text = '﻿이름,팀\r\n합성 학생 가,1팀\r\n"합성, 학생 나"\r\n\r\n합성  학생 가,2팀\r\n합성 학생 다\t2팀\r\n' + "x".repeat(201);
+  expect(parseStudentRows(text)).toEqual({
+    rows: [{ name: "합성 학생 가", team: "1팀" }, { name: "합성, 학생 나" }, { name: "합성 학생 다", team: "2팀" }], invalidLines: [7],
+  });
+});
+test("Slack name matching links only one unambiguous, untaken person", () => {
+  const users = [{ id: "USYNTHNAME1", displayName: "", realName: "합성 학생 가" }, { id: "USYNTHNAME2", displayName: "동명", realName: "" }, { id: "USYNTHNAME3", displayName: "동명", realName: "" }];
+  expect(matchSlackUser(" 합성  학생 가 ", users)?.id).toBe("USYNTHNAME1");
+  expect(matchSlackUser("동명", users)).toBeNull();
+  expect(matchSlackUser("합성 학생 가", users, new Set(["USYNTHNAME1"]))).toBeNull();
+  const more = [...users, { id: "USYNTHNICK1", displayName: "하늘이", realName: "김하늘 (20231234)" }];
+  expect(suggestSlackUser("usynthname2", more)).toEqual({ user: more[1], why: "ID 일치" });
+  expect(suggestSlackUser("하늘이", more)).toEqual({ user: more[3], why: "닉네임 일치" });
+  expect(suggestSlackUser("김하늘", more)).toEqual({ user: more[3], why: "이름·닉네임에 포함" });
+  expect(suggestSlackUser("학생", [...more, { id: "USYNTHNAME4", displayName: "", realName: "학생 회장" }])).toBeNull(); // in two names
+  expect(channelIdFrom("https://example.slack.com/archives/CSYNTH0042")).toBe("CSYNTH0042");
+  expect(channelIdFrom("#general")).toBe("");
+});
+
+test("CSV students: a name-like header whose cells look like names, else the column of names; other columns are not kept", () => {
+  // 학번·이름·학과·학년 with the name column found by its header.
+  expect(readStudentCsv("학번,이름,학과,학년\r\n20240001,김하늘,컴퓨터공학과,3\r\n20240002,이 서 준,경영학과,2\r\n20240003,김하늘,수학과,1")).toEqual({
+    rows: [{ name: "김하늘" }, { name: "이 서 준" }], nameColumn: "이름", error: "",
+  });
+  // The "Name" header holds IDs, so the column that holds names is used instead.
+  expect(readStudentCsv("Name,Student Name\nu001,박민지\nu002,최유진").rows).toEqual([{ name: "박민지" }, { name: "최유진" }]);
+  // No header: the name column is found by its contents, and a column of this course's team names becomes the team.
+  expect(readStudentCsv("20240001,정다은,1팀\n20240002,한지민,2팀", ["1팀", "2팀"]).rows).toEqual([{ name: "정다은", team: "1팀" }, { name: "한지민", team: "2팀" }]);
+  expect(readStudentCsv("학번,학과\n20240001,경영학과").error).toContain("이름 열");
+  expect(studentLine({ name: "Kim, Ha", team: "1팀" })).toBe('"Kim, Ha", 1팀');
+});
+
+test("team rows: a blank name takes the next numbered name, blank rows are skipped, an empty form still adds one team", () => {
+  expect(defaultTeamName(["1팀", "2팀", "디자인팀"], 0)).toBe("3팀");
+  expect(defaultTeamName([], 2)).toBe("3팀");
+  expect(teamsToRegister([{ name: "", channel: "" }], ["1팀"])).toEqual([{ name: "2팀" }]);
+  expect(teamsToRegister([
+    { name: "알파", channel: "" },
+    { name: "", channel: "https://example.slack.com/archives/CSYNTH0042" },
+    { name: "", channel: "" },
+  ], [])).toEqual([{ name: "알파" }, { name: "2팀", channelId: "CSYNTH0042" }]);
+});
+test("bulk import registers new students and places rows that name a team, without waiting for a Slack account", async () => {
+  const h = fixture(true); await h.controller.refresh();
+  await h.controller.importStudents([{ name: "합성 학생 가", team: team.response.name }, { name: "동명", team: team.response.name }, { name: student.response.displayName }]);
+  const writes = h.calls.filter(c => c.method !== "GET");
+  expect(writes.filter(c => c.method === "POST").map(c => c.body)).toEqual([{ displayName: "합성 학생 가" }, { displayName: "동명" }]);
+  const puts = writes.filter(c => c.method === "PUT");
+  expect(puts).toHaveLength(2);
+  for (const put of puts) {
+    expect(put.path).toContain(`teams/${team.response.id}/members/`);
+    expect(put.body).toEqual({ workspaceId: team.response.workspaceId });
+  }
+  expect(h.controller.getSnapshot().notice).toContain("2명은 적힌 팀에 배정했습니다");
+  expect(h.calls.at(-1)?.method).toBe("GET");
+});
+test("Slack accounts are linked per student, apart from team placement", async () => {
+  const h = fixture(true); await h.controller.refresh();
+  await h.controller.linkSlack([{ studentId: student.response.id, slackUserId: "USYNTHNAME1" }]);
+  const put = h.calls.find(c => c.method === "PUT");
+  expect(put).toMatchObject({ path: expect.stringContaining(`students/${student.response.id}/slack`), body: { workspaceId: team.response.workspaceId, slackUserId: "USYNTHNAME1" } });
+  expect(h.controller.getSnapshot().notice).toBe("학생 1명의 Slack 계정을 연결했습니다.");
+});
+test("a move is one placement in the new team (the server moves it out); a removal only takes it out", async () => {
+  const h = fixture(true); await h.controller.refresh();
+  const other = "team_00000000-0000-4000-8000-000000000002", sid = student.response.id;
+  await h.controller.assignStudents([{ studentId: sid, from: team.response.id, to: other }, { studentId: "student_00000000-0000-4000-8000-000000000199", from: other }]);
+  const writes = h.calls.filter(c => c.method !== "GET").map(c => `${c.method} ${c.path.replace(/^.*\/v1\//, "")}`);
+  expect(writes).toEqual([`PUT teams/${other}/members/${sid}`, `DELETE teams/${other}/members/student_00000000-0000-4000-8000-000000000199`]);
+  expect(h.controller.getSnapshot().notice).toBe("학생 1명을 팀에 배치했습니다. 학생 1명을 팀에서 뺐습니다.");
 });
 test("successful activation is followed by a fresh server read", async () => {
   const h = fixture(); await h.controller.refresh();

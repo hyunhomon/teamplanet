@@ -204,9 +204,9 @@
 
 .setup-check {
   padding: .625rem .75rem;
-  border: 1px solid transparent;
-  border-block-start-color: var(--tp-line);
-  border-radius: .375rem;
+  /* A full outline (not only a top line), so each competency reads as its own choice. */
+  border: 1.5px solid var(--tp-input-line);
+  border-radius: var(--tp-radius);
 }
 
 .setup-check:hover:has(input:enabled) {
@@ -214,6 +214,7 @@
 }
 
 .setup-check:has(input:checked) {
+  border-width: 2px;
   border-color: var(--tp-primary);
   background: var(--tp-soft);
 }
@@ -346,3 +347,291 @@
     align-items: stretch;
   }
 }
+
+/* UX feedback: course dialog, team list and bulk rows, next-step checklist, unassigned students. */
+.setup-dialog { position: fixed; inset: 0; z-index: 90; }
+.setup-dialog-backdrop { position: fixed; inset: 0; background: #21173366; backdrop-filter: blur(4px); }
+.setup-dialog-position { position: fixed; inset: 0; display: grid; place-items: start center; padding: 12vh 1rem 1rem; }
+.setup-dialog-panel {
+  width: min(100%, 30rem);
+  padding: 1.5rem;
+  border: 1px solid var(--tp-line);
+  border-radius: var(--tp-panel-radius);
+  background: var(--tp-surface);
+  color: var(--tp-ink);
+}
+.setup-dialog-panel h2 { margin: 0 0 .5rem; font-size: 1.25rem; }
+.setup-dialog-panel p { color: var(--tp-muted); }
+.setup-dialog-panel > .ds-button { margin-block-start: .75rem; }
+
+.setup-team-list, .setup-unassigned, .setup-steps { margin: 0; padding: 0; list-style: none; }
+.setup-team-row, .setup-unassigned-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .5rem 1rem;
+  padding-block: .75rem;
+  border-top: 1px solid var(--tp-line);
+}
+.setup-unassigned-row:first-child { border-top: 0; }
+.setup-team-row > span:not(.ds-badge) { color: var(--tp-muted); }
+.setup-team-row > a { margin-inline-start: auto; }
+.setup-team-input {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
+  align-items: end;
+  gap: .75rem 1rem;
+}
+.setup-unassigned-row > strong { min-inline-size: 8rem; }
+.setup-unassigned-row .setup-choice { flex: 1 1 14rem; max-inline-size: 22rem; }
+.setup-unassigned-row .ds-field { flex: 1 1 14rem; }
+
+.setup-steps { display: flex; flex-wrap: wrap; gap: .5rem 1.25rem; margin-block: .25rem .75rem; }
+.setup-steps li { display: flex; gap: .375rem; color: var(--tp-muted); }
+.setup-steps li[data-done="true"] { color: var(--tp-success); }
+.setup-next-step { border-color: color-mix(in srgb, var(--tp-primary) 30%, var(--tp-line)); }
+.setup-task .setup-empty {
+  max-inline-size: none;
+  margin: .25rem 0 0;
+  padding: 1rem 1.25rem;
+  border: 1px dashed var(--tp-line);
+  border-radius: var(--tp-radius);
+  color: var(--tp-muted);
+  text-align: center;
+}
+/* The course period now has its own section, so its divider would sit right under the heading. */
+.setup-task > h2 + .setup-subtask { margin-block-start: 0; padding-block-start: 0; border-top: 0; }
+/* The add-course button sits right beside the course it adds to, not at the far end of the toolbar. */
+.setup-course-pick { display: flex; align-items: end; gap: .5rem; min-inline-size: 0; }
+.setup-course-pick > .setup-choice { flex: 1 1 auto; }
+.setup-course-pick > .ds-button { flex: none; }
+.setup-team-rows { display: grid; gap: .5rem; }
+.setup-team-head { color: var(--tp-muted); font-size: .875rem; font-weight: 600; }
+@media (max-width: 40rem) { .setup-team-input { grid-template-columns: 1fr; } .setup-team-head { display: none; } }
+/* Narrower setup sections: forms and lists read as one column instead of stretching across the whole screen. */
+.setup-view { max-inline-size: 50rem; }
+/* Save and submit buttons sit at the right end of their form. */
+.setup-edit .ds-button[type="submit"], .setup-task > .setup-actions { justify-self: end; }
+.setup-task > .setup-actions, .setup-edit .setup-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .5rem; margin-block: .75rem 0; }
+.button.setup-small-button { min-height: 2.25rem; padding-inline: .875rem; font-size: .875rem; }
+.setup-team-list > li { border-top: 1px solid var(--tp-line); }
+.setup-team-list > li:first-child { border-top: 0; }
+.setup-team-list > li > .setup-team-row { border-top: 0; }
+.setup-team-toggle {
+  display: inline-flex; align-items: center; gap: .5rem; min-height: 2.25rem; padding: 0 .5rem; margin-inline-start: -.5rem;
+  border: 0; border-radius: var(--tp-radius); background: none; color: var(--tp-ink); font: inherit; cursor: pointer;
+}
+.setup-team-toggle:hover { background: color-mix(in srgb, var(--tp-primary) 10%, transparent); }
+.setup-team-caret { color: var(--tp-muted); inline-size: 1em; }
+.setup-team-members { padding: 0 0 .875rem 1.75rem; color: var(--tp-muted); }
+.setup-team-members ul { display: flex; flex-wrap: wrap; gap: .375rem; margin: 0; padding: 0; list-style: none; }
+.setup-team-members li { padding: .125rem .625rem; border: 1px solid var(--tp-line); border-radius: 999px; color: var(--tp-ink); }
+.setup-team-members p { margin: 0; }
+.setup-assign-bar { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-block: .75rem .25rem; }
+.setup-assign-bar > span { color: var(--tp-muted); font-weight: 600; margin-inline-end: .25rem; }
+.setup-chip {
+  min-height: 2.25rem; padding: 0 .875rem; border: 1px solid var(--tp-line); border-radius: 999px;
+  background: var(--tp-surface); color: var(--tp-ink); font: inherit; cursor: pointer;
+}
+.setup-chip[aria-pressed="true"] { border-color: var(--tp-primary-solid); background: var(--tp-primary-solid); color: #fff; }
+.setup-roster { margin: .5rem 0 0; padding: 0; list-style: none; }
+.setup-roster-row { display: grid; gap: .625rem; padding-block: .875rem; border-top: 1px solid var(--tp-line); }
+.setup-roster-row:first-child { border-top: 0; }
+.setup-roster-head { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .75rem; }
+.setup-roster-head h3 { margin: 0; font-size: 1rem; }
+.setup-roster-row > .setup-choice { max-inline-size: 22rem; }
+.setup-roster-name {
+  padding: .25rem .625rem; margin-inline-start: -.625rem; border: 1px dashed var(--tp-primary-solid); border-radius: var(--tp-radius);
+  background: color-mix(in srgb, var(--tp-primary) 8%, transparent); color: var(--tp-ink); font: inherit; font-weight: 700; cursor: pointer;
+}
+.setup-roster-name:disabled { border-color: var(--tp-line); background: none; cursor: not-allowed; opacity: .7; }
+.setup-roster-name > span { color: var(--tp-primary); font-weight: 500; }
+.setup-activation-team { max-inline-size: 16rem; margin-block-end: .75rem; }
+/* The section that holds the next thing to do. */
+.setup-task.setup-task-current {
+  border-color: var(--tp-primary-solid);
+  box-shadow: 0 0 0 2px var(--tp-primary-solid), 0 8px 24px color-mix(in srgb, var(--tp-primary-solid) 18%, transparent);
+}
+button.setup-team-row { inline-size: 100%; margin: 0; padding: .75rem .5rem; text-align: start; }
+.setup-team-check { cursor: pointer; padding-inline: .5rem; }
+.setup-team-check[data-used="true"] { cursor: not-allowed; opacity: .65; }
+.setup-team-check input { inline-size: 1.125rem; block-size: 1.125rem; accent-color: var(--tp-primary-solid); }
+.setup-task > .setup-actions > .field-help { flex: 1 1 100%; margin: 0; }
+.setup-task-heading > .ds-button { flex: none; }
+.setup-placement { display: grid; gap: .5rem; margin-block-start: 1rem; }
+.setup-chip-count { margin-inline-start: .375rem; padding: 0 .4rem; border-radius: 999px; background: color-mix(in srgb, currentColor 14%, transparent); font-size: .8125rem; }
+.setup-student-grid { display: flex; flex-wrap: wrap; gap: .5rem; margin: .25rem 0 0; padding: 0; list-style: none; }
+.setup-student-chip {
+  display: inline-flex; align-items: center; gap: .5rem; min-height: 2.5rem; padding: 0 .875rem;
+  border: 1.5px dashed var(--tp-input-line); border-radius: var(--tp-radius); background: var(--tp-surface); color: var(--tp-ink);
+  font: inherit; font-weight: 600; cursor: pointer;
+}
+.setup-student-chip > span { color: var(--tp-muted); font-size: .8125rem; font-weight: 500; }
+.setup-student-chip[data-state="pending"] { border: 2px solid var(--tp-primary-solid); background: color-mix(in srgb, var(--tp-primary) 12%, var(--tp-surface)); }
+.setup-student-chip[data-state="pending"] > span { color: var(--tp-primary); }
+.setup-student-chip[data-state="placed"] { border-style: solid; }
+.setup-student-chip:disabled { cursor: not-allowed; opacity: .6; }
+.setup-student-chip[draggable="true"] { cursor: grab; }
+.setup-chip[aria-pressed="true"] .setup-chip-count { background: rgb(255 255 255 / 25%); }
+.setup-accounts { display: grid; gap: .5rem; padding: .875rem 1rem; border: 1px solid var(--tp-line); border-radius: var(--tp-radius); }
+.setup-accounts > p { margin: 0; color: var(--tp-muted); }
+.setup-accounts .setup-choice { max-inline-size: 22rem; }
+.setup-confirm { margin-block: .75rem; padding: 1rem; border: 1px solid var(--tp-primary-solid); border-radius: var(--tp-radius); }
+.setup-confirm > p { margin: 0; }
+
+/* Round 5: team rows never squeeze their parts; Korean text would otherwise break per character. */
+button.setup-team-row { display: flex; flex-wrap: wrap; }
+.setup-team-row > * { flex: none; white-space: nowrap; }
+.setup-team-row > .setup-team-count { margin-inline-start: auto; }
+.setup-team-dot { inline-size: .75rem; block-size: .75rem; border-radius: 50%; background: var(--team, var(--tp-line)); }
+
+/* Team buttons for placement: one color per team (--team), count in its own pill. */
+.setup-assign-bar { gap: .625rem; }
+.setup-team-button {
+  display: inline-flex; align-items: center; gap: .625rem; min-block-size: 3rem; padding: 0 .5rem 0 1.125rem;
+  border: 2px solid var(--team); border-radius: 999px; background: color-mix(in srgb, var(--team) 10%, var(--tp-surface));
+  color: var(--tp-ink); font: inherit; font-size: 1.0625rem; font-weight: 700; cursor: pointer;
+  transition: background-color .15s ease, color .15s ease, transform .15s ease, box-shadow .15s ease;
+}
+.setup-team-button:hover:not(:disabled) { transform: translateY(-1px); box-shadow: 0 4px 12px color-mix(in srgb, var(--team) 30%, transparent); }
+.setup-team-button[aria-pressed="true"] { background: var(--team); color: #fff; box-shadow: 0 0 0 3px color-mix(in srgb, var(--team) 35%, transparent); }
+.setup-team-button-count {
+  min-inline-size: 2.5rem; padding: .25rem .625rem; border-radius: 999px; text-align: center;
+  background: var(--team); color: #fff; font-size: .875rem; font-weight: 700;
+}
+.setup-team-button[aria-pressed="true"] .setup-team-button-count { background: #fff; color: var(--team); }
+.setup-team-button:focus-visible { outline: 3px solid var(--tp-primary-solid); outline-offset: 2px; }
+
+/* Students take their team's color: solid when saved, dashed while waiting to be saved. */
+.setup-student-chip[style*="--team"] { border-color: var(--team); background: color-mix(in srgb, var(--team) 14%, var(--tp-surface)); opacity: 1; }
+.setup-student-chip[style*="--team"] > span { color: var(--team); font-weight: 700; }
+.setup-student-chip[data-state="placed"][style*="--team"] { border: 2px solid var(--team); }
+.setup-student-chip[data-state="pending"][style*="--team"] { border: 2px dashed var(--team); }
+
+/* Spacing and the shorter data-policy note. */
+.setup-next-step > p { margin-block-end: 1.25rem; }
+.setup-task.setup-data-policy { padding-block: .25rem; }
+.setup-data-policy summary { min-height: 0; padding-block: .5rem; }
+.setup-data-policy[open] > p { padding-block-end: .75rem; }
+.setup-data-policy > p { margin: 0; font-size: .875rem; }
+
+/* The highlight moving to the next section: after it scrolls into view, a ring settles onto its outline.
+   Only opacity and scale animate (compositor); with reduced motion there is no ring at all. */
+.setup-task.setup-task-current { position: relative; }
+/* Grows from inside the section onto its outline, so it never sticks out past the page edge. */
+@keyframes setup-task-arrive {
+  0% { opacity: 0; scale: .97; }
+  45% { opacity: 1; scale: 1; }
+  100% { opacity: 0; scale: 1; }
+}
+.setup-task.setup-task-arrive::after {
+  content: ""; position: absolute; inset: 0; border: 3px solid var(--tp-primary-solid); border-radius: inherit; pointer-events: none;
+  @media (prefers-reduced-motion: no-preference) { animation: setup-task-arrive .7s cubic-bezier(.2, .8, .2, 1) both; }
+}
+
+/* Course period: two months side by side, the chosen range as one band. */
+.range-calendar { border: 1.5px solid var(--tp-input-line); box-shadow: 0 2px 10px rgb(0 0 0 / 6%); border-radius: calc(var(--tp-radius) * 1.5); background: var(--tp-surface); }
+/* min(): on a phone one month takes the full width instead of overflowing it. */
+.range-calendar-months { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(17rem, 100%), 1fr)); gap: 1.5rem; padding: 1.25rem clamp(.5rem, 3vw, 1.25rem) .75rem; }
+.range-calendar-head { display: grid; grid-template-columns: 2.5rem 1fr 2.5rem; align-items: center; margin-block-end: .5rem; }
+.range-calendar-head h4 { grid-column: 2; margin: 0; text-align: center; font-size: 1.0625rem; font-weight: 750; }
+.range-calendar-nav {
+  inline-size: 2.5rem; block-size: 2.5rem; border: 1.5px solid var(--tp-input-line); border-radius: var(--tp-radius);
+  background: var(--tp-surface); color: var(--tp-primary); font-size: 1.25rem; font-weight: 700; cursor: pointer;
+}
+.range-calendar-nav:last-child { grid-column: 3; }
+.range-calendar-nav:disabled { opacity: .4; cursor: default; }
+.range-calendar table { inline-size: 100%; border-collapse: separate; border-spacing: 0 .25rem; table-layout: fixed; }
+.range-calendar th { padding-block: .25rem; color: var(--tp-muted); font-size: .8125rem; font-weight: 500; }
+.range-calendar td { padding: 0; text-align: center; }
+.range-calendar td[data-range="in"] { background: color-mix(in srgb, var(--tp-primary-solid) 24%, transparent); }
+.range-calendar td[data-span][data-range="start"] { background: linear-gradient(to right, transparent 50%, color-mix(in srgb, var(--tp-primary-solid) 24%, transparent) 50%); }
+.range-calendar td[data-span][data-range="end"] { background: linear-gradient(to left, transparent 50%, color-mix(in srgb, var(--tp-primary-solid) 24%, transparent) 50%); }
+.range-calendar td button {
+  position: relative; inline-size: 100%; max-inline-size: 2.75rem; block-size: 2.5rem; border: 0; border-radius: var(--tp-radius);
+  background: transparent; color: var(--tp-ink); font: inherit; font-size: .9375rem; cursor: pointer;
+}
+.range-calendar td button:hover:not([aria-disabled="true"]) { background: color-mix(in srgb, var(--tp-primary-solid) 12%, transparent); }
+.range-calendar td button[data-sunday="true"] { color: var(--tp-danger, #e5484d); }
+.range-calendar td button[aria-disabled="true"] { opacity: .45; cursor: default; }
+.range-calendar td button[data-past="true"] { color: var(--tp-muted); opacity: .75; }
+.range-calendar td[data-range="in"] button { font-weight: 650; }
+.range-calendar td button[data-today="true"]::after {
+  content: ""; position: absolute; inset-block-end: .25rem; inset-inline-start: 50%; translate: -50% 0;
+  inline-size: .25rem; block-size: .25rem; border-radius: 50%; background: var(--tp-primary-solid);
+}
+.range-calendar td:is([data-range="start"], [data-range="end"]) button { background: var(--tp-primary-solid); color: #fff; font-weight: 750; opacity: 1; box-shadow: 0 2px 8px color-mix(in srgb, var(--tp-primary-solid) 45%, transparent); }
+.range-calendar td:is([data-range="start"], [data-range="end"]) button::after { background: #fff; }
+.range-calendar td button:focus-visible { outline: 2px solid var(--tp-primary-solid); outline-offset: 2px; }
+.range-calendar-foot {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem 1rem;
+  padding: .875rem 1.25rem; border-top: 1.5px solid var(--tp-line); background: var(--tp-raised); border-end-start-radius: inherit; border-end-end-radius: inherit;
+}
+.range-calendar-foot > p { margin: 0; color: var(--tp-muted); }
+.range-calendar-foot > p { color: var(--tp-ink); font-weight: 600; }
+.range-calendar-foot strong { color: var(--tp-primary); }
+.range-calendar-reset { border: 0; background: none; color: var(--tp-muted); font: inherit; cursor: pointer; }
+.range-calendar-reset:disabled { opacity: .5; cursor: default; }
+
+/* Start and end times: a customizable select (base-select) with a radio-style mark per option.
+   Browsers without base-select keep the native dropdown, which still lists every time. */
+.period-times { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(14rem, 100%), 1fr)); gap: .75rem 1rem; margin-block: 1rem; }
+.period-time { display: grid; gap: .375rem; color: var(--tp-muted); font-size: .875rem; font-weight: 600; }
+.time-select {
+  inline-size: 100%; min-block-size: 3rem; padding-inline: 1rem; border: 1.5px solid var(--tp-input-line); border-radius: var(--tp-radius);
+  background: var(--tp-surface); color: var(--tp-ink); font: inherit; font-size: 1rem; font-weight: 600;
+}
+@supports (appearance: base-select) {
+  .time-select, .time-select::picker(select) { appearance: base-select; }
+  .time-select { display: flex; align-items: center; cursor: pointer; }
+  .time-select::picker-icon { color: var(--tp-muted); }
+  .time-select::picker(select) {
+    max-block-size: 20rem; padding: .25rem .75rem; border: 1px solid var(--tp-line); border-radius: calc(var(--tp-radius) * 1.5);
+    background: var(--tp-surface); box-shadow: 0 12px 32px rgb(0 0 0 / 18%);
+  }
+  .time-select option {
+    display: flex; align-items: center; justify-content: space-between; min-block-size: 3.25rem; padding-inline: .5rem;
+    border-block-end: 1px solid var(--tp-line); color: var(--tp-ink); font-size: 1.0625rem; cursor: pointer;
+  }
+  .time-select option:last-child { border-block-end: 0; }
+  .time-select option:is(:hover, :focus-visible) { background: color-mix(in srgb, var(--tp-primary-solid) 8%, transparent); }
+  .time-select option::checkmark { display: none; }
+  .time-select option::after {
+    content: ""; flex: none; inline-size: 1.25rem; block-size: 1.25rem; border: 2px solid var(--tp-muted); border-radius: 50%;
+  }
+  .time-select option:checked::after { border-color: var(--tp-primary-solid); background: var(--tp-primary-solid); box-shadow: inset 0 0 0 3px var(--tp-surface); }
+}
+
+
+/* A chip waiting to leave its team: danger colour, dashed. */
+.setup-student-chip[data-state="pending"]:not([style*="--team"]) { border: 2px dashed var(--tp-danger); background: color-mix(in srgb, var(--tp-danger) 8%, var(--tp-surface)); }
+.setup-student-chip[data-state="pending"]:not([style*="--team"]) > span { color: var(--tp-danger); font-weight: 700; }
+
+/* Consent steps as boxes to work through: number circle, title and help, progress on the right. */
+.setup-consent-steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(13rem, 100%), 1fr)); gap: .625rem; margin: .5rem 0 1rem; padding: 0; list-style: none; }
+.setup-consent-steps > li {
+  display: grid; grid-template-columns: auto 1fr; align-items: center; gap: .125rem .75rem; padding: .875rem 1rem;
+  border: 1.5px solid var(--tp-input-line); border-radius: var(--tp-radius); background: var(--tp-surface);
+}
+.setup-consent-steps > li > span:nth-child(2) { display: grid; line-height: 1.35; }
+.setup-consent-steps small { color: var(--tp-muted); font-size: .8125rem; }
+.setup-step-number {
+  display: grid; place-items: center; grid-row: span 2; inline-size: 2rem; block-size: 2rem; border-radius: 50%;
+  background: var(--tp-raised); color: var(--tp-muted); font-weight: 800;
+}
+.setup-step-progress { grid-column: 2; color: var(--tp-muted); font-size: .875rem; font-weight: 700; white-space: nowrap; }
+.setup-consent-steps > li[data-state="next"] { border: 2px solid var(--tp-primary-solid); background: color-mix(in srgb, var(--tp-primary) 7%, var(--tp-surface)); }
+.setup-consent-steps > li[data-state="next"] .setup-step-number { background: var(--tp-primary-solid); color: #fff; }
+.setup-consent-steps > li[data-state="next"] .setup-step-progress { color: var(--tp-primary); }
+.setup-consent-steps > li[data-state="done"] { border-color: color-mix(in srgb, var(--tp-success) 55%, transparent); background: color-mix(in srgb, var(--tp-success) 7%, var(--tp-surface)); }
+.setup-consent-steps > li[data-state="done"] .setup-step-number { background: var(--tp-success); color: #fff; }
+.setup-consent-steps > li[data-state="done"] .setup-step-progress { color: var(--tp-success); }
+
+/* "학생 12명": the count sits in a coloured pill. */
+.setup-count {
+  display: inline-grid; place-items: center; min-inline-size: 2.5em; margin-inline-start: .25rem; padding: .125rem .625rem;
+  border-radius: 999px; background: var(--tp-primary-solid); color: #fff; font-size: .8em; font-weight: 800; vertical-align: .1em;
+}
+
+/* A suggested Slack account: shown with its reason, saved only with 연결. */
+.setup-suggest { color: var(--tp-primary); font-size: .8125rem; font-weight: 700; }
