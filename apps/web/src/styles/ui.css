@@ -76,7 +76,8 @@
 
 .ds-badge-accent { --badge-ink: var(--tp-primary); }
 .ds-badge-success { --badge-ink: var(--tp-success); }
-.ds-badge:is(.ds-badge-accent, .ds-badge-success) {
+.ds-badge-danger { --badge-ink: var(--tp-danger); }
+.ds-badge:is(.ds-badge-accent, .ds-badge-success, .ds-badge-danger) {
   border-color: color-mix(in srgb, var(--badge-ink) 20%, transparent);
   background: color-mix(in srgb, var(--badge-ink) 10%, transparent);
   color: var(--badge-ink);

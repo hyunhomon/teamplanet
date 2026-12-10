@@ -27,13 +27,12 @@ function MenuIcon({ path }: { path: string }) {
 
 type WorkspaceFrameProps = {
   view: WorkspaceView;
-  email: string;
   href(view: WorkspaceView): string;
   logout(): void;
   children: ReactNode;
 };
 
-export function WorkspaceFrame({ view, email, href, logout, children }: WorkspaceFrameProps) {
+export function WorkspaceFrame({ view, href, logout, children }: WorkspaceFrameProps) {
   const [menuOpen, setMenuOpen] = useState(false);
   const menuToggle = useRef<HTMLButtonElement>(null);
   const previousView = useRef(view);
@@ -93,7 +92,6 @@ export function WorkspaceFrame({ view, email, href, logout, children }: Workspac
           ))}</ul>
         </nav>
         <footer className="workspace-account">
-          <p>{email}</p>
           <Button variant="secondary" onClick={logout}>로그아웃</Button>
         </footer>
       </aside>

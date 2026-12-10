@@ -3,13 +3,7 @@ import { workspaceHref, type WorkspaceView } from "../lib/setup";
 import { readWorkspaceOverview, WorkspaceOverviewSessionExpired, type WorkspaceOverviewMetrics } from "../lib/workspace-overview";
 import { Button } from "./ui";
 import { WorkspaceLink } from "./WorkspaceLink";
-
-const connectionLabels = {
-  connected: "연결됨",
-  not_connected: "미연결",
-  insufficient_scope: "권한 부족",
-  revoked: "접근 해제",
-} as const;
+import { SlackConnectionBadge } from "./SlackConnectionBadge";
 
 type OverviewStep = {
   title: string;
@@ -86,7 +80,7 @@ export default function WorkspaceOverview({ scope, onSignedOut }: Props) {
   }, [attempt, onSignedOut]);
 
   const pending = metrics === null;
-  const fallback = pending ? "확인 중" : "확인 불가";
+  const fallback = pending ? "—" : "확인 불가";
   const nextStep = metrics && nextOverviewStep(metrics);
   const refresh = () => { setMetrics(null); setAttempt(count => count + 1); };
 
@@ -95,15 +89,15 @@ export default function WorkspaceOverview({ scope, onSignedOut }: Props) {
       <h1 id="workspace-title" tabIndex={-1}>교수 워크스페이스</h1>
     </header>
 
-    <section className="overview-next" aria-labelledby="overview-next-title">
+    {!pending && <section className="overview-next" aria-labelledby="overview-next-title">
       <div aria-live="polite">
-        <h2 id="overview-next-title">{nextStep?.title ?? (pending ? "수업 현황을 확인하고 있어요" : "수업 현황을 확인하지 못했어요")}</h2>
+        <h2 id="overview-next-title">{nextStep?.title ?? "수업 현황을 확인하지 못했어요"}</h2>
         {nextStep && <p>{nextStep.description}</p>}
       </div>
       {nextStep && <WorkspaceLink className="ds-button ds-button-primary" href={workspaceHref(nextStep.view, scope) + (nextStep.hash ?? "")}>
         {nextStep.action} <span aria-hidden="true">→</span>
       </WorkspaceLink>}
-    </section>
+    </section>}
 
     <section className="overview-status" aria-labelledby="overview-status-title">
       <header className="overview-status-heading">
@@ -113,7 +107,7 @@ export default function WorkspaceOverview({ scope, onSignedOut }: Props) {
       <dl className="overview-metrics" aria-busy={pending}>
         <div><dt>수업 수</dt><dd>{metrics?.courseCount ?? fallback}</dd></div>
         <div><dt>팀 수</dt><dd>{metrics?.teamCount ?? fallback}</dd></div>
-        <div><dt>Slack 연결</dt><dd>{metrics?.slackStatus ? connectionLabels[metrics.slackStatus] : fallback}</dd></div>
+        <div><dt>Slack 연결</dt><dd>{metrics?.slackStatus ? <SlackConnectionBadge status={metrics.slackStatus} /> : fallback}</dd></div>
       </dl>
     </section>
   </div>;

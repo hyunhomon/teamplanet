@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, useSyncExternalStore, type SubmitEvent } f
 import { Badge, Button, TextField } from "./ui";
 import {
   courseSchema, createCourseSchema, createStudentSchema, studentSchema, createTeamSchema, teamSchema,
-  coursePilotSchema, coursePilotResponseSchema, setTeamMemberSchema, teamMemberSchema,
+  setTeamMemberSchema, teamMemberSchema,
   setConsentSchema, consentSchema, inviteTeamResponseSchema, activateTeamResponseSchema,
   collectionStatusResponseSchema, competencyLabels, competencyKeys, rubricSelectionSchema, courseRubricResponseSchema,
 } from "@teamplanet/contracts";
@@ -10,6 +10,8 @@ import { SetupController, workspaceHref, activationReasons, oauthMessages, type 
 import ConsentInvitation from "./ConsentInvitation";
 import ProfessorInquiries from "./ProfessorInquiries";
 import { WorkspaceLink } from "./WorkspaceLink";
+import { SlackConnectionBadge } from "./SlackConnectionBadge";
+import { CoursePeriod } from "./CoursePeriod";
 
 type SetupView = "setup" | "participants" | "inquiries";
 type SetupProps = { state: SetupState; controller: SetupController; disabled: boolean };
@@ -22,23 +24,14 @@ const competencyDescriptions = {
 };
 const collectionLabels = { active: "수집 중", inactive: "수집 비활성", paused: "수집 중지" };
 const consentLabels = { pending: "미동의", granted: "오프라인 동의 확보", declined: "동의 거절", withdrawn: "동의 철회" };
-const connectionLabels = { not_connected: "미연결", connected: "연결됨", insufficient_scope: "권한 부족", revoked: "연결 철회" };
-
-function SetupNextStep({ state }: { state: SetupState }) {
-  if (state.busy || state.error || !state.connection) return null;
-  const href = workspaceHref("setup", state);
-  if (state.connection.status !== "connected") return <WorkspaceLink href={`${href}#slack-setup-title`}>Slack 연결 상태 확인</WorkspaceLink>;
-  if (!state.teamId || !state.pilot?.startsAt || !state.pilot.endsAt || !state.pilot.policyApproved) {
-    return <WorkspaceLink href={`${href}#course-setup-title`}>수업과 공식 채널 설정</WorkspaceLink>;
-  }
-  if (!state.rubric?.selection) return <WorkspaceLink href={`${href}#rubric-title`}>분석 역량 선택</WorkspaceLink>;
-  if (state.collection?.collectionStatus === "active") return <WorkspaceLink href={workspaceHref("analysis", state)}>팀 분석 열기</WorkspaceLink>;
-  return <WorkspaceLink href={`${href}#activate-title`}>수집 활성화 조건 확인</WorkspaceLink>;
-}
+const channelCheckTime = new Intl.DateTimeFormat("ko-KR", {
+  timeZone: "Asia/Seoul", year: "numeric", month: "numeric", day: "numeric",
+  hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+});
 
 function SetupForm<T>({ title, fields, schema, submit, disabled, primary = false }: {
   title: string;
-  fields: { name: string; label: string; hint?: string; optional?: boolean }[];
+  fields: { name: string; label: string; hint?: string; optional?: boolean; disclosure?: string }[];
   schema: Schema<T>;
   submit(data: T): Promise<unknown>;
   disabled: boolean;
@@ -62,7 +55,10 @@ function SetupForm<T>({ title, fields, schema, submit, disabled, primary = false
     <form className="setup-edit" onSubmit={onSubmit} aria-label={title}>
       <fieldset disabled={disabled}>
         <div className="setup-fields">
-          {fields.map(field => <TextField key={field.name} label={field.label} hint={field.hint} name={field.name} required={!field.optional} maxLength={254} />)}
+          {fields.map(field => {
+            const input = <TextField key={field.name} label={field.label} hint={field.hint} name={field.name} required={!field.optional} maxLength={254} />;
+            return field.disclosure ? <details className="setup-policy-notes" key={field.name}><summary>{field.disclosure}</summary>{input}</details> : input;
+          })}
         </div>
         <Button variant={primary ? "primary" : "secondary"} type="submit">{title}</Button>
       </fieldset>
@@ -115,7 +111,6 @@ function RubricSettings({ state, controller, disabled }: SetupProps) {
     <section className="setup-task" aria-labelledby="rubric-title">
       <h2 id="rubric-title" tabIndex={-1}>분석 역량</h2>
       <p>새 분석에 사용할 역량을 1~4개 선택하세요. 이미 실행한 분석의 평가 기준은 유지됩니다.</p>
-      <p className="setup-saved">저장된 역량 · {state.rubric?.selection ? state.rubric.selection.selectedCompetencies.map(key => competencyLabels[key]).join(", ") : "미설정"}</p>
       <fieldset className="setup-rubric" disabled={disabled}>
         <legend>분석에 사용할 역량</legend>
         {competencyKeys.map(key => (
@@ -125,7 +120,7 @@ function RubricSettings({ state, controller, disabled }: SetupProps) {
           </label>
         ))}
       </fieldset>
-      <Button variant="secondary" disabled={disabled} onClick={save}>분석 역량 저장</Button>
+      <Button variant="secondary" disabled={disabled} onClick={save}>저장</Button>
       <p className="setup-feedback" role="status">{message}</p>
     </section>
   );
@@ -134,54 +129,40 @@ function RubricSettings({ state, controller, disabled }: SetupProps) {
 function CourseSettings({ state, controller, disabled, now }: SetupProps & { now: number }) {
   const team = state.teams.find(item => item.id === state.teamId);
   const reasons = activationReasons(state, now);
+  const connected = state.connection?.status === "connected";
+  const addCourse = <SetupForm title="수업 만들기" fields={[{ name: "name", label: "수업 이름" }]} schema={createCourseSchema}
+    disabled={disabled} primary={!state.courses.length} submit={data => controller.mutate("courses", courseSchema, data)} />;
 
   return (
     <>
       <section className="setup-task" aria-labelledby="slack-setup-title">
         <div className="setup-task-heading">
           <div>
-            <h2 id="slack-setup-title" tabIndex={-1}>Slack 워크스페이스 연결</h2>
-            <p>수업에서 사용할 워크스페이스에 TeamPlanet을 설치하세요.</p>
+            <h2 id="slack-setup-title" tabIndex={-1}>Slack 연결</h2>
           </div>
           <p className="setup-status">
-            <Badge tone={state.connection?.status === "connected" ? "success" : "neutral"}>{state.connection ? connectionLabels[state.connection.status] : "연결 상태 미확인"}</Badge>
-            {state.connection && ` · ${state.connection.workspace?.name ?? "연결된 워크스페이스 없음"}`}
+            {state.connection && <SlackConnectionBadge status={state.connection.status} />}
+            {state.connection?.workspace?.name && ` · ${state.connection.workspace.name}`}
           </p>
         </div>
         {!!state.connection?.missingScopes.length && <p className="form-error">필요한 권한: {state.connection.missingScopes.join(", ")}</p>}
-        <a className={`button ${state.connection?.status === "connected" ? "secondary" : "primary"}`} href="/v1/slack/install">Slack 연결·권한 다시 설정</a>
+        {state.connection && (connected ? <a className="text-link" href="/v1/slack/install" target="_blank" rel="noopener">연결 관리 (새 탭)</a>
+          : <a className="button primary" href="/v1/slack/install" target="_blank" rel="noopener">Slack 연결 (새 탭)</a>)}
       </section>
 
       <section className="setup-task" aria-labelledby="course-setup-title">
         <h2 id="course-setup-title" tabIndex={-1}>수업과 공식 채널</h2>
-        {!state.busy && !state.error && !state.courses.length && <p>등록된 수업이 없습니다. 먼저 수업을 만드세요.</p>}
-        <SetupForm title="수업 만들기" fields={[{ name: "name", label: "수업 이름" }]} schema={createCourseSchema} disabled={disabled}
-          primary={!state.courses.length} submit={data => controller.mutate("courses", courseSchema, data)} />
+        {state.courses.length > 0 ? <details className="setup-policy-notes"><summary>수업 추가</summary>{addCourse}</details> : addCourse}
         {state.courseId && <>
-          <div className="setup-subtask">
-            <h3>동의서와 수업 기간</h3>
-            <p>운영자가 승인한 동의서 버전을 입력하세요. 데이터 전송 안내와 종이 동의서에 적힌 버전이 같아야 합니다.</p>
-            <dl className="setup-facts">
-              <div><dt>담당 교수</dt><dd>{state.pilot?.professorEmail ?? "확인 중"}</dd></div>
-              <div><dt>현재 동의서</dt><dd>{state.pilot?.consentVersion ?? "미설정"} · {state.pilot?.policyApproved ? "운영자 승인 버전" : "정책 미확인"}</dd></div>
-              <div><dt>시작 시각</dt><dd>{state.pilot?.startsAt ?? "미설정"}</dd></div>
-              <div><dt>종료 시각</dt><dd>{state.pilot?.endsAt ?? "미설정"}</dd></div>
-            </dl>
-            <SetupForm key={state.courseId} title="동의서·수업 기간 저장" fields={[
-              { name: "consentVersion", label: "승인된 동의서 버전" },
-              { name: "startsAt", label: "실제 수업 시작 시각 (UTC ISO 형식)", hint: "예: 2027-02-28T09:00:00.000Z" },
-              { name: "endsAt", label: "실제 수업 종료 시각 (UTC ISO 형식)" },
-            ]} schema={coursePilotSchema} disabled={disabled}
-              submit={data => controller.mutate(`courses/${state.courseId}/pilot`, coursePilotResponseSchema, data, "PUT")} />
-          </div>
+          <CoursePeriod key={state.courseId} courseId={state.courseId} pilot={state.pilot} controller={controller} disabled={disabled} />
           <div className="setup-subtask">
             <h3>팀과 공식 채널</h3>
             {state.connection?.status !== "connected" && <p>팀을 등록하려면 먼저 Slack을 연결하세요.</p>}
-            <SetupForm key={state.courseId} title="팀·공식 채널 등록" fields={[
+            {connected && <SetupForm key={state.courseId} title="팀·공식 채널 등록" fields={[
               { name: "name", label: "팀 이름" },
-              { name: "channelId", label: "기존 공개 채널 ID (비우면 새 채널 생성)", optional: true },
+              { name: "channelId", label: "기존 공개 채널 ID", optional: true, disclosure: "기존 Slack 채널 사용" },
             ]} schema={{ safeParse: data => createTeamSchema.safeParse({ ...(data as object), courseId: state.courseId, workspaceId: state.connection?.workspace?.id }) }}
-              disabled={disabled || state.connection?.status !== "connected"} submit={data => controller.mutate("teams", teamSchema, data)} />
+              disabled={disabled} submit={data => controller.mutate("teams", teamSchema, data)} />}
           </div>
         </>}
       </section>
@@ -204,7 +185,7 @@ function CourseSettings({ state, controller, disabled, now }: SetupProps & { now
           {state.membership && <>
             <div><dt>미매핑 계정</dt><dd>{state.membership.unmappedChannelMembers.length}명</dd></div>
             <div><dt>미참여 학생</dt><dd>{state.membership.members.filter(member => !member.inChannel).length}명</dd></div>
-            <div><dt>멤버십 검증 시각</dt><dd>{state.membership.checkedAt}</dd></div>
+            <div><dt>채널 참여 확인 시각</dt><dd><time dateTime={state.membership.checkedAt}>{channelCheckTime.format(new Date(state.membership.checkedAt))}</time></dd></div>
           </>}
         </dl>
         {reasons.length > 0 && !state.busy && <div className="setup-reasons">
@@ -212,15 +193,15 @@ function CourseSettings({ state, controller, disabled, now }: SetupProps & { now
           <WorkspaceLink className="text-link" href={workspaceHref("participants", state)}>학생 동의 확인</WorkspaceLink>
         </div>}
         <div className="setup-actions">
-          <Button disabled={disabled || reasons.length > 0 || state.collection?.collectionStatus === "active"}
-            onClick={() => void controller.mutate(`teams/${team.id}/activate`, activateTeamResponseSchema, {}, "POST", "활성화 요청이 성공했습니다. 최신 수집 상태를 확인하세요.")}>수집 활성화 요청</Button>
-          <Button variant="secondary" disabled={disabled || state.collection?.collectionStatus === "inactive" || state.collection?.collectionStatus === "paused"}
-            onClick={() => void controller.mutate(`teams/${team.id}/deactivate`, collectionStatusResponseSchema, {}, "POST", "수집 중지를 요청했습니다.")}>수집 중지</Button>
+          {state.collection?.collectionStatus !== "active" && <Button disabled={disabled || reasons.length > 0}
+            onClick={() => void controller.mutate(`teams/${team.id}/activate`, activateTeamResponseSchema, {}, "POST", "활성화 요청이 성공했습니다. 최신 수집 상태를 확인하세요.")}>수집 활성화 요청</Button>}
+          {(!state.collection || state.collection.collectionStatus === "active") && <Button variant="secondary" disabled={disabled}
+            onClick={() => void controller.mutate(`teams/${team.id}/deactivate`, collectionStatusResponseSchema, {}, "POST", "수집 중지를 요청했습니다.")}>수집 중지</Button>}
         </div>
         <p>미동의·철회·새 참가자·정책 변경·봇 권한 상실은 운영자와 확인하세요. 동의 전 구간은 수집하거나 백필하지 않습니다.</p>
       </section>}
 
-      <details className="setup-policy-notes">
+      <details className="setup-task setup-policy-notes setup-data-policy">
         <summary>수집 범위와 데이터 처리 안내</summary>
         <p>성인 내부 파일럿의 동의된 공식 공개 채널만 수집합니다. DM·사적 채널은 제외합니다. 실제 표시명·동의된 프로젝트 이미지 원본은 Qwen/DeepInfra ZDR로 실행 중 전송되며, 원문·이미지를 서비스에 영구 복제하지 않습니다. 교수의 최종 검토를 유지하고 요약·리포트는 수업 종료 후 3개월에 삭제합니다.</p>
       </details>
@@ -306,6 +287,17 @@ export default function SetupWizard({ view, initialSelection, hash, onSignedOut,
     return () => { clearInterval(timer); controller.dispose(); };
   }, [controller]);
   useEffect(() => {
+    if (view !== "setup" || typeof BroadcastChannel === "undefined") return;
+    const channel = new BroadcastChannel("teamplanet-slack");
+    channel.onmessage = event => {
+      if (event.data === "installation-returned") void controller.refresh();
+    };
+    if (initialSelection.outcome === "installed" || initialSelection.outcome === "reinstalled") {
+      channel.postMessage("installation-returned");
+    }
+    return () => channel.close();
+  }, [view, initialSelection.outcome, controller]);
+  useEffect(() => {
     replaceSelection(workspaceHref(view, { courseId, teamId, outcome: initialSelection.outcome }));
   }, [view, courseId, teamId, initialSelection.outcome, replaceSelection]);
   useEffect(() => {
@@ -319,22 +311,18 @@ export default function SetupWizard({ view, initialSelection, hash, onSignedOut,
   }, [hash, view, state.busy, teamId]);
 
   return (
-    <div className="setup-view">
+    <div className="setup-view" aria-busy={state.busy}>
       <div className="setup-tools">
-        <ScopeControls state={state} controller={controller} disabled={disabled} view={view} />
+        {(view !== "setup" || state.courses.length > 0) && <ScopeControls state={state} controller={controller} disabled={disabled} view={view} />}
         {view !== "inquiries" && (
-          <Button variant="secondary" disabled={disabled} onClick={() => void controller.refresh()}>
-            {state.busy ? "서버 상태 확인 중…" : waiting ? `${waiting}초 후 다시 조회` : "최신 상태 다시 조회"}
+          <Button variant="ghost" disabled={disabled} onClick={() => void controller.refresh()}>
+            {waiting ? `${waiting}초 후 새로고침` : "새로고침"}
           </Button>
         )}
       </div>
-      <p className="setup-feedback" role="status">{state.busy ? "수업 정보를 확인하고 있습니다." : state.notice}</p>
+      <p className="setup-feedback" role="status">{state.notice}</p>
       {view === "setup" && initialSelection.outcome && <p className="form-notice" role="status">{oauthMessages[initialSelection.outcome]}</p>}
       {state.error && <p role="alert" className="form-error">{state.error} 변경 요청 중 오류가 났다면 다시 조회해 저장 여부를 확인하세요.</p>}
-      {view === "setup" && !disabled && !state.error && state.connection && <div className="setup-next-step">
-        <span>이어서 할 일</span>
-        <SetupNextStep state={state} />
-      </div>}
       {view === "setup" && <CourseSettings state={state} controller={controller} disabled={disabled} now={now} />}
       {view === "participants" && ownedCourse && <Participants key={courseId} state={state} controller={controller} disabled={disabled} />}
       {view === "inquiries" && ownedCourse && <ProfessorInquiries key={courseId} courseId={courseId} />}

@@ -89,7 +89,7 @@ export default function ProfessorWorkspace({ children: brand }: { children: Reac
     const navigate = (target: WorkspaceView) => workspaceHref(target, target === view ? location : currentScope);
     // Reopen the controller for a history entry, while replacing the selection keeps current work in place.
     const entry = `${state.session.professor.id}:${route.state.__TSR_index}:${view}`;
-    return <WorkspaceFrame view={view} email={state.session.professor.email} href={navigate} logout={() => void logout()}>
+    return <WorkspaceFrame view={view} href={navigate} logout={() => void logout()}>
       {view === "overview" ? <WorkspaceOverview key={entry} scope={currentScope} onSignedOut={signedOut} /> : view === "analysis"
         ? <AnalysisDashboard key={entry} professorId={state.session.professor.id} initialSelection={location} onSignedOut={signedOut} replaceSelection={replaceSelection} />
         : <SetupWizard key={entry} view={view} initialSelection={location} hash={hash} onSignedOut={signedOut} replaceSelection={replaceSelection} />}
@@ -97,10 +97,7 @@ export default function ProfessorWorkspace({ children: brand }: { children: Reac
   }
 
   if (state.phase === "checking" || state.phase === "authenticated") return <WorkspaceAuthFrame brand={brand}>
-    <section className="auth-card" aria-busy="true" aria-labelledby="checking-title">
-      <h1 id="checking-title">{state.pending === "logout" ? "로그아웃 중입니다" : "로그인 상태를 확인하고 있습니다"}</h1>
-      <p role="status">잠시만 기다려 주세요.</p>
-    </section>
+    <div className="sr-only" role="status">{state.pending === "logout" ? "로그아웃 중" : "로그인 상태 확인 중"}</div>
   </WorkspaceAuthFrame>;
 
   if (state.phase === "unavailable" || state.phase === "logout_failed") return <WorkspaceAuthFrame brand={brand}>
