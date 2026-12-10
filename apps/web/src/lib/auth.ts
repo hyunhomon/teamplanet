@@ -132,7 +132,7 @@ export class AuthController {
     if (this.state.pending || this.state.phase === "logout_failed") return;
     const wasAuthenticated = this.state.phase === "authenticated";
     const operation = this.begin(null);
-    this.update({ phase: "checking", session: null, challenge: null, email: "" });
+    if (!wasAuthenticated) this.update({ phase: "checking", session: null, challenge: null, email: "" });
     try {
       const session = await this.send("me", sessionResponseSchema, operation.controller);
       if (operation.generation !== this.generation) return;
@@ -144,7 +144,7 @@ export class AuthController {
       if (error instanceof AuthFailure && error.code === "UNAUTHENTICATED") {
         this.resetSession(wasAuthenticated ? "세션이 만료되었습니다. 다시 로그인해 주세요." : signedOutNotice);
       } else {
-        this.update({ phase: "unavailable" });
+        this.update({ phase: "unavailable", session: null });
         this.failure(error);
       }
     }

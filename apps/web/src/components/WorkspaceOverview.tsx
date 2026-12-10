@@ -1,20 +1,55 @@
 import { useEffect, useState } from "react";
-import { workspaceHref } from "../lib/setup";
+import { workspaceHref, type WorkspaceView } from "../lib/setup";
 import { readWorkspaceOverview, WorkspaceOverviewSessionExpired, type WorkspaceOverviewMetrics } from "../lib/workspace-overview";
 import { Button } from "./ui";
+import { WorkspaceLink } from "./WorkspaceLink";
+import { SlackConnectionBadge } from "./SlackConnectionBadge";
 
-const operations = [
-  { view: "setup", title: "수업 설정", description: "수업과 팀을 등록하고 공식 Slack 채널을 연결합니다." },
-  { view: "participants", title: "학생 동의", description: "학생을 등록하고 개인 QR로 동의를 재확인합니다." },
-  { view: "inquiries", title: "학생 문의", description: "접수된 문의를 읽고 답변합니다." },
-] as const;
+type OverviewStep = {
+  title: string;
+  description: string;
+  action: string;
+  view: WorkspaceView;
+  hash?: string;
+};
 
-const connectionLabels = {
-  connected: "연결됨",
-  not_connected: "미연결",
-  insufficient_scope: "권한 부족",
-  revoked: "접근 해제",
-} as const;
+function nextOverviewStep({ slackStatus, courseCount, teamCount }: WorkspaceOverviewMetrics): OverviewStep | null {
+  if (slackStatus === "not_connected") return {
+    title: "Slack을 연결해 수업을 준비하세요",
+    description: "수업에 사용할 워크스페이스를 연결하면 팀의 공식 채널을 지정할 수 있어요.",
+    action: "Slack 연결하기",
+    view: "setup",
+    hash: "#slack-setup-title",
+  };
+  if (slackStatus === "insufficient_scope" || slackStatus === "revoked") return {
+    title: "Slack 연결을 확인해 주세요",
+    description: "연결 상태와 필요한 권한을 수업 설정에서 확인할 수 있어요.",
+    action: "Slack 연결 확인하기",
+    view: "setup",
+    hash: "#slack-setup-title",
+  };
+  if (courseCount === 0) return {
+    title: "첫 수업을 만들어 보세요",
+    description: "수업 기간과 분석할 역량을 선택하면 팀을 등록할 수 있어요.",
+    action: "수업 만들기",
+    view: "setup",
+    hash: "#course-setup-title",
+  };
+  if (courseCount !== null && teamCount === 0) return {
+    title: "팀의 공식 채널을 등록하세요",
+    description: "팀과 채널을 지정하고 학생 동의를 확인해 수집을 준비하세요.",
+    action: "팀과 채널 등록하기",
+    view: "setup",
+    hash: "#course-setup-title",
+  };
+  if (slackStatus !== "connected" || courseCount === null || teamCount === null) return null;
+  return {
+    title: "팀 대화를 살펴보세요",
+    description: "팀과 기간을 선택해 분석 가능한 대화를 확인하거나 이전 결과를 검토하세요.",
+    action: "팀 분석 열기",
+    view: "analysis",
+  };
+}
 
 type Props = {
   scope: { courseId: string; teamId: string };
@@ -45,38 +80,35 @@ export default function WorkspaceOverview({ scope, onSignedOut }: Props) {
   }, [attempt, onSignedOut]);
 
   const pending = metrics === null;
-  const fallback = pending ? "확인 중" : "확인 불가";
+  const fallback = pending ? "—" : "확인 불가";
+  const nextStep = metrics && nextOverviewStep(metrics);
+  const refresh = () => { setMetrics(null); setAttempt(count => count + 1); };
 
   return <div className="workspace-overview">
     <header className="workspace-heading">
-      <div>
-        <h1 id="workspace-title">교수 워크스페이스</h1>
-        <p>수업 운영 상태를 확인하고 필요한 업무로 이동하세요.</p>
-      </div>
-      <div className="overview-actions">
-        <Button variant="secondary" disabled={pending} onClick={() => { setMetrics(null); setAttempt(count => count + 1); }}>새로고침</Button>
-        <a className="ds-button ds-button-primary" href={workspaceHref("analysis", scope)}>
-          팀 대화 분석하기 <span aria-hidden="true">→</span>
-        </a>
-      </div>
+      <h1 id="workspace-title" tabIndex={-1}>교수 워크스페이스</h1>
     </header>
 
-    <dl className="overview-metrics" aria-label="수업 운영 상태" aria-busy={pending} aria-live="polite">
-      <div><dt>수업 수</dt><dd>{metrics?.courseCount ?? fallback}</dd></div>
-      <div><dt>팀 수</dt><dd>{metrics?.teamCount ?? fallback}</dd></div>
-      <div><dt>Slack 연결</dt><dd>{metrics?.slackStatus ? connectionLabels[metrics.slackStatus] : fallback}</dd></div>
-    </dl>
+    {!pending && <section className="overview-next" aria-labelledby="overview-next-title">
+      <div aria-live="polite">
+        <h2 id="overview-next-title">{nextStep?.title ?? "수업 현황을 확인하지 못했어요"}</h2>
+        {nextStep && <p>{nextStep.description}</p>}
+      </div>
+      {nextStep && <WorkspaceLink className="ds-button ds-button-primary" href={workspaceHref(nextStep.view, scope) + (nextStep.hash ?? "")}>
+        {nextStep.action} <span aria-hidden="true">→</span>
+      </WorkspaceLink>}
+    </section>}
 
-    <section className="overview-operations" aria-labelledby="overview-operations-title">
-      <h2 id="overview-operations-title">지금 할 일</h2>
-      <ul role="list">
-        {operations.map(({ view, title, description }) => <li key={view}>
-          <a className="overview-operation" href={workspaceHref(view, scope)}>
-            <span><strong>{title}</strong><span>{description}</span></span>
-            <span className="overview-arrow" aria-hidden="true">→</span>
-          </a>
-        </li>)}
-      </ul>
+    <section className="overview-status" aria-labelledby="overview-status-title">
+      <header className="overview-status-heading">
+        <h2 id="overview-status-title">수업 현황</h2>
+        <Button variant="ghost" disabled={pending} onClick={refresh}>새로고침</Button>
+      </header>
+      <dl className="overview-metrics" aria-busy={pending}>
+        <div><dt>수업 수</dt><dd>{metrics?.courseCount ?? fallback}</dd></div>
+        <div><dt>팀 수</dt><dd>{metrics?.teamCount ?? fallback}</dd></div>
+        <div><dt>Slack 연결</dt><dd>{metrics?.slackStatus ? <SlackConnectionBadge status={metrics.slackStatus} /> : fallback}</dd></div>
+      </dl>
     </section>
   </div>;
 }

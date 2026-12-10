@@ -1,129 +1,95 @@
-.public-home,
-.student-page {
-  min-height: 100vh;
-}
+.public-home, .student-page { min-height: 100dvh; }
+.public-home { background: var(--tp-surface); }
 
 .public-frame {
   width: 100%;
-  max-width: 72rem;
+  max-width: 68rem;
   margin-inline: auto;
-  padding-inline: 1rem;
+  padding-inline: var(--tp-gutter);
 }
 
 .public-masthead {
-  position: sticky;
-  top: 0;
-  z-index: 20;
-  border-bottom: 1px solid color-mix(in srgb, var(--tp-line) 70%, transparent);
-  background: color-mix(in srgb, var(--tp-canvas) 95%, transparent);
-  backdrop-filter: blur(24px);
+  border-bottom: 1px solid var(--tp-line);
+  background: var(--tp-surface);
 }
 
-.public-masthead-inner,
-.public-footer-inner {
+.public-masthead-inner {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: .75rem;
+  min-height: 4.5rem;
+  gap: .5rem;
 }
 
-.public-masthead-inner { min-height: 4.5rem; }
-.public-masthead nav a {
+.public-student-link {
   display: inline-flex;
   min-height: var(--tp-control);
   align-items: center;
-  padding-inline: .75rem;
+  padding-inline: .5rem;
   border-radius: var(--tp-radius);
-  font-weight: 500;
+  font-weight: 650;
   color: var(--tp-muted);
+  white-space: nowrap;
 }
 
-.public-masthead nav a:hover { color: var(--tp-ink); background: var(--tp-raised); }
-.public-home > .skip-link { display: flex; align-items: center; min-height: var(--tp-control); }
-.public-home #main-content { scroll-margin-top: 4.5rem; }
+.public-student-link:hover { color: var(--tp-primary); text-decoration: underline; text-underline-offset: .25em; }
 
 .public-hero {
-  position: relative;
-  isolation: isolate;
-  padding-block: 4rem 3.5rem;
-  border-bottom: 1px solid var(--tp-line);
-}
-
-.public-hero::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  background-image: radial-gradient(var(--tp-faint) .65px, transparent .65px);
-  background-size: 22px 22px;
-  mask-image: linear-gradient(to bottom, black, transparent 70%);
-  opacity: .22;
-  pointer-events: none;
+  padding-block: clamp(4rem, 12vh, 8rem) clamp(3.5rem, 11vh, 7rem);
+  text-align: center;
 }
 
 .public-hero h1 {
-  max-width: 48rem;
+  max-width: 50rem;
+  margin-inline: auto;
   color: var(--tp-ink);
-  font-size: clamp(2.125rem, 7vw, 3.75rem);
-  font-weight: 600;
-  line-height: 1.2;
-  letter-spacing: -.045em;
+  font-size: clamp(1.9375rem, 6.5vw, 4.625rem);
+  font-weight: 820;
+  line-height: 1.19;
+  letter-spacing: -.066em;
   word-break: keep-all;
   overflow-wrap: anywhere;
 }
 
-.public-hero h1 span { color: var(--tp-primary); }
+.public-hero h1 span { display: block; color: var(--tp-primary); }
+
 .public-hero > p {
-  max-width: 36rem;
-  margin-top: 1.5rem;
+  max-width: 31rem;
+  margin: 1.5rem auto 0;
   color: var(--tp-muted);
-  line-height: 2rem;
+  font-size: clamp(1.0625rem, 2.1vw, 1.25rem);
+  text-wrap: pretty;
   word-break: keep-all;
   overflow-wrap: anywhere;
 }
 
 .public-cta {
-  margin-top: 2rem;
+  min-width: 10rem;
+  margin-top: 2.25rem;
+  padding-inline: 1.375rem;
+  font-weight: 650;
   word-break: keep-all;
 }
+
 .public-cta span { flex: none; }
 
-.public-guide, .public-student-access { padding-block: 2.5rem; }
-.public-guide h2, .public-student-access h2 { font-size: 1.25rem; font-weight: 600; letter-spacing: -.025em; }
-.public-guide ul { margin-top: .75rem; }
-.public-guide-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  align-items: start;
-  justify-items: start;
-  gap: 1.25rem;
-  padding-block: 2rem;
-  border-bottom: 1px solid var(--tp-line);
+.public-student-access {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 1.25rem;
+  row-gap: .5rem;
+  border-top: 1px solid var(--tp-line);
+  padding-block: 1.5rem 3rem;
+  scroll-margin-top: 1rem;
 }
 
-.public-guide-row h3 {
-  font-size: clamp(1.25rem, 3vw, 1.5rem);
-  font-weight: 600;
-  letter-spacing: -.025em;
-  word-break: keep-all;
-  overflow-wrap: anywhere;
-}
-
-.public-guide-row p, .public-student-access p {
-  max-width: 42rem;
-  margin-top: .75rem;
+.public-student-access h2 { font-weight: 720; letter-spacing: -.025em; }
+.public-student-access p {
   color: var(--tp-muted);
   word-break: keep-all;
   overflow-wrap: anywhere;
 }
-
-.public-student-access {
-  padding-top: 0;
-  scroll-margin-top: 5.5rem;
-}
-
-.public-footer { margin-top: 2.5rem; border-top: 1px solid var(--tp-line); }
-.public-footer-inner { padding-block: 2.25rem; flex-wrap: wrap; color: var(--tp-muted); }
 
 .student-audience { color: var(--tp-muted); font-weight: 650; white-space: nowrap; }
 .student-main { max-width: 46rem; padding-block: clamp(2.5rem, 8vw, 5.5rem); }
@@ -193,23 +159,8 @@
   border-top: 1px solid var(--tp-line);
 }
 
-@media (min-width: 40rem) {
-  .public-frame { padding-inline: 1.5rem; }
-  .public-hero { padding-block: 6rem 5rem; }
-  .public-guide, .public-student-access { padding-bottom: 3.5rem; }
-  .public-guide { padding-top: 3.5rem; }
-}
-
-@media (min-width: 48rem) {
-  .public-guide-row { grid-template-columns: 8.75rem minmax(0, 1fr); gap: 2rem; }
-}
-
-@media (min-width: 64rem) {
-  .public-frame { padding-inline: 2.5rem; }
-}
-
 @media (max-width: 24rem) {
-  .public-masthead nav a { padding-inline: .25rem; }
+  .public-student-link { padding-inline: .25rem; }
   .student-flow dl { grid-template-columns: minmax(0, 1fr); }
 }
 

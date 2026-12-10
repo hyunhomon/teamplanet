@@ -172,7 +172,8 @@ describe("professor login with shared API contracts", () => {
     let resolve!: (response: Response) => void;
     h.replies.push(() => new Promise(done => { resolve = done; }));
     const recheck = h.controller.checkSession();
-    expect(h.controller.getSnapshot().session).toBeNull();
+    expect(h.controller.getSnapshot().phase).toBe("authenticated");
+    expect(h.controller.getSnapshot().session).toEqual(freshSession);
     h.reply(json(auth.logout));
     expect(await h.controller.logout()).toBe(true);
     resolve(json(freshSession));

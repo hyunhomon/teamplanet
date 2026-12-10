@@ -8,6 +8,7 @@ const inquiryTime = new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", d
 
 export default function ProfessorInquiries({ courseId }: { courseId: string }) {
   const [days, setDays] = useState("");
+  const [configured, setConfigured] = useState(false);
   const [items, setItems] = useState<Inquiry[]>([]);
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [message, setMessage] = useState("");
@@ -22,10 +23,11 @@ export default function ProfessorInquiries({ courseId }: { courseId: string }) {
       inquiryRequest(`/courses/${courseId}/inquiries`, inquiryListSchema, undefined, true),
     ]);
     setDays(settings.days?.toString() ?? "");
+    setConfigured(settings.days !== null);
     setItems(list.inquiries);
     setMessage(settings.cleanupError
       ? "문의 자동 삭제 실패. 다음 자동 정리에서 재시도합니다. 운영 확인이 필요합니다."
-      : `마지막 자동 정리 확인: ${settings.lastCleanupAt ? inquiryTime.format(new Date(settings.lastCleanupAt)) : "아직 없음"}`);
+      : "");
   }
 
   async function perform(action: () => Promise<void>) {
@@ -47,11 +49,9 @@ export default function ProfessorInquiries({ courseId }: { courseId: string }) {
   }, []);
 
   const visibleItems = items.filter(item => Date.parse(item.expiresAt) > now);
-  return (
-    <>
-      <section className="setup-task" aria-labelledby="inquiry-settings-title">
+  const settings = <section className="setup-task" aria-labelledby="inquiry-settings-title">
         <h2 id="inquiry-settings-title">문의 보관 기간</h2>
-      <p>기본 기한은 없습니다. 기간을 저장하면 학생이 문의를 보낼 수 있습니다. 새로 접수된 문의에 설정한 기간이 적용됩니다.</p>
+        <p>{configured ? "변경한 기간은 앞으로 접수되는 문의에 적용됩니다." : "기본 기한은 없습니다. 보관 기간을 저장하면 학생이 문의를 보낼 수 있습니다."}</p>
         <form className="setup-edit" onSubmit={event => {
           event.preventDefault();
           void perform(async () => {
@@ -66,10 +66,8 @@ export default function ProfessorInquiries({ courseId }: { courseId: string }) {
             <Button variant="secondary" type="submit">문의 기한 저장</Button>
           </fieldset>
         </form>
-        <p className="setup-feedback" role="status">{message}</p>
-        {error && <p className="form-error" role="alert">{error}</p>}
-      </section>
-      <section className="setup-task" aria-labelledby="prof-inquiries-title" aria-busy={busy}>
+      </section>;
+  const inbox = <section className="setup-task" aria-labelledby="prof-inquiries-title" aria-busy={busy}>
         <div className="setup-task-heading">
           <h2 id="prof-inquiries-title">받은 문의</h2>
           <Button variant="secondary" disabled={busy} onClick={() => void perform(refresh)}>최신 문의 조회</Button>
@@ -109,7 +107,12 @@ export default function ProfessorInquiries({ courseId }: { courseId: string }) {
             </details>
           </article>
         ))}
-      </section>
+      </section>;
+  return (
+    <>
+      {message && <p className="form-notice" role="status">{message}</p>}
+      {error && <p className="form-error" role="alert">{error}</p>}
+      {configured ? <>{inbox}{settings}</> : <>{settings}{inbox}</>}
     </>
   );
 }

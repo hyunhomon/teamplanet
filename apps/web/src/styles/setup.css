@@ -277,6 +277,11 @@
   padding-block-end: 1rem;
 }
 
+.setup-data-policy > p {
+  max-inline-size: none;
+  padding-block-end: 0;
+}
+
 .setup-participant, .setup-inquiry {
   padding-block: 1.25rem;
   border-top: 1px solid var(--tp-line);

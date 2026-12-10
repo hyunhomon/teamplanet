@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode, type SubmitEvent } from "react";
+import { Link, useLocation } from "@tanstack/react-router";
 import { AuthController } from "../lib/auth";
 import SetupWizard from "./SetupWizard";
 import AnalysisDashboard from "./AnalysisDashboard";
@@ -6,10 +7,9 @@ import { WorkspaceAuthFrame, WorkspaceFrame, workspacePages } from "./WorkspaceF
 import WorkspaceOverview from "./WorkspaceOverview";
 import { Button, Input } from "./ui";
 import { setupLocation, workspaceFragment, workspaceHref, type WorkspaceView } from "../lib/setup";
+import { useWorkspaceNavigation } from "./WorkspaceLink";
 
 const secondsUntil = (at: number, now: number) => Math.max(0, Math.ceil((at - now) / 1000));
-
-type WorkspaceScope = { courseId: string; teamId: string };
 
 export default function ProfessorWorkspace({ children: brand }: { children: ReactNode }) {
   const [controller] = useState(() => new AuthController());
@@ -17,7 +17,10 @@ export default function ProfessorWorkspace({ children: brand }: { children: Reac
   const state = useSyncExternalStore(controller.subscribe, controller.getSnapshot, controller.getSnapshot);
   const [email, setEmail] = useState("");
   const [code, setCode] = useState("");
-  const [scope, setScope] = useState<WorkspaceScope | null>(null);
+  const route = useLocation();
+  const location = setupLocation(route.searchStr);
+  const hash = workspaceFragment(route.hash ? `#${route.hash}` : "");
+  const go = useWorkspaceNavigation();
   const codeInput = useRef<HTMLInputElement>(null);
   const emailInput = useRef<HTMLInputElement>(null);
   const channel = useRef<BroadcastChannel | null>(null);
@@ -52,15 +55,19 @@ export default function ProfessorWorkspace({ children: brand }: { children: Reac
 
   useEffect(() => {
     if (state.phase === "code") codeInput.current?.focus();
-    if (state.phase === "signed_out") { setEmail(""); setCode(""); setScope(null); emailInput.current?.focus(); }
+    if (state.phase === "signed_out") { setEmail(""); setCode(""); emailInput.current?.focus(); }
     if (state.phase === "authenticated" || state.phase === "checking") { setEmail(""); setCode(""); }
+  }, [state.phase]);
+
+  useEffect(() => {
     if (state.phase === "authenticated" || state.phase === "signed_out") {
       const path = state.phase === "authenticated" ? "/workspace" : "/login";
-      const location = setupLocation(window.location.search);
-      window.history.replaceState(null, "", path + location.search + workspaceFragment(window.location.hash));
+      void go(path + location.search + hash, true);
       document.title = `${state.phase === "authenticated" ? workspacePages[location.view].title : "교수 로그인"} · TeamPlanet`;
     }
-  }, [state.phase]);
+  }, [state.phase, route.href, location.search, location.view, hash, go]);
+
+  const replaceSelection = useCallback((href: string) => { void go(href + hash, true); }, [go, hash]);
 
   const requestCode = (event: SubmitEvent<HTMLFormElement>) => { event.preventDefault(); void controller.requestCode(email); };
   const verifyCode = (event: SubmitEvent<HTMLFormElement>) => {
@@ -76,23 +83,21 @@ export default function ProfessorWorkspace({ children: brand }: { children: Reac
   const expiresSeconds = secondsUntil(Date.parse(state.challenge?.expiresAt ?? "") || 0, state.now);
   const expiredCode = state.expiredCode || expiresSeconds === 0;
 
-  if (state.phase === "authenticated" && state.session) {
-    const location = setupLocation(window.location.search);
+  if (state.phase === "authenticated" && state.session && route.pathname === "/workspace") {
     const { view } = location;
-    const currentScope = scope ?? { courseId: location.courseId, teamId: location.teamId };
-    const navigate = (target: WorkspaceView) => workspaceHref(target, target === view ? { ...currentScope, runId: location.runId, outcome: location.outcome } : currentScope);
-    return <WorkspaceFrame view={view} email={state.session.professor.email} href={navigate} logout={() => void logout()}>
-      {view === "overview" ? <WorkspaceOverview scope={currentScope} onSignedOut={signedOut} /> : view === "analysis"
-        ? <AnalysisDashboard professorId={state.session.professor.id} onSignedOut={signedOut} onScopeChange={setScope} />
-        : <SetupWizard view={view} onSignedOut={signedOut} onScopeChange={setScope} />}
+    const currentScope = { courseId: location.courseId, teamId: location.teamId };
+    const navigate = (target: WorkspaceView) => workspaceHref(target, target === view ? location : currentScope);
+    // Reopen the controller for a history entry, while replacing the selection keeps current work in place.
+    const entry = `${state.session.professor.id}:${route.state.__TSR_index}:${view}`;
+    return <WorkspaceFrame view={view} href={navigate} logout={() => void logout()}>
+      {view === "overview" ? <WorkspaceOverview key={entry} scope={currentScope} onSignedOut={signedOut} /> : view === "analysis"
+        ? <AnalysisDashboard key={entry} professorId={state.session.professor.id} initialSelection={location} onSignedOut={signedOut} replaceSelection={replaceSelection} />
+        : <SetupWizard key={entry} view={view} initialSelection={location} hash={hash} onSignedOut={signedOut} replaceSelection={replaceSelection} />}
     </WorkspaceFrame>;
   }
 
-  if (state.phase === "checking") return <WorkspaceAuthFrame brand={brand}>
-    <section className="auth-card" aria-busy="true" aria-labelledby="checking-title">
-      <h1 id="checking-title">{state.pending === "logout" ? "로그아웃 중입니다" : "로그인 상태를 확인하고 있습니다"}</h1>
-      <p role="status">잠시만 기다려 주세요.</p>
-    </section>
+  if (state.phase === "checking" || state.phase === "authenticated") return <WorkspaceAuthFrame brand={brand}>
+    <div className="sr-only" role="status">{state.pending === "logout" ? "로그아웃 중" : "로그인 상태 확인 중"}</div>
   </WorkspaceAuthFrame>;
 
   if (state.phase === "unavailable" || state.phase === "logout_failed") return <WorkspaceAuthFrame brand={brand}>
@@ -103,14 +108,14 @@ export default function ProfessorWorkspace({ children: brand }: { children: Reac
       <Button disabled={retrySeconds > 0} onClick={() => void (state.phase === "logout_failed" ? logout() : controller.checkSession())}>
         {retrySeconds > 0 ? `${retrySeconds}초 후 다시 시도` : state.phase === "logout_failed" ? "로그아웃 다시 시도" : "다시 확인"}
       </Button>
-      <a className="text-link" href="/">소개 화면으로</a>
+      <Link className="text-link" to="/">소개 화면으로</Link>
     </section>
   </WorkspaceAuthFrame>;
 
   return <WorkspaceAuthFrame brand={brand}>
     <section className="auth-card" aria-labelledby="login-title">
-      <h1 id="login-title">{state.phase === "code" ? "메일의 인증 코드를 입력해 주세요" : "교수 워크스페이스에 로그인"}</h1>
-      <p className="auth-description">{state.phase === "code" ? `${state.email} 주소로 요청했습니다.` : "이메일로 일회용 인증 코드를 받으세요. 처음 인증하면 계정이 자동으로 만들어집니다."}</p>
+      <h1 id="login-title">{state.phase === "code" ? "인증 코드 입력" : "교수 워크스페이스에 로그인"}</h1>
+      <p className="auth-description">{state.phase === "code" ? `${state.email} 주소로 인증 코드 발송을 요청했습니다.` : "이메일 인증으로 시작하세요. 처음 인증하면 계정이 만들어집니다."}</p>
       {state.notice && <p className="form-notice" role="status">{state.notice}</p>}
       {state.error && <p id="auth-error" className="form-error" role="alert">{state.error}</p>}
       {state.phase === "signed_out" ? (
@@ -119,7 +124,7 @@ export default function ProfessorWorkspace({ children: brand }: { children: Reac
           <Input ref={emailInput} id="email" name="email" type="email" autoComplete="email" maxLength={254} required
             value={email} onChange={event => setEmail(event.target.value)} readOnly={busy}
             aria-describedby={state.error ? "auth-error" : "email-help"} />
-          <p id="email-help" className="field-help">메일을 받을 수 있는 주소를 입력해 주세요.</p>
+          <p id="email-help" className="field-help">인증 코드를 받을 주소를 입력해 주세요.</p>
           <Button type="submit" disabled={busy || retrySeconds > 0}>
             {busy ? "인증 코드 요청 중…" : retrySeconds > 0 ? `${retrySeconds}초 후 요청 가능` : "인증 코드 받기"}
           </Button>
@@ -145,7 +150,6 @@ export default function ProfessorWorkspace({ children: brand }: { children: Reac
           </div>
         </>
       )}
-      <p className="auth-footnote">메일이 보이지 않으면 이메일 주소와 스팸함을 확인해 주세요.</p>
     </section>
   </WorkspaceAuthFrame>;
 }

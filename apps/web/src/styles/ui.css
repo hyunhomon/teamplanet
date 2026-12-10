@@ -20,11 +20,11 @@
 .ds-button > svg { flex: none; }
 .ds-button:disabled { cursor: not-allowed; opacity: .45; }
 .ds-button-primary { background: var(--tp-primary-solid); color: var(--tp-on-primary); }
-.ds-button-primary:enabled:hover { background: var(--tp-primary-hover); }
-.ds-button-secondary { border-color: var(--tp-line); background: var(--tp-raised); color: var(--tp-ink); }
-.ds-button-secondary:enabled:hover { border-color: var(--tp-faint); background: var(--tp-line); }
+.ds-button-primary:not(:disabled):hover { background: var(--tp-primary-hover); }
+.ds-button-secondary { border-color: var(--tp-line); background: var(--tp-surface); color: var(--tp-ink); }
+.ds-button-secondary:not(:disabled):hover { border-color: var(--tp-faint); background: var(--tp-raised); }
 .ds-button-ghost { background: transparent; color: var(--tp-muted); }
-.ds-button-ghost:enabled:hover { background: var(--tp-raised); color: var(--tp-ink); }
+.ds-button-ghost:not(:disabled):hover { background: var(--tp-raised); color: var(--tp-ink); }
 .ds-button-danger { border-color: color-mix(in srgb, var(--tp-danger) 25%, transparent); background: color-mix(in srgb, var(--tp-danger) 10%, transparent); color: var(--tp-danger); }
 .ds-button-danger:enabled:hover { background: color-mix(in srgb, var(--tp-danger) 20%, transparent); }
 
@@ -34,10 +34,10 @@
   min-width: 0;
   min-height: var(--tp-control);
   appearance: none;
-  border: 1px solid var(--tp-line);
+  border: 1px solid var(--tp-input-line);
   border-radius: var(--tp-radius);
   padding: .625rem .875rem;
-  background: var(--tp-canvas);
+  background: var(--tp-surface);
   color: var(--tp-ink);
   box-shadow: none;
   font-size: var(--tp-body);
@@ -47,7 +47,7 @@
 
 .ds-input::placeholder { color: var(--tp-faint); }
 .ds-input:enabled:hover { border-color: var(--tp-faint); }
-.ds-input:focus { border-color: var(--tp-primary); outline: 2px solid color-mix(in srgb, var(--tp-primary) 35%, transparent); outline-offset: 2px; }
+.ds-input:focus { border-color: var(--tp-primary); outline: 2px solid var(--tp-primary); outline-offset: 2px; }
 .ds-input[aria-invalid="true"] { border-color: var(--tp-danger); }
 .ds-input:disabled { cursor: not-allowed; opacity: .45; }
 .ds-textarea { min-height: 7rem; resize: vertical; line-height: 1.75; }
@@ -76,7 +76,8 @@
 
 .ds-badge-accent { --badge-ink: var(--tp-primary); }
 .ds-badge-success { --badge-ink: var(--tp-success); }
-.ds-badge:is(.ds-badge-accent, .ds-badge-success) {
+.ds-badge-danger { --badge-ink: var(--tp-danger); }
+.ds-badge:is(.ds-badge-accent, .ds-badge-success, .ds-badge-danger) {
   border-color: color-mix(in srgb, var(--badge-ink) 20%, transparent);
   background: color-mix(in srgb, var(--badge-ink) 10%, transparent);
   color: var(--badge-ink);
