@@ -23,7 +23,8 @@
   --tp-warning: #78530d;
   --tp-success: #246143;
   --tp-white: #fff;
-  --tp-line: #e5e0ec;
+  /* Darker than before so card and divider edges read; component boundaries use --tp-input-line (3:1). */
+  --tp-line: #cbc3d8;
   --tp-input-line: #8c849b;
   --tp-outline: var(--tp-faint);
   --tp-soft: #f0eaff;
@@ -41,8 +42,28 @@
   text-rendering: optimizeLegibility;
 }
 
+/* Set before paint by the inline script in __root.tsx: the saved choice, else the OS preference. */
+:root[data-theme="dark"] {
+  --tp-primary: #b3a4ff;
+  --tp-primary-solid: #765bea;
+  --tp-primary-hover: #6c51db;
+  --tp-canvas: #101116;
+  --tp-surface: #17191f;
+  --tp-raised: #20232c;
+  --tp-ink: #f2f2f6;
+  --tp-muted: #a6a7b6;
+  --tp-faint: #858796;
+  --tp-danger: #f6adae;
+  --tp-warning: #f0d198;
+  --tp-success: #a5dfbd;
+  --tp-line: #454957;
+  --tp-input-line: #5d6070;
+  --tp-soft: color-mix(in srgb, var(--tp-primary) 12%, var(--tp-surface));
+  color-scheme: dark;
+}
+
 body { margin: 0; font-size: var(--tp-body); }
-::selection { color: var(--tp-ink); background: #e3d8ff; }
+::selection { color: var(--tp-ink); background: color-mix(in srgb, var(--tp-primary) 30%, transparent); }
 ::placeholder { color: var(--tp-faint); }
 :focus-visible { outline: 2px solid var(--tp-primary); outline-offset: 4px; }
 a, button, input { -webkit-tap-highlight-color: transparent; }

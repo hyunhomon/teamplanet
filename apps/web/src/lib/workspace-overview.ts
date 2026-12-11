@@ -6,6 +6,8 @@ export type WorkspaceOverviewMetrics = {
   courseCount: number | null;
   teamCount: number | null;
   slackStatus: SlackConnection["status"] | null;
+  /** Each course with its team count, so the home page can open a course directly. */
+  courses: { id: string; name: string; teamCount: number | null }[];
 };
 
 export async function readWorkspaceOverview(signal: AbortSignal, fetcher = fetch): Promise<WorkspaceOverviewMetrics> {
@@ -25,5 +27,8 @@ export async function readWorkspaceOverview(signal: AbortSignal, fetcher = fetch
     read("teams", teamListResponseSchema),
     read("slack/connection", slackConnectionSchema),
   ]);
-  return { courseCount: courses?.courses.length ?? null, teamCount: teams?.teams.length ?? null, slackStatus: slack?.status ?? null };
+  return {
+    courseCount: courses?.courses.length ?? null, teamCount: teams?.teams.length ?? null, slackStatus: slack?.status ?? null,
+    courses: (courses?.courses ?? []).map(course => ({ id: course.id, name: course.name, teamCount: teams ? teams.teams.filter(team => team.courseId === course.id).length : null })),
+  };
 }

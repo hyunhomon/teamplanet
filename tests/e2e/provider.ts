@@ -14,11 +14,13 @@ const chunk = (kind: string, bytes: Uint8Array) => {
 };
 const header=new Uint8Array(13);new DataView(header.buffer).setUint32(0,1);new DataView(header.buffer).setUint32(4,1);header[8]=8;header[9]=6;
 export const image=new Uint8Array([137,80,78,71,13,10,26,10,...chunk("IHDR",header),...chunk("IDAT",deflateSync(new Uint8Array([0,0,0,0,255]))),...chunk("IEND",new Uint8Array())]);
-export function syntheticProvider() {
+export type SyntheticSlackUser = { id: string; realName: string; displayName?: string };
+/** `users` sets the workspace people (default: the one E2E student); each new channel gets its own ID after the first. */
+export function syntheticProvider(users: SyntheticSlackUser[] = [{ id: identity.user, realName: "합성 E2E 학생" }]) {
   // Chromium's cookie expiry uses the real clock, not the injected page Date.now.
   const origin = Math.floor(Date.now() / 60000) * 60000;
   const state = { now: origin, origin, code: "", mailCount: 0, messageAt: origin+10000, enabled: false, edited: false, deleted: false, outage: false,
-    missingPage: false, unknownMember: false, modelStatus: 0, modelCalls: [] as string[], imageCalls: 0, receiptCalls: 0, unexpected: [] as string[], correction: false };
+    missingPage: false, unknownMember: false, channels: 0, channelMembers: {} as Record<string, string[]>, modelStatus: 0, modelCalls: [] as string[], imageCalls: 0, receiptCalls: 0, unexpected: [] as string[], correction: false };
   const text = "합성 E2E 원문: 프로젝트 조건을 설명하고 도식의 변경 범위를 공유합니다.";
   const message = () => ({ ts: `${Math.floor(state.messageAt/1000)}.000000`, user: identity.user, text: text+(state.edited?" 수정":""),
     files: [{id:"FSYNTHE2E"}] });
@@ -38,10 +40,11 @@ export function syntheticProvider() {
           team:{id:second ? identity.otherSlackTeam : identity.slackTeam,name:second ? "두 번째 합성 워크스페이스" : "합성 워크스페이스"},enterprise:null,is_enterprise_install:false,authed_user:{id:"USYNTHPROF"}});
       }
       if(method==="auth.test")return Response.json({ok:true,team_id:identity.slackTeam},{headers:{"x-oauth-scopes":scopes}});
-      if(method==="conversations.create"||method==="conversations.info")return Response.json({ok:true,channel:{id:identity.channel,name:params.get("name")??"synthetic",is_channel:true,is_member:true,is_private:false,is_archived:false,is_shared:false,is_ext_shared:false}});
+      if(method==="conversations.create"||method==="conversations.info")return Response.json({ok:true,channel:{id:method==="conversations.info"?params.get("channel"):state.channels++?`${identity.channel}${state.channels}`:identity.channel,name:params.get("name")??"synthetic",is_channel:true,is_member:true,is_private:false,is_archived:false,is_shared:false,is_ext_shared:false}});
       if(method==="conversations.join"||method==="conversations.invite")return Response.json({ok:true});
-      if(method==="users.info")return Response.json({ok:true,user:{id:identity.user,team_id:identity.slackTeam,is_bot:false,deleted:false}});
-      if(method==="conversations.members")return Response.json({ok:true,members:[identity.bot,identity.user,...(state.unknownMember?["USYNTHNEW"]:[])],response_metadata:{next_cursor:""}});
+      if(method==="users.info"){const user=users.find(u=>u.id===params.get("user"));return Response.json(user?{ok:true,user:{id:user.id,team_id:identity.slackTeam,is_bot:false,deleted:false}}:{ok:false,error:"user_not_found"});}
+      if(method==="users.list")return Response.json({ok:true,members:users.map(u=>({id:u.id,team_id:identity.slackTeam,profile:{real_name:u.realName,display_name:u.displayName??""}})),response_metadata:{next_cursor:""}});
+      if(method==="conversations.members")return Response.json({ok:true,members:[identity.bot,...(state.channelMembers[params.get("channel")??""]??users.map(u=>u.id)),...(state.unknownMember?["USYNTHNEW"]:[])],response_metadata:{next_cursor:""}});
       if(method==="files.info")return Response.json({ok:true,file});
       if(method==="conversations.history"||method==="conversations.replies") {
         if(state.outage)return Response.json({ok:false,error:"ratelimited"},{status:429,headers:{"Retry-After":"2"}});

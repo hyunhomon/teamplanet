@@ -19,7 +19,8 @@ test("the workspace summary reads and counts validated data from the three owned
     return Response.json(payloads.get(path));
   };
 
-  expect(await readWorkspaceOverview(signal, fetcher as typeof fetch)).toEqual({ courseCount: 1, teamCount: 1, slackStatus: "connected" });
+  expect(await readWorkspaceOverview(signal, fetcher as typeof fetch)).toEqual({ courseCount: 1, teamCount: 1, slackStatus: "connected",
+    courses: [{ id: course.response.id, name: course.response.name, teamCount: team.list.teams.filter(t => t.courseId === course.response.id).length }] });
   expect(paths.sort()).toEqual([...payloads.keys()].sort());
 });
 
@@ -31,7 +32,7 @@ test("a genuine empty list is distinct from malformed or unavailable metrics", a
   };
 
   expect(await readWorkspaceOverview(new AbortController().signal, fetcher as typeof fetch)).toEqual({
-    courseCount: 0, teamCount: null, slackStatus: null,
+    courseCount: 0, teamCount: null, slackStatus: null, courses: [],
   });
 });
 

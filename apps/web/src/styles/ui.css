@@ -23,7 +23,7 @@
 .ds-button-primary:not(:disabled):hover { background: var(--tp-primary-hover); }
 .ds-button-secondary { border-color: var(--tp-line); background: var(--tp-surface); color: var(--tp-ink); }
 .ds-button-secondary:not(:disabled):hover { border-color: var(--tp-faint); background: var(--tp-raised); }
-.ds-button-ghost { background: transparent; color: var(--tp-muted); }
+.ds-button-ghost { border-color: var(--tp-line); background: transparent; color: var(--tp-muted); }
 .ds-button-ghost:not(:disabled):hover { background: var(--tp-raised); color: var(--tp-ink); }
 .ds-button-danger { border-color: color-mix(in srgb, var(--tp-danger) 25%, transparent); background: color-mix(in srgb, var(--tp-danger) 10%, transparent); color: var(--tp-danger); }
 .ds-button-danger:enabled:hover { background: color-mix(in srgb, var(--tp-danger) 20%, transparent); }
@@ -77,6 +77,8 @@
 .ds-badge-accent { --badge-ink: var(--tp-primary); }
 .ds-badge-success { --badge-ink: var(--tp-success); }
 .ds-badge-danger { --badge-ink: var(--tp-danger); }
+/* Yellow for "still to do"; the text keeps --tp-warning so it stays readable on the yellow. */
+.ds-badge.ds-badge-warning { border-color: color-mix(in srgb, #e0a800 60%, transparent); background: color-mix(in srgb, #ffd43b 38%, var(--tp-surface)); color: var(--tp-warning); }
 .ds-badge:is(.ds-badge-accent, .ds-badge-success, .ds-badge-danger) {
   border-color: color-mix(in srgb, var(--badge-ink) 20%, transparent);
   background: color-mix(in srgb, var(--badge-ink) 10%, transparent);

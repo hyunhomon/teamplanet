@@ -2,10 +2,22 @@ import { expect, test } from "bun:test";
 import { analysisPreviewSchema } from "@teamplanet/contracts";
 import { professors, failures } from "@teamplanet/contracts/fixtures";
 import { dashboardFixture, dashboardPreviewFixture, dashboardRunFixture, dashboardStatusFixtures, dashboardEmptyFixtures } from "@teamplanet/contracts/dashboard-fixtures";
-import { DashboardController, seoulDateTime, seoulInput, statusLabels } from "../apps/web/src/lib/analysis-dashboard";
+import { DashboardController, seoulDateTime, seoulInput, statusLabels, teamRange } from "../apps/web/src/lib/analysis-dashboard";
 import { setupLocation } from "../apps/web/src/lib/setup";
 const at = Date.parse(dashboardPreviewFixture.checkedAt), teamId = dashboardRunFixture.teamId;
 const range = { from: dashboardPreviewFixture.from, to: dashboardPreviewFixture.to, timezone: "Asia/Seoul" };
+test("the automatic period stays inside the course and the latest collection window, never in the future", () => {
+  const course = { startsAt: "2026-10-01T00:00:00.000Z", endsAt: "2026-12-31T00:00:00.000Z" };
+  const now = Date.parse("2026-11-10T00:00:30.000Z");
+  expect(teamRange(course, [], now)).toBeNull();
+  expect(teamRange({ ...course, startsAt: null }, [{ startedAt: "2026-10-05T00:00:00.000Z", endedAt: null, endReason: null }], now)).toBeNull();
+  expect(teamRange(course, [
+    { startedAt: "2026-10-02T00:00:00.000Z", endedAt: "2026-10-03T00:00:00.000Z", endReason: "professor" },
+    { startedAt: "2026-10-05T00:00:00.000Z", endedAt: null, endReason: null },
+  ], now)).toEqual({ from: "2026-10-05T00:00:00.000Z", to: "2026-11-09T23:59:00.000Z", timezone: "Asia/Seoul" });
+  expect(teamRange(course, [{ startedAt: "2026-09-01T00:00:00.000Z", endedAt: "2026-10-20T00:00:00.000Z", endReason: "professor" }], now))
+    .toEqual({ from: "2026-10-01T00:00:00.000Z", to: "2026-10-20T00:00:00.000Z", timezone: "Asia/Seoul" });
+});
 function harness() {
   const memory = new Map<string, string>(), calls: { path: string; body: any }[] = [];
   const storage = { getItem: (k: string) => memory.get(k) ?? null, setItem: (k: string, v: string) => { memory.set(k, v); }, removeItem: (k: string) => { memory.delete(k); } };

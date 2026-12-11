@@ -79,7 +79,7 @@ export default function ResultViewer({ runId, onSignedOut, onFinalized }: { runI
     </header>
     {state.error && <p className="form-error" role="alert">{state.error}</p>}
     {result && <>
-      <p className="analysis-meta">분석 버전 {result.version} · {result.artifacts.snapshot.rubric.rubricVersion} · 검증 {new Date(result.verifiedAt).toLocaleString("ko-KR", { timeZone: "Asia/Seoul" })} (한국 시각)</p>
+      <p className="analysis-meta">분석 버전 {result.version} · 검증 {new Date(result.verifiedAt).toLocaleString("ko-KR", { timeZone: "Asia/Seoul" })} (한국 시각)</p>
       <p className="field-help">관찰한 대화의 정성적 피드백 후보입니다. 관찰 불충분은 실패·낙제가 아닙니다. 최종 판단은 교수가 합니다.</p>
       {result.artifacts.requiresHumanReview && <p className="form-notice">근거·한계·모델 이견을 확인하는 사람 검토가 필요합니다.</p>}
       {result.students.map(student => {

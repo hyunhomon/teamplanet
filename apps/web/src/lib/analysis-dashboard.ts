@@ -1,5 +1,6 @@
 import { analysisDashboardSchema, analysisHistoryResponseSchema, type AnalysisHistory, analysisPreviewRequestSchema, analysisPreviewSchema, analysisRunListSchema, analysisRunResponseSchema,
-  apiErrorSchema, createAnalysisRunSchema, runIdSchema, teamIdSchema, type AnalysisDashboard, type AnalysisPreview, type AnalysisRun } from "@teamplanet/contracts";
+  apiErrorSchema, collectionStatusResponseSchema, createAnalysisRunSchema, runIdSchema, teamIdSchema, type AnalysisDashboard, type AnalysisPreview, type AnalysisRun,
+  type CollectionStatusResponse } from "@teamplanet/contracts";
 type Range = { from: string; to: string; timezone: string };
 type Request = ReturnType<typeof createAnalysisRunSchema.parse>;
 type Saved = { request: Request; runId: string | null };
@@ -124,6 +125,20 @@ export class DashboardController {
     if (result.teamId !== request.data.teamId || result.courseId !== this.state.teams.find(t => t.team.id === result.teamId)?.team.courseId || !sameRange(result, request.data)) throw new DashboardFailure("INVALID_RESPONSE");
     return { preview: result };
   });
+  /** Sets the range to the team's analyzable project period and previews it; no range when there is none yet. */
+  previewTeam = () => this.perform(async signal => {
+    const teamId = this.state.teamId, team = this.state.teams.find(t => t.team.id === teamId);
+    if (!team) throw new DashboardFailure("CONFLICT");
+    const status = await this.request(`teams/${teamId}/collection`, collectionStatusResponseSchema, signal);
+    if (status.teamId !== teamId) throw new DashboardFailure("INVALID_RESPONSE");
+    // Keep the period already checked for this team, so its History coverage still applies a minute later.
+    const latest = teamRange(team, status.windows, this.clock()), kept = this.state.range;
+    const range = latest && kept && kept.from === latest.from && Date.parse(kept.to) <= Date.parse(latest.to) ? kept : latest;
+    if (!range) return { range: null, preview: null, history: null };
+    const result = await this.request("analysis-preview", analysisPreviewSchema, signal, { teamId, ...range });
+    if (result.teamId !== teamId || result.courseId !== team.team.courseId || !sameRange(result, range)) throw new DashboardFailure("INVALID_RESPONSE");
+    return { range, preview: result, history: sameRange(range, this.state.range ?? range) ? this.state.history : null };
+  });
   collectHistory = () => this.perform(async signal => {
     if (!this.state.range || !this.state.preview || this.state.preview.reasons.some(r => !["COVERAGE_INCOMPLETE", "NO_DATA"].includes(r))) throw new DashboardFailure("CONFLICT");
     const old = this.state.history, saved = this.historyRequest;
@@ -142,7 +157,7 @@ export class DashboardController {
     if (["completed", "dead"].includes(history.status)) this.historyRequest = null;
     const preview = await this.request("analysis-preview", analysisPreviewSchema, signal, { teamId: old.teamId, from: old.from, to: old.to, timezone: this.state.range.timezone });
     return { history, preview, notice: history.status === "dead" || history.coverage === "failed" || history.coverage === "partial" ? "수집 확인을 완료하지 못했습니다. 동의·권한·기간을 확인하고 다시 요청하세요."
-      : history.coverage === "complete" ? "기간 대화 확인이 끝났습니다. 프리뷰를 확인한 뒤 분석을 실행하세요." : "기간 대화를 확인 중입니다." };
+      : history.coverage === "complete" ? "기간 대화 확인이 끝났습니다. 이제 분석을 실행할 수 있습니다." : "기간 대화를 확인 중입니다." };
   });
   create = (recover = false) => this.perform(async signal => {
     let saved = this.state.saved;
@@ -198,10 +213,23 @@ export class DashboardController {
     if (this.state.busy || this.state.saved && (!this.state.run || this.state.saved.runId !== this.state.run.id)
       || this.state.run && runningStatuses.has(this.state.run.status)) return;
     try { this.storage.removeItem(this.storageKey); } catch { this.update({ error: new DashboardFailure("STORAGE_UNAVAILABLE").message }); return; }
-    this.update({ saved: null, preview: null, run: null, error: "", notice: "새 버전은 기간 프리뷰를 확인한 뒤 직접 실행하세요." });
+    this.update({ saved: null, preview: null, run: null, range: null, history: null, error: "", notice: "새 버전은 분석 실행을 눌러 시작하세요." });
   }
 }
 
+type Window = CollectionStatusResponse["windows"][number];
+/**
+ * The team project period the server can analyze: inside the course and inside the latest collection window
+ * (nothing before consent and activation), ending a minute ago while collection runs (no future time).
+ * Null before the course dates are set, before collection starts, or when that leaves no time.
+ */
+export function teamRange(team: { startsAt: string | null; endsAt: string | null }, windows: Window[], now: number): Range | null {
+  const window = [...windows].sort((a, b) => Date.parse(a.startedAt) - Date.parse(b.startedAt)).at(-1);
+  if (!team.startsAt || !team.endsAt || !window) return null;
+  const from = Math.max(Date.parse(team.startsAt), Date.parse(window.startedAt));
+  const to = Math.min(Date.parse(team.endsAt), window.endedAt ? Date.parse(window.endedAt) : Math.floor(now / 60000) * 60000 - 60000);
+  return from < to ? { from: new Date(from).toISOString(), to: new Date(to).toISOString(), timezone: "Asia/Seoul" } : null;
+}
 /** Explicit UTC+09:00 input independent of the computer's timezone; rejects calendar normalization. */
 export function seoulDateTime(value: string) {
   if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(value)) return null;

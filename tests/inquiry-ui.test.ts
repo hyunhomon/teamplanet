@@ -10,5 +10,5 @@ test("professor inquiry UI offers explicit n with no default; student surface ha
   expect(professor).toContain("문의 기한 저장"); expect(professor).toContain("기본 기한은 없습니다");
   const student = renderToStaticMarkup(createElement(StudentInquiries));
   expect(student).toContain("본인 웹 문의"); expect(student).toContain("개인 링크를 공유하지 마세요");
-  expect(student).not.toContain('type="file"'); expect(student).toContain("최신 상태 조회");
+  expect(student).not.toContain('type="file"'); expect(student).toContain("새로고침");
 });

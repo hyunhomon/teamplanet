@@ -1,9 +1,10 @@
 import { Hono, type Context } from "hono";
 import { courseParamsSchema, inquiryActionSchema, inquiryAnswerSchema, inquiryIdentitySchema, inquirySettingsInputSchema, inquirySubmitSchema } from "@teamplanet/contracts";
-import { invalidateTeam, pauseTeam, retentionDeadlineSql } from "@teamplanet/collection";
+import { invalidateTeam, retentionDeadlineSql } from "@teamplanet/collection";
 import { iso, randomToken, sha256 } from "./auth";
 import { apiError, parseBody } from "./errors";
 import { owned, type ProtectedEnv } from "./guard";
+import { withdrawalTeamSql } from "./consents";
 
 type Row = { id: string; course_id: string; team_id: string; student_id: string; body: string; answer: string | null; received_at: number; days: number; expires_at: number; answered_at: number | null };
 const output = (r: Row) => ({ id: r.id, body: r.body, answer: r.answer, receivedAt: iso(r.received_at), days: r.days, expiresAt: iso(r.expires_at), answeredAt: r.answered_at === null ? null : iso(r.answered_at) });
@@ -112,11 +113,11 @@ export function inquiryRoutes(now: () => number) {
       THEN '1' ELSE 'inquiry_expired' END)`).bind(row.id, at, at),
       db.prepare("INSERT INTO inquiry_effects VALUES (?, ?, ?, ?, ?)").bind(row.id, row.team_id, row.student_id, input.data.kind, at)];
     if (input.data.kind === "withdrawal") {
+      // Resolve and stop the student's current team as part of the same write.
       writes.push(db.prepare(`INSERT INTO consents (team_id, student_id, status, version, recorded_at)
-        SELECT ?, ?, 'withdrawn', c.consent_version, ? FROM courses c WHERE c.id = ? AND c.consent_version IS NOT NULL
+        SELECT ${withdrawalTeamSql}, ?2, 'withdrawn', c.consent_version, ?4 FROM courses c WHERE c.id = ?3 AND c.consent_version IS NOT NULL
         ON CONFLICT(team_id, student_id) DO UPDATE SET status = 'withdrawn', recorded_at = excluded.recorded_at WHERE consents.status <> 'withdrawn'`)
-        .bind(row.team_id, row.student_id, at, row.course_id),
-        ...pauseTeam(db, row.team_id, "consent_changed", at));
+        .bind(row.team_id, row.student_id, row.course_id, at));
     } else writes.push(invalidateTeam(db, row.team_id, "inquiry_correction", at));
     writes.push(db.prepare("INSERT INTO audit_events (actor_professor_id, action, target_type, target_id, result, recorded_at) VALUES (?, ?, 'student', ?, 'succeeded', ?)")
       .bind(c.get("professor").id, `inquiry.${input.data.kind}`, row.student_id, at));

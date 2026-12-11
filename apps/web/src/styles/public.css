@@ -167,3 +167,9 @@
 @media print {
   .report-masthead { display: none; }
 }
+/* The student guide sits at the very bottom of the landing page. */
+.public-home { display: flex; flex-direction: column; }
+.public-home > main { flex: 1 0 auto; }
+.public-home > .public-student-access { margin-block-start: auto; }
+.public-session { margin: 0; color: var(--tp-muted); font-size: .875rem; font-weight: 600; }
+.public-session > span { color: var(--tp-success); }

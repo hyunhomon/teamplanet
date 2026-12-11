@@ -1,12 +1,13 @@
 import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import {
-  apiErrorSchema, inviteTeamResponseSchema, studentSchema, teamMemberSchema, teamMembershipSchema, teamSchema,
+  apiErrorSchema, inviteTeamResponseSchema, studentSchema, teamMemberListResponseSchema, teamMemberSchema, teamMembershipSchema, teamSchema,
 } from "@teamplanet/contracts";
 import * as fixtures from "@teamplanet/contracts/fixtures";
 import { sqliteD1 } from "../../../tests/helpers/d1";
 import { authPolicy } from "./auth";
 import { createApp, type Bindings } from "./index";
 import { sealToken } from "./slack";
+import { collectionGate, validConsentSql } from "@teamplanet/collection";
 import { channelName } from "./teams";
 
 // Synthetic Slack IDs only. The fake Slack answers per method; tests swap handlers to model failures.
@@ -272,4 +273,147 @@ test("invites never report success they did not get and retries do not invite tw
     { action: "team.invite", target_type: "student", result: "succeeded" },
     { action: "team.member_set", target_type: "student", result: "succeeded" },
   ]);
+});
+
+test("a student is placed without a Slack account, linked later on its own, and the team is not complete until then", async () => {
+  const cookie = await login(profA!.email);
+  const other = await login(profB!.email);
+  const { team, student } = await teamWithStudent(cookie);
+  const placed = await call(`/teams/${team.id}/members/${student.id}`, cookie, { method: "PUT", body: { workspaceId: WORKSPACE.id } });
+  expect(placed.status).toBe(200);
+  expect(await placed.json()).toMatchObject({ studentId: student.id, slackUserId: null });
+  expect(methods()).not.toContain("users.info");
+  expect(teamMemberListResponseSchema.parse(await (await call(`/teams/${team.id}/members`, cookie)).json()).members)
+    .toEqual([expect.objectContaining({ studentId: student.id, slackUserId: null })]);
+  // The channel holds only the bot and the not-yet-linked student's account, which nobody can be matched to.
+  const membership = async () => teamMembershipSchema.parse(await (await call(`/teams/${team.id}/membership`, cookie)).json());
+  expect(await membership()).toMatchObject({ members: [], unmappedChannelMembers: [USER], complete: false });
+  const q = database.sqlite;
+  q.run("INSERT INTO consent_policies VALUES ('synthetic-v1', 0, 'synthetic-operator')");
+  q.run("UPDATE courses SET consent_version = 'synthetic-v1', ends_at = ? WHERE id = ?", [clock + 86400000, team.courseId]);
+  q.run("INSERT INTO consents (team_id, student_id, status, version, recorded_at) VALUES (?, ?, 'granted', 'synthetic-v1', 1)", [team.id, student.id]);
+  q.run(`INSERT INTO consent_confirmations (token_hash, team_id, student_id, version, issued_by_professor_id, created_at, expires_at, confirmed_at, consent_history_id)
+    VALUES ('hash', ?, ?, 'synthetic-v1', ?, 1, 9e15, 2, (SELECT MAX(id) FROM consent_history))`, [team.id, student.id, profA!.id]);
+  // A confirmed student without a Slack mapping may have moved into a team that was already collecting.
+  q.run("UPDATE teams SET collection_status = 'active' WHERE id = ?", [team.id]);
+  q.run("INSERT INTO collection_windows (team_id, started_at) VALUES (?, ?)", [team.id, clock]);
+  const gate = () => collectionGate(database.db, { teamId: team.id, at: clock, now: clock });
+  expect(await gate()).toEqual({ allowed: false, reason: "unknown_participant" });
+
+  const link = (who: string, body: unknown) => call(`/students/${student.id}/slack`, who, { method: "PUT", body });
+  expect(await errorOf(await link(other, { workspaceId: WORKSPACE.id, slackUserId: USER }))).toEqual({ status: 404, code: "NOT_FOUND" });
+  const linked = await link(cookie, { workspaceId: WORKSPACE.id, slackUserId: USER });
+  expect(linked.status).toBe(200);
+  expect(await linked.json()).toEqual({ studentId: student.id, workspaceId: WORKSPACE.id, slackUserId: USER });
+  expect((await link(cookie, { workspaceId: WORKSPACE.id, slackUserId: USER })).status).toBe(200); // idempotent
+  expect(await errorOf(await link(cookie, { workspaceId: WORKSPACE.id, slackUserId: "USYNTHOTHER" }))).toEqual({ status: 409, code: "CONFLICT" });
+  expect(await membership()).toMatchObject({ members: [{ studentId: student.id, slackUserId: USER, inChannel: true }], complete: true });
+  expect(await gate()).toEqual({ allowed: true });
+  expect(database.sqlite.query("SELECT result FROM audit_events WHERE action = 'student.slack_link' ORDER BY id").all())
+    .toEqual([{ result: "denied" }, { result: "succeeded" }, { result: "succeeded" }]);
+});
+
+test("a placed student can be taken out of a team until a record hangs on the placement", async () => {
+  const cookie = await login(profA!.email);
+  const other = await login(profB!.email);
+  const { team, student } = await teamWithStudent(cookie);
+  const remove = (who: string) => call(`/teams/${team.id}/members/${student.id}`, who, { method: "DELETE" });
+  expect((await setMember(cookie, team.id, student.id)).status).toBe(200);
+  expect(await errorOf(await remove(other))).toEqual({ status: 404, code: "NOT_FOUND" });
+  const removed = await remove(cookie);
+  expect(removed.status).toBe(200);
+  expect(await removed.json()).toEqual({ teamId: team.id, studentId: student.id, removed: true });
+  expect(count("team_members")).toBe(0);
+  expect((await remove(cookie)).status).toBe(200); // already out: nothing to do
+
+  // Once the student has a record in this team (here an inquiry ticket), the placement stays.
+  expect((await setMember(cookie, team.id, student.id)).status).toBe(200);
+  database.sqlite.run("INSERT INTO inquiry_tickets (hash, identity_hash, course_id, team_id, student_id, days, valid_until) VALUES ('h', 'i', ?, ?, ?, 7, 0)",
+    [team.courseId, team.id, student.id]);
+  expect(await errorOf(await remove(cookie))).toEqual({ status: 409, code: "CONFLICT" });
+  expect(count("team_members")).toBe(1);
+  expect(database.sqlite.query("SELECT result FROM audit_events WHERE action = 'team.member_remove' ORDER BY id").all())
+    .toEqual([{ result: "denied" }, { result: "succeeded" }, { result: "succeeded" }]);
+});
+
+test("moving a consented student carries the consent and its confirmation; the old team keeps its messages", async () => {
+  const cookie = await login(profA!.email);
+  const { team, student } = await teamWithStudent(cookie);
+  const other = teamSchema.parse(await (await designate(cookie, { channelId: "CSYNTHCH02", name: "2조" })).json());
+  expect((await setMember(cookie, team.id, student.id)).status).toBe(200);
+  const q = database.sqlite;
+  q.run("INSERT INTO consent_policies VALUES ('synthetic-v1', 0, 'synthetic-operator')");
+  q.run("UPDATE courses SET consent_version = 'synthetic-v1', ends_at = ? WHERE id = ?", [clock + 86400000, team.courseId]);
+  q.run("INSERT INTO consents (team_id, student_id, status, version, recorded_at) VALUES (?, ?, 'granted', 'synthetic-v1', 1)", [team.id, student.id]);
+  const grant = (q.query("SELECT MAX(id) AS id FROM consent_history").get() as { id: number }).id;
+  q.run(`INSERT INTO consent_confirmations (token_hash, team_id, student_id, version, issued_by_professor_id, created_at, expires_at, confirmed_at, consent_history_id)
+    VALUES ('hash', ?, ?, 'synthetic-v1', ?, 1, 9e15, 2, ?)`, [team.id, student.id, profA!.id, grant]);
+  q.run(`INSERT INTO message_refs (channel_id, slack_ts, team_id, user_id, revision, content_hash, source, first_seen_at, updated_at)
+    VALUES (?, '1.0', ?, ?, 'r1', 'h1', 'event', 1, 1)`, [CHANNEL, team.id, USER]);
+  const valid = (teamId: string) => (q.query(`SELECT ${validConsentSql("?", "?")} AS ok`).get(teamId, student.id) as { ok: number }).ok;
+  expect(valid(team.id)).toBe(1);
+
+  const moved = await call(`/teams/${other.id}/members/${student.id}`, cookie, { method: "PUT", body: { workspaceId: WORKSPACE.id } });
+  expect(moved.status).toBe(200);
+  expect(q.query("SELECT team_id FROM team_members").all()).toEqual([{ team_id: other.id }]);
+  expect(q.query("SELECT team_id FROM consents").all()).toEqual([{ team_id: other.id }]);
+  expect(valid(other.id)).toBe(1); // no re-confirmation needed
+  // History keeps the grant under the old team and records it under the new one; nothing was withdrawn.
+  expect(q.query("SELECT team_id, status FROM consent_history ORDER BY id").all())
+    .toEqual([{ team_id: team.id, status: "granted" }, { team_id: other.id, status: "granted" }]);
+  expect(q.query("SELECT content_hash, deleted_at FROM message_refs").get()).toEqual({ content_hash: "h1", deleted_at: null });
+  // Taking a consented student out of every team stays refused: the consent needs a team until consent is per course.
+  expect(await errorOf(await call(`/teams/${other.id}/members/${student.id}`, cookie, { method: "DELETE" }))).toEqual({ status: 409, code: "CONFLICT" });
+  q.run("UPDATE teams SET collection_status = 'active' WHERE id = ?", [other.id]);
+  q.run("INSERT INTO collection_windows (team_id, started_at) VALUES (?, 2)", [other.id]);
+  q.run(`INSERT INTO message_refs (channel_id, slack_ts, team_id, user_id, revision, content_hash, source, first_seen_at, updated_at)
+    VALUES ('CSYNTHCH02', '2.0', ?, ?, 'r2', 'h2', 'event', 2, 2)`, [other.id, USER]);
+  // A professor can withdraw from a screen opened before the student moved.
+  const withdrawn = await call(`/teams/${team.id}/consents/${student.id}`, cookie, {
+    method: "PUT", body: { status: "withdrawn", version: "synthetic-v1" },
+  });
+  expect(withdrawn.status).toBe(200);
+  expect(await withdrawn.json()).toMatchObject({ teamId: other.id, status: "withdrawn" });
+  expect(q.query("SELECT team_id, status FROM consents").all()).toEqual([{ team_id: other.id, status: "withdrawn" }]);
+  expect(q.query("SELECT user_id, content_hash, deleted_at FROM message_refs ORDER BY slack_ts").all()).toEqual([
+    { user_id: null, content_hash: null, deleted_at: clock }, { user_id: null, content_hash: null, deleted_at: clock },
+  ]);
+  expect(q.query("SELECT collection_status FROM teams WHERE id = ?").get(other.id)).toEqual({ collection_status: "paused" });
+  expect(q.query("SELECT ended_at, end_reason FROM collection_windows WHERE team_id = ?").get(other.id))
+    .toEqual({ ended_at: clock, end_reason: "consent_changed" });
+  expect(q.query("SELECT COUNT(*) AS count FROM consent_evidence").get()).toEqual({ count: 1 });
+});
+
+test("two concurrent moves of one student leave it in exactly one team", async () => {
+  const cookie = await login(profA!.email);
+  const { team, student } = await teamWithStudent(cookie);
+  const b = teamSchema.parse(await (await designate(cookie, { channelId: "CSYNTHCH02", name: "2조" })).json());
+  const c = teamSchema.parse(await (await designate(cookie, { channelId: "CSYNTHCH03", name: "3조" })).json());
+  expect((await setMember(cookie, team.id, student.id)).status).toBe(200);
+  // Both requests read the student's old team before either writes: hold each batch until both are ready.
+  const batch = database.db.batch, held: (() => void)[] = [];
+  database.db.batch = (async (statements: Parameters<typeof batch>[0]) => {
+    await new Promise<void>(go => { held.push(go); if (held.length === 2) held.forEach(release => release()); });
+    return batch(statements);
+  }) as typeof batch;
+  const move = (to: string) => call(`/teams/${to}/members/${student.id}`, cookie, { method: "PUT", body: { workspaceId: WORKSPACE.id } });
+  const results = await Promise.all([move(b.id), move(c.id)]);
+  expect(results.map(r => r.status).sort()).toEqual([200, 409]);
+  expect(count("team_members")).toBe(1);
+});
+
+test("only an unused team of one's own course can be deleted; a team with a student stays, and the delete is audited", async () => {
+  const cookie = await login(profA!.email);
+  const other = await login(profB!.email);
+  const { team, student } = await teamWithStudent(cookie);
+  const spare = teamSchema.parse(await (await designate(cookie, { channelId: "CSYNTHCH02", name: "2조" })).json());
+  expect(await errorOf(await call(`/teams/${spare.id}`, other, { method: "DELETE" }))).toEqual({ status: 404, code: "NOT_FOUND" });
+  expect((await setMember(cookie, team.id, student.id)).status).toBe(200);
+  expect(await errorOf(await call(`/teams/${team.id}`, cookie, { method: "DELETE" }))).toEqual({ status: 409, code: "CONFLICT" });
+  const deleted = await call(`/teams/${spare.id}`, cookie, { method: "DELETE" });
+  expect(deleted.status).toBe(200);
+  expect(await deleted.json()).toEqual({ teamId: spare.id, deleted: true });
+  expect(count("teams")).toBe(1);
+  expect(database.sqlite.query("SELECT result FROM audit_events WHERE action = 'team.delete' ORDER BY id").all()).toEqual([{ result: "denied" }, { result: "succeeded" }]);
+  expect(methods().filter(m => m.startsWith("conversations.archive"))).toEqual([]);
 });

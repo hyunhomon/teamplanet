@@ -2,13 +2,14 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { WorkspaceView } from "../lib/setup";
 import { Button } from "./ui";
 import WorkspaceQuickJump from "./WorkspaceQuickJump";
+import { ThemeToggle } from "./ThemeToggle";
 import { WorkspaceLink } from "./WorkspaceLink";
 
 export const workspacePages = {
   overview: { label: "홈", title: "교수 워크스페이스", description: "" },
-  setup: { label: "수업 설정", title: "수업 설정", description: "수업과 팀을 등록하고 공식 Slack 채널의 수집 조건을 설정하세요." },
-  participants: { label: "학생 동의", title: "학생 동의", description: "학생을 등록하고 Slack 계정과 동의 상태를 확인하세요." },
-  analysis: { label: "팀 분석", title: "팀 분석", description: "팀과 분석 기간을 선택하고 결과와 원문 근거를 검토하세요." },
+  setup: { label: "수업 관리", title: "수업 관리", description: "수업 기간·팀·학생·분석 역량을 관리하세요." },
+  participants: { label: "학생 동의", title: "학생 동의", description: "팀에 배치된 학생의 동의를 받은 뒤 수집을 시작하세요." },
+  analysis: { label: "팀 분석", title: "팀 분석", description: "팀을 골라 수업 기간의 대화를 분석하고 결과와 원문 근거를 검토하세요." },
   inquiries: { label: "학생 문의", title: "학생 문의", description: "문의 접수 기한을 설정하고 학생에게 답변하세요." },
 } as const;
 
@@ -70,6 +71,7 @@ export function WorkspaceFrame({ view, href, logout, children }: WorkspaceFrameP
           </WorkspaceLink>
         </div>
         <div className="workspace-toolbar-actions">
+          <ThemeToggle />
           <WorkspaceQuickJump href={href} />
         </div>
       </header>

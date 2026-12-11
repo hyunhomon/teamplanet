@@ -23,14 +23,14 @@ function nextOverviewStep({ slackStatus, courseCount, teamCount }: WorkspaceOver
   };
   if (slackStatus === "insufficient_scope" || slackStatus === "revoked") return {
     title: "Slack 연결을 확인해 주세요",
-    description: "연결 상태와 필요한 권한을 수업 설정에서 확인할 수 있어요.",
+    description: "연결 상태와 필요한 권한을 수업 관리에서 확인할 수 있어요.",
     action: "Slack 연결 확인하기",
     view: "setup",
     hash: "#slack-setup-title",
   };
   if (courseCount === 0) return {
     title: "첫 수업을 만들어 보세요",
-    description: "수업 기간과 분석할 역량을 선택하면 팀을 등록할 수 있어요.",
+    description: "수업을 만들고 기간과 팀을 등록하세요.",
     action: "수업 만들기",
     view: "setup",
     hash: "#course-setup-title",
@@ -40,12 +40,12 @@ function nextOverviewStep({ slackStatus, courseCount, teamCount }: WorkspaceOver
     description: "팀과 채널을 지정하고 학생 동의를 확인해 수집을 준비하세요.",
     action: "팀과 채널 등록하기",
     view: "setup",
-    hash: "#course-setup-title",
+    hash: "#team-setup-title",
   };
   if (slackStatus !== "connected" || courseCount === null || teamCount === null) return null;
   return {
     title: "팀 대화를 살펴보세요",
-    description: "팀과 기간을 선택해 분석 가능한 대화를 확인하거나 이전 결과를 검토하세요.",
+    description: "팀별 대화 분석을 실행하거나 이전 결과를 검토하세요.",
     action: "팀 분석 열기",
     view: "analysis",
   };
@@ -102,13 +102,22 @@ export default function WorkspaceOverview({ scope, onSignedOut }: Props) {
     <section className="overview-status" aria-labelledby="overview-status-title">
       <header className="overview-status-heading">
         <h2 id="overview-status-title">수업 현황</h2>
-        <Button variant="ghost" disabled={pending} onClick={refresh}>새로고침</Button>
+        {metrics?.courseCount === null && <Button variant="ghost" onClick={refresh}>다시 시도</Button>}
       </header>
       <dl className="overview-metrics" aria-busy={pending}>
         <div><dt>수업 수</dt><dd>{metrics?.courseCount ?? fallback}</dd></div>
         <div><dt>팀 수</dt><dd>{metrics?.teamCount ?? fallback}</dd></div>
         <div><dt>Slack 연결</dt><dd>{metrics?.slackStatus ? <SlackConnectionBadge status={metrics.slackStatus} /> : fallback}</dd></div>
       </dl>
+      {!!metrics?.courses.length && <ul className="overview-courses" aria-label="수업">
+        {metrics.courses.map(course => <li key={course.id}>
+          <WorkspaceLink className="overview-course" href={workspaceHref("setup", { courseId: course.id })}>
+            <strong>{course.name}</strong>
+            {course.teamCount !== null && <span>팀 {course.teamCount}개</span>}
+            <span aria-hidden="true">→</span>
+          </WorkspaceLink>
+        </li>)}
+      </ul>}
     </section>
   </div>;
 }

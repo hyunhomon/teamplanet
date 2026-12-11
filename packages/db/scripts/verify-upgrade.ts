@@ -1,5 +1,5 @@
 import { deepStrictEqual, rejects } from "node:assert";
-import { copyFileSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import * as f from "../../contracts/src/fixtures";
 
@@ -48,7 +48,19 @@ await query("UPDATE consents SET status = 'withdrawn', recorded_at = 2000;");
 const preserved = ["assessments", "analysis_runs", "evidence_events", "messages", "consents", "consent_history", "workspaces"];
 const snapshotSql = preserved.map(table => `SELECT * FROM ${table};`).join("\n");
 const before = await query(snapshotSql);
-configure(migrationsDir);
+const migrations = readdirSync(migrationsDir).filter(file => /^\d{4}_.*\.sql$/.test(file)).sort();
+for (const file of migrations.filter(file => file >= "0002" && file < "0018")) {
+  copyFileSync(join(migrationsDir, file), join(legacyDir, file));
+}
+await apply();
+// The pilot limited workspaces until migration 0018 introduced account-specific Slack connections.
+await rejects(
+  query(`INSERT INTO workspaces VALUES (${quote(f.workspace.id)}, ${quote(f.workspace.slackTeamId)}, 5000);`),
+  /UNIQUE constraint failed/,
+);
+for (const file of migrations.filter(file => file.startsWith("0018_"))) {
+  copyFileSync(join(migrationsDir, file), join(legacyDir, file));
+}
 await apply();
 deepStrictEqual(await query(snapshotSql), before);
 deepStrictEqual(await query("SELECT course_id FROM teams;"), [[{ course_id: null }]]);
@@ -59,11 +71,6 @@ deepStrictEqual(await query("SELECT id, status FROM consent_history ORDER BY rec
   { id: 1, status: "granted" }, { id: 2, status: "withdrawn" }, { id: 3, status: "granted" }, { id: 4, status: "declined" },
 ]]);
 
-// Use the preserved workspace; adding a second one must fail.
-await rejects(
-  query(`INSERT INTO workspaces VALUES (${quote(f.workspace.id)}, ${quote(f.workspace.slackTeamId)}, 5000);`),
-  /UNIQUE constraint failed/,
-);
 const sql: string[] = [];
 for (const p of f.professors) sql.push(`INSERT INTO professors VALUES (${quote(p.id)}, ${quote(p.email)}, 5000);`);
 for (const c of f.courses) sql.push(`INSERT INTO courses (id, professor_id, name, created_at) VALUES (${quote(c.id)}, ${quote(c.professorId)}, ${quote(c.name)}, 5000);`);
@@ -77,6 +84,17 @@ for (const m of f.members) {
 const ownershipSeed = join(runDir, "ownership-seed.sql");
 writeFileSync(ownershipSeed, sql.join("\n"));
 await wrangler(["d1", "execute", "DB", "--file", ownershipSeed, "--json"]);
+const oldMemberships = await query("SELECT * FROM team_members ORDER BY team_id, student_id;");
+const oldHistory = await query("SELECT * FROM consent_history ORDER BY id;");
+configure(migrationsDir);
+await apply();
+deepStrictEqual(await query("SELECT * FROM team_members ORDER BY team_id, student_id;"), oldMemberships);
+deepStrictEqual(await query("SELECT * FROM consent_history ORDER BY id;"), oldHistory);
+const member = f.members[0]!;
+await query(`INSERT INTO teams (id, workspace_id, channel_id, name, course_id)
+  VALUES ('upgrade-second-team', 'legacy-workspace', 'CSYNTHUPGRADE', '다른 팀', ${quote(member.courseId)});`);
+await rejects(query(`INSERT INTO team_members (team_id, student_id, course_id, workspace_id)
+  VALUES ('upgrade-second-team', ${quote(member.studentId)}, ${quote(member.courseId)}, 'legacy-workspace');`), /UNIQUE constraint failed/);
 for (const [index, p] of f.professors.entries()) {
   deepStrictEqual(await query(`SELECT t.id AS team_id, tm.student_id FROM teams t JOIN courses c ON c.id = t.course_id JOIN team_members tm ON tm.team_id = t.id WHERE c.professor_id = ${quote(p.id)};`), [[
     { team_id: f.teams[index]!.id, student_id: f.students[index]!.id },
@@ -91,4 +109,4 @@ deepStrictEqual(await query(`SELECT rubric_version, selected_competencies_json F
   { rubric_version: "communication-v1", selected_competencies_json: '["clarity"]' },
 ]]);
 deepStrictEqual(await query("SELECT count(*) AS count FROM consent_history;"), [[{ count: 4 }]]);
-console.log("PASS: local D1 legacy upgrade, all evaluation fields, audit history/triggers, two-professor ownership, single workspace, FK check and repeated migration.");
+console.log("PASS: local D1 legacy upgrade, evaluation and consent history preservation, one team per course, two-professor ownership, FK check and repeated migration.");

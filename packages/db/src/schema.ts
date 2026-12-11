@@ -65,8 +65,11 @@ export const teamMembers = sqliteTable("team_members", {
   courseId: text("course_id").notNull(), workspaceId: text("workspace_id").notNull(),
 }, table => [
   primaryKey({ columns: [table.teamId, table.studentId] }),
+  // One team per student per course: two concurrent moves must not leave the student in both target teams.
+  uniqueIndex("team_members_course_student_unique").on(table.courseId, table.studentId),
   foreignKey({ columns: [table.teamId, table.courseId, table.workspaceId], foreignColumns: [teams.id, teams.courseId, teams.workspaceId] }),
-  foreignKey({ columns: [table.studentId, table.courseId, table.workspaceId], foreignColumns: [studentSlackMappings.studentId, studentSlackMappings.courseId, studentSlackMappings.workspaceId] }),
+  // A student can be placed before a Slack account is linked; collection still joins student_slack_mappings.
+  foreignKey({ columns: [table.studentId, table.courseId], foreignColumns: [students.id, students.courseId] }),
 ]);
 export const consents = sqliteTable("consents", {
   teamId: text("team_id").notNull(), studentId: text("student_id").notNull(),

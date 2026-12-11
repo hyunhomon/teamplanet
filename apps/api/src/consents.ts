@@ -40,6 +40,15 @@ const notFound = (context: Context) => apiError(context, "NOT_FOUND", "리소스
 const policyNotApproved = (context: Context, message = "승인된 동의서 버전과 수업 종료일을 먼저 설정하세요.") =>
   apiError(context, "POLICY_NOT_APPROVED", message);
 
+// Resolve inside the write transaction: a team can change while a professor acts on an older page or inquiry.
+// Bind the original team, student, and course as ?1, ?2, and ?3.
+export const withdrawalTeamSql = `COALESCE(
+  (SELECT team_id FROM team_members WHERE student_id = ?2 AND course_id = ?3),
+  (SELECT cs.team_id FROM consents cs JOIN teams t ON t.id = cs.team_id
+    WHERE cs.student_id = ?2 AND t.course_id = ?3
+    ORDER BY (cs.team_id = ?1) DESC, cs.recorded_at DESC, cs.team_id LIMIT 1),
+  ?1)`;
+
 export function consentRoutes(now: () => number, send: SlackFetch) {
   const routes = new Hono<SlackEnv>();
   const teamParam = (context: Context<SlackEnv>) => teamParamsSchema.safeParse({ teamId: context.req.param("teamId") });
@@ -117,6 +126,23 @@ export function consentRoutes(now: () => number, send: SlackFetch) {
     if (status === "granted" && !evidenceRef) {
       return apiError(context, "VALIDATION_ERROR", "요청 형식을 확인하세요.", { issues: [{ path: ["evidenceRef"], message: "동의서 증빙 참조가 필요합니다." }] });
     }
+    if (status === "withdrawn") {
+      const scope = [teamId, studentId, team.course_id] as const;
+      const read = () => db.prepare(`${CONSENT_SQL} WHERE cs.team_id = ${withdrawalTeamSql} AND cs.student_id = ?2`).bind(...scope).first<ConsentRow>();
+      // The withdrawal trigger pauses the actual team and removes references in earlier teams within this batch.
+      await db.batch([
+        db.prepare(`INSERT INTO consents (team_id, student_id, status, version, recorded_at)
+          VALUES (${withdrawalTeamSql}, ?2, 'withdrawn', ?4, ?5)
+          ON CONFLICT (team_id, student_id) DO UPDATE SET status = excluded.status, version = excluded.version, recorded_at = excluded.recorded_at
+          WHERE consents.status <> 'withdrawn' OR consents.version <> excluded.version`).bind(...scope, version, now()),
+        db.prepare(`INSERT INTO consent_evidence (history_id, actor_professor_id, evidence_ref)
+          SELECT MAX(id), ?4, ?5 FROM consent_history WHERE team_id = ${withdrawalTeamSql} AND student_id = ?2
+          HAVING changes() > 0`).bind(...scope, context.get("professor").id, evidenceRef ?? null),
+        audit(context, { action: "consent.set", targetType: "student", targetId: studentId, result: "succeeded" }, now),
+      ]);
+      return context.json(toConsent((await read())!), 200);
+    }
+
     const read = () => db.prepare(`${CONSENT_SQL} WHERE cs.team_id = ? AND cs.student_id = ?`).bind(teamId, studentId).first<ConsentRow>();
     const current = await read();
     // Repeating the same state changes nothing, so it cannot silently void an existing student confirmation.
@@ -219,7 +245,7 @@ export function consentRoutes(now: () => number, send: SlackFetch) {
       await audit(context, { action: "team.activate", targetType: "team", targetId: teamId, result: "denied" }, now).run();
       return response;
     };
-    const mapped = await db.prepare(`SELECT ${participantsMappedSql("?")} AS mapped`).bind(teamId).first<{ mapped: number }>();
+    const mapped = await db.prepare(`SELECT ${participantsMappedSql("?1")} AS mapped`).bind(teamId).first<{ mapped: number }>();
     if (!mapped?.mapped) return denied(apiError(context, "CHANNEL_MEMBERSHIP_REQUIRED", "모든 참가자의 Slack 계정 매핑이 필요합니다."));
     const existing = team.collection_status === "active" ? await openWindow() : null;
     if (existing) return answer(existing);

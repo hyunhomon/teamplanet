@@ -1,6 +1,6 @@
 import { Hono, type Context } from "hono";
 import {
-  slackTeamIdSchema, slackUserIdSchema, type SlackConnection, type SlackInstallOutcome,
+  slackTeamIdSchema, slackUserIdSchema, type SlackConnection, type SlackInstallOutcome, type SlackUser,
 } from "@teamplanet/contracts";
 import { callSlack, openToken, sealToken, slackErrorCode, type SlackFetch, type SlackResult } from "@teamplanet/collection";
 import { iso, randomToken, sessionProfessor, sessionToken, sha256 } from "./auth";
@@ -180,6 +180,34 @@ export function slackRoutes(now: () => number, send: SlackFetch) {
     // Slack reports the token's current scopes on every Web API response.
     const missing = missingScopes(response.headers.get("x-oauth-scopes") ?? row.scopes);
     return context.json({ status: missing.length ? "insufficient_scope" : "connected", workspace, missingScopes: missing } satisfies SlackConnection, 200);
+  });
+
+  // users.list (users:read) for choosing and name-matching student accounts; reads no messages, returns no emails.
+  routes.get("/slack/users", async context => {
+    let bot: SlackBot | null;
+    try { bot = await slackBot(context); } catch { return slackFailure(context, "users.list", { error: "token" }); }
+    if (!bot) return slackNotConnected(context);
+    const users: SlackUser[] = [];
+    let cursor = "";
+    // ponytail: stops after 10 pages (2,000 people); a class workspace is far smaller.
+    for (let page = 0; page < 10; page++) {
+      let result: SlackResult;
+      try {
+        result = await callSlack(send, bot.token, "users.list", { limit: "200", ...(cursor ? { cursor } : {}) });
+      } catch {
+        return slackFailure(context, "users.list", { error: "network" });
+      }
+      if (!result.ok) return slackFailure(context, "users.list", result);
+      for (const member of Array.isArray(result.body.members) ? result.body.members : []) {
+        const id = slackUserIdSchema.safeParse(member?.id);
+        if (!id.success || member.deleted === true || member.is_bot === true || member.team_id !== bot.slackTeamId) continue;
+        const text = (value: unknown) => typeof value === "string" ? value.trim().slice(0, 200) : "";
+        users.push({ id: id.data, displayName: text(member.profile?.display_name), realName: text(member.profile?.real_name ?? member.real_name) });
+      }
+      cursor = typeof result.body.response_metadata?.next_cursor === "string" ? result.body.response_metadata.next_cursor : "";
+      if (!cursor) break;
+    }
+    return context.json({ workspaceId: bot.workspaceId, users }, 200);
   });
 
   return routes;

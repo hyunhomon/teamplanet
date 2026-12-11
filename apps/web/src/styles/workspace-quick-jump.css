@@ -9,7 +9,7 @@
   padding: .125rem .375rem;
   border: 1px solid var(--tp-line);
   border-radius: .375rem;
-  color: var(--tp-faint);
+  color: var(--tp-muted);
   font-size: .6875rem;
 }
 

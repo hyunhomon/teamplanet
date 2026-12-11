@@ -29,7 +29,7 @@ function Textarea({ className, "aria-describedby": description, "aria-labelledby
   return <PrimitiveTextarea {...props} as={NativeTextarea} accessibility={accessibility} className={clsx("ds-input", "ds-textarea", className)} />;
 }
 
-type BadgeTone = "neutral" | "accent" | "success" | "danger";
+type BadgeTone = "neutral" | "accent" | "success" | "warning" | "danger";
 
 export function Badge({ tone = "neutral", className, ...props }: ComponentProps<"span"> & { tone?: BadgeTone }) {
   return <span {...props} className={clsx("ds-badge", `ds-badge-${tone}`, className)} data-tone={tone} />;
