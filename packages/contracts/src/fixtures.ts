@@ -62,7 +62,7 @@ export const consent = {
   decline: { status: "declined" as const, version: "synthetic-policy-v1" },
   withdraw: { status: "withdrawn" as const, version: "synthetic-policy-v1" },
   response: {
-    teamId: teams[0]!.id, studentId: students[0]!.id, status: "granted", version: "synthetic-policy-v1", recordedAt: at,
+    courseId: courses[0]!.id, teamId: teams[0]!.id, studentId: students[0]!.id, status: "granted", version: "synthetic-policy-v1", recordedAt: at,
   } satisfies Consent,
 };
 // Mock each failure by status/body; these are contracts, not running auth or gate logic.

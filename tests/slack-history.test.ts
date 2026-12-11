@@ -70,8 +70,8 @@ beforeEach(async () => {
   sql.run("INSERT INTO slack_users VALUES (?, ?)", [WS.id, USER]);
   sql.run("INSERT INTO student_slack_mappings VALUES (?, ?, ?, ?)", [STUDENT, course!.id, WS.id, USER]);
   sql.run("INSERT INTO team_members VALUES (?, ?, ?, ?)", [TEAM, STUDENT, course!.id, WS.id]);
-  sql.run("INSERT INTO consents VALUES (?, ?, 'granted', 'pilot-form-v1', 1)", [TEAM, STUDENT]);
-  sql.run("INSERT INTO consent_confirmations VALUES ('hash', ?, ?, 'pilot-form-v1', ?, 2, 99999999999999, 3, (SELECT MAX(id) FROM consent_history))", [TEAM, STUDENT, prof!.id]);
+  sql.run("INSERT INTO consents (course_id, student_id, status, version, recorded_at) VALUES (?, ?, 'granted', 'pilot-form-v1', 1)", [course!.id, STUDENT]);
+  sql.run("INSERT INTO consent_confirmations VALUES ('hash', ?, ?, 'pilot-form-v1', ?, 2, 99999999999999, 3, (SELECT MAX(id) FROM consent_history), ?)", [TEAM, STUDENT, prof!.id, course!.id]);
   sql.run("INSERT INTO collection_windows (team_id, started_at) VALUES (?, ?)", [TEAM, START]);
   channel = [];
   replies = {};
@@ -227,16 +227,14 @@ test("invalid consent and a withdrawal that pauses the team both roll the page b
     return batch(statements);
   }) as typeof database.db.batch;
 
-  // A participant's consent goes away: the page rolls back, and since every participant must consent (#8) the run fails.
-  race = () => database.sqlite.run("UPDATE consents SET status = 'declined'");
+  // An unconfirmed participant blocks the page even while the team is still active.
+  race = () => database.sqlite.run("UPDATE consent_confirmations SET confirmed_at = NULL");
   expect(await run()).toBe(true);
   expect(refs()).toEqual([]);
   expect(coverage()).toMatchObject({ status: "failed", reason: "consent_missing", merged: 0 });
 
   // Withdrawal pauses the whole team in the database before the page can finish.
-  database.sqlite.run("UPDATE consents SET status = 'granted'");
-  // A new grant needs its own student confirmation (#8): point the synthetic one at the new history row.
-  database.sqlite.run("UPDATE consent_confirmations SET consent_history_id = (SELECT MAX(id) FROM consent_history)");
+  database.sqlite.run("UPDATE consent_confirmations SET confirmed_at = ?", [START]);
   const requestId = "00000000-0000-4000-8000-0000000000c5";
   race = () => database.sqlite.run("UPDATE consents SET status = 'withdrawn'");
   expect(await run(START, START + 5 * HOUR, requestId)).toBe(true);

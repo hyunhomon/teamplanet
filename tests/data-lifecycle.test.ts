@@ -104,13 +104,36 @@ test("owner-only operation status exposes failures and prevents another professo
   await purgeTeam(f.db, f.teamId, f.now());
   expect((await (await call("data-status")).json() as any).purgedAt).not.toBeNull();
 });
-test("erasing one team preserves a moved student's audit history until its new team is also purged", async () => {
+test("erasing one team preserves course consent, QR and audit history until its last team is also purged", async () => {
   const other = "team_00000000-0000-4000-8000-000000000014";
   f.sqlite.run("INSERT INTO teams (id, course_id, workspace_id, channel_id, name) VALUES (?, ?, ?, 'CSHAREDAUDIT', 'synthetic other team')", [other, f.course.id, f.workspace.id]);
   f.sqlite.run("UPDATE team_members SET team_id = ? WHERE team_id = ?", [other, f.teamId]); // one team per course: the student moved
   f.sqlite.run("INSERT INTO audit_events (actor_professor_id, action, target_type, target_id, result, recorded_at) VALUES (?, 'consent.set', 'student', ?, 'succeeded', 0)", [f.professor.id, f.studentId]);
   await requestErasure(f.db, f.teamId, "request", f.now()); await purgeTeam(f.db, f.teamId, f.now());
   expect(count("audit_events")).toBe(1);
+  expect(count("consents")).toBe(1);
+  expect(count("consent_history")).toBe(1);
+  expect(count("consent_confirmations")).toBe(1);
   await requestErasure(f.db, other, "request", f.now()); await purgeTeam(f.db, other, f.now());
   expect(count("audit_events")).toBe(0);
+  expect(count("consents")).toBe(0);
+  expect(count("consent_history")).toBe(0);
+  expect(count("consent_confirmations")).toBe(0);
+});
+
+test("retention sweeps consent for an expired course that never assigned any teams", async () => {
+  const ends = Date.parse("2026-08-01T00:00:00.000Z");
+  f.sqlite.run("INSERT INTO courses (id, professor_id, name, created_at, ends_at) VALUES ('empty-course', ?, 'synthetic course', 0, ?)", [f.professor.id, ends]);
+  f.sqlite.run("INSERT INTO students VALUES ('unassigned-student', 'empty-course', 'synthetic student', 0)");
+  f.sqlite.run(`INSERT INTO consents (course_id, student_id, status, version, recorded_at)
+    VALUES ('empty-course', 'unassigned-student', 'granted', 'pilot-form-v1', 1)`);
+  f.sqlite.run(`INSERT INTO consent_confirmations (token_hash, student_id, version, issued_by_professor_id, created_at, expires_at, consent_history_id, course_id)
+    SELECT 'unassigned-link', student_id, version, ?, 2, ?, history_id, course_id FROM consents WHERE course_id = 'empty-course'`, [f.professor.id, ends]);
+  await sweepDataRetention(f.db, retentionDeadline(ends) - 1);
+  expect(count("consents")).toBe(2);
+  await sweepDataRetention(f.db, retentionDeadline(ends));
+  for (const table of ["consents", "consent_history", "consent_confirmations"]) {
+    expect(count(table)).toBe(1);
+    expect(f.sqlite.query(`SELECT course_id FROM ${table}`).get()).toEqual({ course_id: f.course.id });
+  }
 });

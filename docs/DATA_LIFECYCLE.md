@@ -23,7 +23,7 @@
 | POST `/teams/:teamId/data-erasure` | `{reason:"request"}` | 202; 즉시 차단, cron에서 물리 삭제 |
 | POST `/teams/:teamId/data-erasure/retry` | `{}` | 실패 작업만 202로 재시도 예약; 없으면 409 |
 
-`blockedAt` 이후 원문·첨부 접근/신규 저장과 팀 재활성화가 차단된다. `purgedAt`은 원문 참조·이미지 metadata·평가/근거/요약·관련 동의/감사/Queue 체크포인트 삭제가 한 트랜잭션에서 완료된 시각이다. 삭제 전에는 개별 결과 무효화 수를 제공한다. 삭제 중/실패는 `erasure.status`와 원문 없는 `ERASURE_FAILED`로 추적한다.
+`blockedAt` 이후 원문·첨부 접근/신규 저장과 팀 재활성화가 차단된다. `purgedAt`은 팀의 원문 참조·이미지 metadata·평가/근거/요약·감사·Queue 체크포인트 삭제가 한 트랜잭션에서 완료된 시각이다. 수업 공용 동의·증빙·QR·학생 감사 이력은 수업의 마지막 팀이 삭제될 때 정리한다. 팀을 만들지 않은 수업도 보관 기한이 지나면 정리한다. 삭제 전에는 개별 결과 무효화 수를 제공한다. 삭제 중/실패는 `erasure.status`와 원문 없는 `ERASURE_FAILED`로 추적한다.
 
 ## 만료·복구
 

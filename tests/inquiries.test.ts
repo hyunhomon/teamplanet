@@ -96,13 +96,12 @@ test("a team move immediately before the inquiry withdrawal batch stops the curr
   const batch = f.db.batch;
   f.db.batch = (async (statements: Parameters<typeof batch>[0]) => {
     q.transaction(() => {
-      q.run("UPDATE consents SET team_id = ? WHERE team_id = ?", [moved, f.teamId]);
       q.run("UPDATE team_members SET team_id = ? WHERE team_id = ?", [moved, f.teamId]);
     })();
     return batch(statements);
   }) as typeof batch;
   expect((await call(`/inquiries/${row.id}/action`, { kind: "withdrawal" })).status).toBe(200);
-  expect(q.query("SELECT team_id, status FROM consents").all()).toEqual([{ team_id: moved, status: "withdrawn" }]);
+  expect(q.query("SELECT course_id, status FROM consents").all()).toEqual([{ course_id: f.course.id, status: "withdrawn" }]);
   expect(q.query("SELECT user_id, content_hash FROM message_refs WHERE team_id = ?").get(f.teamId)).toEqual({ user_id: null, content_hash: null });
   expect(q.query("SELECT collection_status FROM teams WHERE id = ?").get(moved)).toEqual({ collection_status: "paused" });
   expect(q.query("SELECT ended_at, end_reason FROM collection_windows WHERE team_id = ?").get(moved))

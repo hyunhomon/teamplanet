@@ -72,6 +72,16 @@ export const teamMembers = sqliteTable("team_members", {
   foreignKey({ columns: [table.studentId, table.courseId], foreignColumns: [students.id, students.courseId] }),
 ]);
 export const consents = sqliteTable("consents", {
+  courseId: text("course_id").notNull(), studentId: text("student_id").notNull(),
+  status: text("status").notNull(), version: text("version").notNull(),
+  recordedAt: integer("recorded_at", { mode: "timestamp_ms" }).notNull(),
+  historyId: integer("history_id"),
+}, table => [
+  primaryKey({ columns: [table.courseId, table.studentId] }),
+  foreignKey({ columns: [table.studentId, table.courseId], foreignColumns: [students.id, students.courseId] }),
+]);
+/** Legacy snapshots with no verified course/student pairing. Application queries only use consents. */
+export const legacyTeamConsents = sqliteTable("legacy_team_consents", {
   teamId: text("team_id").notNull(), studentId: text("student_id").notNull(),
   status: text("status").notNull(), version: text("version").notNull(),
   recordedAt: integer("recorded_at", { mode: "timestamp_ms" }).notNull(),
@@ -79,10 +89,11 @@ export const consents = sqliteTable("consents", {
 /** Written by migration triggers; consents remains the current-state snapshot. */
 export const consentHistory = sqliteTable("consent_history", {
   id: integer("id").primaryKey({ autoIncrement: true }),
-  teamId: text("team_id").notNull(), studentId: text("student_id").notNull(),
+  teamId: text("team_id"), studentId: text("student_id").notNull(),
   status: text("status").notNull(), version: text("version").notNull(),
   recordedAt: integer("recorded_at", { mode: "timestamp_ms" }).notNull(),
-});
+  courseId: text("course_id"),
+}, table => [index("consent_history_course_student").on(table.courseId, table.studentId)]);
 export const messages = sqliteTable("messages", {
   id: text("id").primaryKey(), teamId: text("team_id").notNull(),
   slackChannelId: text("slack_channel_id").notNull(), slackTs: text("slack_ts").notNull(),
@@ -222,14 +233,15 @@ export const consentEvidence = sqliteTable("consent_evidence", {
 /** Student QR re-confirmation. Only the token hash is stored; a confirmation counts only for the grant it was issued after. */
 export const consentConfirmations = sqliteTable("consent_confirmations", {
   tokenHash: text("token_hash").primaryKey(),
-  teamId: text("team_id").notNull(), studentId: text("student_id").notNull(), version: text("version").notNull(),
+  teamId: text("team_id"), studentId: text("student_id").notNull(), version: text("version").notNull(),
   issuedByProfessorId: text("issued_by_professor_id").notNull().references(() => professors.id),
   createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
   expiresAt: integer("expires_at", { mode: "timestamp_ms" }).notNull(),
   confirmedAt: integer("confirmed_at", { mode: "timestamp_ms" }),
   // The exact grant (consent_history row) the link was issued for; a later change of any kind, even at the same ms, voids it.
   consentHistoryId: integer("consent_history_id").references(() => consentHistory.id),
-}, table => [index("consent_confirmations_student").on(table.teamId, table.studentId)]);
+  courseId: text("course_id"),
+}, table => [index("consent_confirmations_student").on(table.courseId, table.studentId)]);
 /** Allowed collection intervals. Exactly one open window while a team is active; closed windows keep the past intervals. */
 export const collectionWindows = sqliteTable("collection_windows", {
   id: integer("id").primaryKey({ autoIncrement: true }),

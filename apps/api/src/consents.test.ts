@@ -202,7 +202,7 @@ test("a withdrawal racing activation is never activated over", async () => {
   env = { ...env, DB: {
     prepare: (sql: string) => real.prepare(sql),
     batch: async (statements: Parameters<typeof real.batch>[0]) => {
-      database.sqlite.run("UPDATE consents SET status = 'withdrawn', recorded_at = ? WHERE team_id = ?", [clock, TEAM]);
+      database.sqlite.run("UPDATE consents SET status = 'withdrawn', recorded_at = ? WHERE course_id = ?", [clock, courseA!.id]);
       return real.batch(statements);
     },
   } as unknown as Bindings["DB"] };
@@ -354,7 +354,7 @@ test("withdrawal immediately before the confirmation write blocks both the write
   const real = database.db;
   env = { ...env, DB: {
     prepare: (sql: string) => {
-      if (sql.startsWith("UPDATE consent_confirmations SET confirmed_at")) database.sqlite.run("UPDATE consents SET status = 'withdrawn' WHERE team_id = ?", [TEAM]);
+      if (sql.startsWith("UPDATE consent_confirmations SET confirmed_at")) database.sqlite.run("UPDATE consents SET status = 'withdrawn' WHERE course_id = ?", [courseA!.id]);
       return real.prepare(sql);
     }, batch: (statements: Parameters<typeof real.batch>[0]) => real.batch(statements),
   } as unknown as Bindings["DB"] };
@@ -369,7 +369,7 @@ test("offline consent and personal confirmation precede Slack mapping, while col
   await setPilot(cookie); await setConsent(cookie, "granted"); await studentConfirms(cookie); await activate(cookie);
   const waiting = "student_00000000-0000-4000-8000-0000000000b1";
   database.sqlite.run("INSERT INTO students (id, course_id, display_name, created_at) VALUES (?, ?, '합성 가입 전 학생', 0)", [waiting, courseA!.id]);
-  const base = `/teams/${TEAM}/consents/${waiting}`;
+  const base = `/courses/${courseA!.id}/consents/${waiting}`;
   const before = slackCalls.length;
   expect((await call(base, cookie, { status: "granted", version: FORM, evidenceRef: "pre-slack-synthetic" }, "PUT")).status).toBe(200);
   const issued = consentConfirmationIssueResponseSchema.parse(await (await call(`${base}/confirmation`, cookie, {})).json());
@@ -377,13 +377,16 @@ test("offline consent and personal confirmation precede Slack mapping, while col
   const details = consentConfirmationLookupResponseSchema.parse(await (await call("/consent-confirmations/lookup", undefined, { token })).json());
   expect(details.professorEmail).toBe(profA!.email);
   expect(details.studentDisplayName).toBe("합성 가입 전 학생");
+  expect(details.teamName).toBeNull();
   expect((await call("/consent-confirmations/confirm", undefined, { token, confirmed: true })).status).toBe(200);
   expect(slackCalls.length).toBe(before); // No membership requirement or message read before confirmation.
-  expect((await status(cookie)).collectionStatus).toBe("paused");
+  expect((await status(cookie)).collectionStatus).toBe("active"); // An unassigned student is not a participant.
+  expect((await call(`/teams/${TEAM}/members/${waiting}`, cookie, { workspaceId: WORKSPACE.id }, "PUT")).status).toBe(200);
+  expect(await collectionGate(database.db, { teamId: TEAM, at: clock, now: clock, slackUserId: USER }))
+    .toEqual({ allowed: false, reason: "unknown_participant" });
   expect(await code(await activate(cookie))).toBe("CHANNEL_MEMBERSHIP_REQUIRED");
   database.sqlite.run("INSERT INTO slack_users VALUES (?, 'USYNTHPRE1')", [WORKSPACE.id]);
   database.sqlite.run("INSERT INTO student_slack_mappings VALUES (?, ?, ?, 'USYNTHPRE1')", [waiting, courseA!.id, WORKSPACE.id]);
-  database.sqlite.run("INSERT INTO team_members VALUES (?, ?, ?, ?)", [TEAM, waiting, courseA!.id, WORKSPACE.id]);
   channelMembers.push("USYNTHPRE1");
   expect((await activate(cookie)).status).toBe(200);
 });

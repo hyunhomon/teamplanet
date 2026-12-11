@@ -25,7 +25,7 @@ export default function StudentConsent() {
     {state.details && <>
       <dl>
         <div><dt>수업</dt><dd>{state.details.courseName}</dd></div>
-        <div><dt>공식 팀</dt><dd>{state.details.teamName}</dd></div>
+        {state.details.teamName && <div><dt>공식 팀</dt><dd>{state.details.teamName}</dd></div>}
         <div><dt>학생</dt><dd>{state.details.studentDisplayName}</dd></div>
         <div><dt>동의서 버전</dt><dd>{state.details.version}</dd></div>
       </dl>

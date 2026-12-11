@@ -21,8 +21,8 @@ export async function collectionFixture() {
   sql.run("INSERT INTO slack_users VALUES (?, ?)", [workspace.id, userId]);
   sql.run("INSERT INTO student_slack_mappings VALUES (?, ?, ?, ?)", [studentId, course.id, workspace.id, userId]);
   sql.run("INSERT INTO team_members VALUES (?, ?, ?, ?)", [teamId, studentId, course.id, workspace.id]);
-  sql.run("INSERT INTO consents VALUES (?, ?, 'granted', 'pilot-form-v1', 1)", [teamId, studentId]);
-  sql.run("INSERT INTO consent_confirmations VALUES ('synthetic-confirm', ?, ?, 'pilot-form-v1', ?, 2, 99999999999999, 3, (SELECT MAX(id) FROM consent_history))", [teamId, studentId, professor.id]);
+  sql.run("INSERT INTO consents (course_id, student_id, status, version, recorded_at) VALUES (?, ?, 'granted', 'pilot-form-v1', 1)", [course.id, studentId]);
+  sql.run("INSERT INTO consent_confirmations VALUES ('synthetic-confirm', ?, ?, 'pilot-form-v1', ?, 2, 99999999999999, 3, (SELECT MAX(id) FROM consent_history), ?)", [teamId, studentId, professor.id, course.id]);
   sql.run("INSERT INTO collection_windows (team_id, started_at) VALUES (?, ?)", [teamId, start]);
   sql.run(`INSERT INTO message_refs (channel_id, slack_ts, team_id, user_id, revision, content_hash, source, first_seen_at, updated_at)
     VALUES (?, ?, ?, ?, ?, ?, 'history', ?, ?)`, [channelId, slackTs, teamId, userId, slackTs, await sha256Hex(text), start, start]);

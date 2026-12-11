@@ -101,7 +101,8 @@ test("existing DB upgrade preserves all evaluation data, history IDs and active 
     const preservedTables = ["assessments", "analysis_runs", "evidence_events", "messages", "consents", "consent_history", "workspaces"];
     const before = preservedTables.map(table => legacy.query(`SELECT * FROM ${table}`).all());
     const beforeTeams = legacy.query("SELECT * FROM teams").all();
-    for (let index = 2; index < migrations.length; index++) apply(index);
+    // Historical assertions use the database layout immediately before course-consent normalization.
+    for (let index = 2; index < migrations.length - 1; index++) apply(index);
     expect(preservedTables.map(table => legacy.query(`SELECT * FROM ${table}`).all())).toEqual(before);
     expect(legacy.query("SELECT id, workspace_id, channel_id, name, collection_status FROM teams").all()).toEqual(beforeTeams);
     expect(legacy.query("SELECT course_id FROM teams").get()).toEqual({ course_id: null });
@@ -111,6 +112,13 @@ test("existing DB upgrade preserves all evaluation data, history IDs and active 
     expect(legacy.query("SELECT id, status FROM consent_history ORDER BY recorded_at, id").all()).toEqual([
       { id: 1, status: "granted" }, { id: 2, status: "withdrawn" }, { id: 3, status: "granted" }, { id: 4, status: "declined" },
     ]);
+    const beforeQuarantine = legacy.query("SELECT * FROM consents ORDER BY student_id").all();
+    apply(migrations.length - 1);
+    expect(legacy.query("SELECT * FROM legacy_team_consents ORDER BY student_id").all()).toEqual(beforeQuarantine);
+    expect(legacy.query("SELECT * FROM consents").all()).toEqual([]);
+    expect(legacy.query("SELECT id, team_id, course_id FROM consent_history ORDER BY id").all()).toEqual(
+      [1, 2, 3, 4].map(id => ({ id, team_id: "legacy-team", course_id: null })),
+    );
     expect(legacy.query("PRAGMA foreign_key_check").all()).toEqual([]);
   } finally { legacy.close(); }
 });
@@ -183,14 +191,16 @@ test("assessment limitations and review flag survive persistence", () => {
 });
 
 test("consent upserts preserve grant, withdrawal, and renewed consent", () => {
+  seedOwners();
+  const { courseId, studentId } = fixtures.members[0]!;
   for (const [index, status] of ["granted", "withdrawn", "granted"].entries()) {
     const change = {
-      teamId: "team-1", studentId: "student-1", status,
+      courseId, studentId, status,
       version: index === 2 ? "v2" : "v1",
       recordedAt: new Date((index + 1) * 1000),
     };
     db.insert(consents).values(change).onConflictDoUpdate({
-      target: [consents.teamId, consents.studentId],
+      target: [consents.courseId, consents.studentId],
       set: { status: change.status, version: change.version, recordedAt: change.recordedAt },
     }).run();
   }
