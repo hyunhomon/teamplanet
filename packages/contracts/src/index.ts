@@ -56,3 +56,4 @@ export * from "./results";
 export * from "./finalization";
 export * from "./reports";
 export * from "./registration";
+export * from "./matching";

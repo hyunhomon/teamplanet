@@ -696,3 +696,14 @@ button.setup-team-row { display: flex; flex-wrap: wrap; }
   .setup-collection-row { grid-template-columns: 1fr; }
   .setup-collection-action { grid-column: 1; grid-row: auto; justify-self: start; }
 }
+
+/* #73 team matching proposal: one card per team, conflicts in the danger color. */
+.matching-summary { margin: .5rem 0 0; }
+.matching-teams { display: grid; grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); gap: .75rem; margin: .75rem 0 0; padding: 0; list-style: none; }
+.matching-team { display: grid; align-content: start; gap: .5rem; padding: .75rem 1rem; border: 1px solid var(--tp-line); border-radius: var(--tp-radius); }
+.matching-team[data-conflict="true"] { border-color: var(--tp-danger); }
+.matching-team-head { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.matching-team-head > span { color: var(--tp-muted); font-size: .875rem; }
+.matching-team-head > .ds-button { margin-inline-start: auto; }
+.matching-notes { display: flex; flex-wrap: wrap; gap: .25rem .75rem; margin: 0; padding: 0; list-style: none; color: var(--tp-muted); font-size: .8125rem; }
+.matching-team[data-conflict="true"] .matching-notes > li:first-child { color: var(--tp-danger); font-weight: 600; }

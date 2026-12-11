@@ -109,6 +109,7 @@ export function courseRoutes(now: () => number) {
     await db.batch([
       db.prepare("DELETE FROM team_members WHERE student_id = ? AND course_id = ?").bind(studentId, courseId),
       db.prepare("DELETE FROM student_slack_mappings WHERE student_id = ? AND course_id = ?").bind(studentId, courseId),
+      db.prepare("DELETE FROM personality_profiles WHERE access_hash = (SELECT access_hash FROM students WHERE id = ? AND course_id = ?)").bind(studentId, courseId),
       db.prepare("DELETE FROM students WHERE id = ? AND course_id = ?").bind(studentId, courseId),
       audit(context, { action: "student.delete", targetType: "student", targetId: studentId, result: "succeeded" }, now),
     ]);

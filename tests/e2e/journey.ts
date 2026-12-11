@@ -164,8 +164,8 @@ export async function runBrowserJourney({browser,base,db,provider,dir,restart}:{
   assert.equal(await page.evaluate(()=>performance.timeOrigin),workspaceDocument,'History navigation must keep the current document');
   console.log('PASS workspace quick jump and browser Back/Forward preserve the selected scope without a document reload');
 
-  // Students are added and placed in 수업 관리; the add panel is open because the course has no students yet.
-  await openWorkspace('수업 관리');
+  // #96: students are added and placed in 학생 관리; the add panel is open because the course has no students yet.
+  await openWorkspace('학생 관리');
   const addStudents=page.getByRole('form',{name:'학생 추가',exact:true});await addStudents.getByLabel('학생 이름',{exact:true}).fill('합성 E2E 학생');await addStudents.getByRole('button',{name:'추가',exact:true}).click();
   await page.getByRole('group',{name:'배치할 팀',exact:true}).getByRole('button',{name:/^합성 E2E 팀/}).click();
   await page.getByRole('button',{name:'합성 E2E 학생',exact:true}).click();await page.getByRole('button',{name:'저장 (1명)',exact:true}).click();
@@ -183,10 +183,18 @@ export async function runBrowserJourney({browser,base,db,provider,dir,restart}:{
   await studentPage.getByLabel('Slack 계정 메일',{exact:true}).fill('e2e-student@example.invalid');
   await studentPage.getByRole('button',{name:'제출',exact:true}).click();await studentPage.getByText(/제출했습니다/).waitFor();
   const inquiryUrl=await studentPage.locator('main a.text-link').getAttribute('href');assert.ok(inquiryUrl?.includes('/inquiries#'));
+  // #72: the personality test follows the form; only factor sums are kept, for matching.
+  for(let i=0;i<20;i++)await studentPage.locator('.personality-item').nth(i).getByRole('radio',{name:'보통이다',exact:true}).check();
+  await studentPage.getByRole('button',{name:'검사 제출',exact:true}).click();await studentPage.getByRole('heading',{name:'내 성격 검사 결과',exact:true}).waitFor();
   await page.getByRole('button',{name:'확정 (1명)',exact:true}).click();await page.getByText('1명을 확정했습니다.',{exact:true}).waitFor();
   await page.getByRole('button',{name:'QR 닫기',exact:true}).click();
   assert.deepEqual((await db.prepare('SELECT id, student_number FROM students WHERE course_id=?').bind(course.id).all()).results,[{id:student.id,student_number:'20269999'}]);
-  console.log('PASS course QR registration is merged into the roster only after the professor confirms');
+  assert.equal((await db.prepare('SELECT extraversion FROM personality_profiles WHERE access_hash=(SELECT access_hash FROM students WHERE id=?)').bind(student.id).first<any>())?.extraversion,12);
+  // #73: the professor's approved proposal becomes the placement.
+  const matching=page.getByRole('region',{name:/^팀 매칭/});
+  await matching.getByRole('button',{name:'자동 매칭 제안',exact:true}).click();await matching.getByText('회피 요청 충돌 없음',{exact:true}).first().waitFor();
+  await matching.getByRole('button',{name:'승인',exact:true}).click();await matching.getByText('학생 1명의 팀 배치를 승인했습니다.',{exact:true}).waitFor();
+  console.log('PASS course QR registration is merged into the roster only after the professor confirms; the test feeds an approved matching');
   // The Slack account is linked in its own section; the one same-named account is preselected.
   const slackLinks=page.getByRole('region',{name:'Slack 계정 연결',exact:true});
   assert.equal(await slackLinks.getByLabel('합성 E2E 학생의 Slack 계정',{exact:true}).inputValue(),identity.user);

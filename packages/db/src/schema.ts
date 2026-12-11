@@ -65,6 +65,24 @@ export const studentRegistrations = sqliteTable("student_registrations", {
   grade: integer("grade").notNull(), slackEmail: text("slack_email").notNull(), submittedAt: integer("submitted_at").notNull(),
   accessHash: text("access_hash"),
 }, table => [index("student_registrations_course").on(table.courseId)]);
+/**
+ * #72: a student's Mini-IPIP result (five factor sums, 4-20), keyed by the personal-link hash handed out at the course
+ * QR, so it exists before the professor confirms the student. Used only for team matching, never for assessment.
+ */
+export const personalityProfiles = sqliteTable("personality_profiles", {
+  accessHash: text("access_hash").primaryKey(), courseId: text("course_id").notNull().references(() => courses.id),
+  extraversion: integer("extraversion").notNull(), agreeableness: integer("agreeableness").notNull(),
+  conscientiousness: integer("conscientiousness").notNull(), neuroticism: integer("neuroticism").notNull(),
+  openness: integer("openness").notNull(), submittedAt: integer("submitted_at").notNull(),
+}, table => [index("personality_profiles_course").on(table.courseId),
+  check("personality_profiles_range", sql`${table.extraversion} BETWEEN 4 AND 20 AND ${table.agreeableness} BETWEEN 4 AND 20
+    AND ${table.conscientiousness} BETWEEN 4 AND 20 AND ${table.neuroticism} BETWEEN 4 AND 20 AND ${table.openness} BETWEEN 4 AND 20`)]);
+/** #72: "rather not be in a team with" (at most two per student). Seen by no one; matching only counts conflicts. */
+export const avoidRequests = sqliteTable("avoid_requests", {
+  accessHash: text("access_hash").notNull().references(() => personalityProfiles.accessHash, { onDelete: "cascade" }),
+  courseId: text("course_id").notNull(), studentId: text("student_id").notNull(),
+}, table => [primaryKey({ columns: [table.accessHash, table.studentId] }),
+  foreignKey({ columns: [table.studentId, table.courseId], foreignColumns: [students.id, students.courseId] }).onDelete("cascade")]);
 /** #94: a signed paper consent PDF. The file lives in R2 under objectKey; each grant it backs points here from consent_evidence. */
 export const consentDocuments = sqliteTable("consent_documents", {
   id: text("id").primaryKey(), courseId: text("course_id").notNull().references(() => courses.id),
