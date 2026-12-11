@@ -124,7 +124,7 @@ test("erasing one team preserves course consent, QR and audit history until its 
 test("retention sweeps consent for an expired course that never assigned any teams", async () => {
   const ends = Date.parse("2026-08-01T00:00:00.000Z");
   f.sqlite.run("INSERT INTO courses (id, professor_id, name, created_at, ends_at) VALUES ('empty-course', ?, 'synthetic course', 0, ?)", [f.professor.id, ends]);
-  f.sqlite.run("INSERT INTO students VALUES ('unassigned-student', 'empty-course', 'synthetic student', 0)");
+  f.sqlite.run("INSERT INTO students (id, course_id, display_name, created_at) VALUES ('unassigned-student', 'empty-course', 'synthetic student', 0)");
   f.sqlite.run(`INSERT INTO consents (course_id, student_id, status, version, recorded_at)
     VALUES ('empty-course', 'unassigned-student', 'granted', 'pilot-form-v1', 1)`);
   f.sqlite.run(`INSERT INTO consent_confirmations (token_hash, student_id, version, issued_by_professor_id, created_at, expires_at, consent_history_id, course_id)

@@ -36,10 +36,11 @@ export function inquiryRoutes(now: () => number) {
     const hash = await sha256(input.data.token), at = now();
     const identity = await c.env.DB.prepare(`SELECT course_id, student_id, COALESCE(
       (SELECT m.team_id FROM team_members m WHERE m.course_id = identity.course_id AND m.student_id = identity.student_id), identity.team_id) AS team_id
-      FROM (SELECT k.course_id, k.team_id, k.student_id, 0 AS priority FROM consent_confirmations k
+      FROM (SELECT s.course_id, NULL AS team_id, s.id AS student_id, 0 AS priority FROM students s WHERE s.access_hash = ?
+        UNION ALL SELECT k.course_id, k.team_id, k.student_id, 0 FROM consent_confirmations k
         WHERE k.token_hash = ? AND k.confirmed_at IS NOT NULL AND k.course_id IS NOT NULL
         UNION ALL SELECT course_id, team_id, student_id, 1 FROM inquiries WHERE identity_hash = ? AND expires_at > ?) identity
-      ORDER BY priority LIMIT 1`).bind(hash, hash, at).first<{ course_id: string; team_id: string | null; student_id: string }>();
+      ORDER BY priority LIMIT 1`).bind(hash, hash, hash, at).first<{ course_id: string; team_id: string | null; student_id: string }>();
     if (!identity) return missing(c);
     const info = await c.env.DB.prepare(`SELECT c.id, p.email, s.days,
       (v.team_id IS NOT NULL AND v.blocked_at IS NULL AND c.ends_at IS NOT NULL AND ${retentionDeadlineSql("c")} > ?) AS may_submit

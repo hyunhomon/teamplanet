@@ -51,7 +51,7 @@ export default function ProfessorInquiries({ courseId }: { courseId: string }) {
   const visibleItems = items.filter(item => Date.parse(item.expiresAt) > now);
   const settings = <section className="setup-task" aria-labelledby="inquiry-settings-title">
         <h2 id="inquiry-settings-title">문의 보관 기간</h2>
-        <p>{configured ? "변경한 기간은 앞으로 접수되는 문의에 적용됩니다." : "기본 기한은 없습니다. 보관 기간을 저장하면 학생이 문의를 보낼 수 있습니다."}</p>
+        {!configured && <p>보관 기간을 저장해야 학생이 문의를 보낼 수 있습니다.</p>}
         <form className="setup-edit" onSubmit={event => {
           event.preventDefault();
           void perform(async () => {

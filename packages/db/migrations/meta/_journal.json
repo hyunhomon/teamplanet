@@ -155,6 +155,20 @@
       "when": 1796958108367,
       "tag": "0021_course_consent",
       "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "6",
+      "when": 1796985722153,
+      "tag": "0022_student_registration",
+      "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "6",
+      "when": 1796986343047,
+      "tag": "0023_consent_document",
+      "breakpoints": true
     }
   ]
 }

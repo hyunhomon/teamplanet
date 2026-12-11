@@ -34,7 +34,7 @@ const webChunks = globSync("**/*.{js,mjs}", { cwd: webRoot })
   .filter(path => path !== webMain);
 
 const started=performance.now(),provider=syntheticProvider(), common={compatibilityDate:"2026-10-24",compatibilityFlags:["nodejs_compat"],outboundService:provider.send};
-const d1Databases={DB:"e2e-isolated"},queue="e2e-jobs",dlq="e2e-dlq";
+const d1Databases={DB:"e2e-isolated"},r2Buckets={CONSENT_DOCS:"e2e-consent-documents"},queue="e2e-jobs",dlq="e2e-dlq";
 const options={host:"127.0.0.1",port:0,defaultPersistRoot:join(dir,"state"),workers:[
   {
     name: "e2e-web",
@@ -51,8 +51,8 @@ const options={host:"127.0.0.1",port:0,defaultPersistRoot:join(dir,"state"),work
       routerConfig: { has_user_worker: true },
     },
   },
-  {name:"e2e-api",modules:true,scriptPath:join(dir,"tests/e2e/api-worker.js"),...common,bindings,d1Databases,queueProducers:{WORK_QUEUE:queue}},
-  {name:"e2e-consumer",modules:true,scriptPath:join(dir,"tests/e2e/consumer-worker.js"),...common,bindings,d1Databases,
+  {name:"e2e-api",modules:true,scriptPath:join(dir,"tests/e2e/api-worker.js"),...common,bindings,d1Databases,r2Buckets,queueProducers:{WORK_QUEUE:queue}},
+  {name:"e2e-consumer",modules:true,scriptPath:join(dir,"tests/e2e/consumer-worker.js"),...common,bindings,d1Databases,r2Buckets,
     queueProducers:{WORK_QUEUE:queue,DEAD_LETTER_QUEUE:dlq},queueConsumers:{[queue]:{maxBatchSize:1,maxBatchTimeout:0,maxRetries:4,retryDelay:1,deadLetterQueue:dlq}}},
 ]};
 const mf=new Miniflare(convertV4MiniflareOptions(options as unknown as V4MiniflareOptions));let browser:Awaited<ReturnType<typeof chromium.launch>>|undefined;let timer:ReturnType<typeof setInterval>|undefined;

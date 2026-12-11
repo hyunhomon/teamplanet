@@ -78,7 +78,7 @@ test("updating settings does not overwrite existing run/assessment data or conse
   const cookie = await login();
   db.sqlite.run("INSERT INTO analysis_runs (id, team_id, from_ts, to_ts, status, created_by, stage_metadata_json) VALUES ('legacy-run', 'legacy-team', 'a', 'b', 'finalized', ?, '{\"selectedCompetencies\":[\"clarity\"]}')", [professors[0]!.id]);
   db.sqlite.run(`INSERT INTO assessments VALUES ('legacy-assessment', 'legacy-run', 'legacy-student', 'clarity', 'insufficient_evidence', 'synthetic assessment', '[]', '[]', '["synthetic limitation"]', 1, 'low', '{"reviewed":true}')`);
-  db.sqlite.run("INSERT INTO students VALUES ('legacy-student', ?, '합성 학생', 0)", [courses[0]!.id]);
+  db.sqlite.run("INSERT INTO students (id, course_id, display_name, created_at) VALUES ('legacy-student', ?, '합성 학생', 0)", [courses[0]!.id]);
   db.sqlite.run("INSERT INTO consents (course_id, student_id, status, version, recorded_at) VALUES (?, 'legacy-student', 'granted', 'synthetic-policy', 0)", [courses[0]!.id]);
   const before = ["assessments", "analysis_runs", "consent_history"].map(table => db.sqlite.query(`SELECT * FROM ${table}`).all());
   await call(target(), "PUT", selection, cookie);

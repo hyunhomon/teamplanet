@@ -55,3 +55,4 @@ export * from "./pipeline";
 export * from "./results";
 export * from "./finalization";
 export * from "./reports";
+export * from "./registration";

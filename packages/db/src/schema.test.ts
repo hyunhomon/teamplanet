@@ -102,7 +102,8 @@ test("existing DB upgrade preserves all evaluation data, history IDs and active 
     const before = preservedTables.map(table => legacy.query(`SELECT * FROM ${table}`).all());
     const beforeTeams = legacy.query("SELECT * FROM teams").all();
     // Historical assertions use the database layout immediately before course-consent normalization.
-    for (let index = 2; index < migrations.length - 1; index++) apply(index);
+    const courseConsent = migrations.findIndex(m => m.sql.some(sql => sql.includes("legacy_team_consents")));
+    for (let index = 2; index < courseConsent; index++) apply(index);
     expect(preservedTables.map(table => legacy.query(`SELECT * FROM ${table}`).all())).toEqual(before);
     expect(legacy.query("SELECT id, workspace_id, channel_id, name, collection_status FROM teams").all()).toEqual(beforeTeams);
     expect(legacy.query("SELECT course_id FROM teams").get()).toEqual({ course_id: null });
@@ -113,7 +114,7 @@ test("existing DB upgrade preserves all evaluation data, history IDs and active 
       { id: 1, status: "granted" }, { id: 2, status: "withdrawn" }, { id: 3, status: "granted" }, { id: 4, status: "declined" },
     ]);
     const beforeQuarantine = legacy.query("SELECT * FROM consents ORDER BY student_id").all();
-    apply(migrations.length - 1);
+    for (let index = courseConsent; index < migrations.length; index++) apply(index);
     expect(legacy.query("SELECT * FROM legacy_team_consents ORDER BY student_id").all()).toEqual(beforeQuarantine);
     expect(legacy.query("SELECT * FROM consents").all()).toEqual([]);
     expect(legacy.query("SELECT id, team_id, course_id FROM consent_history ORDER BY id").all()).toEqual(

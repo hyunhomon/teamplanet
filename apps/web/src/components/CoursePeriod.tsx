@@ -1,9 +1,9 @@
 import { useEffect, useState, type SubmitEvent } from "react";
-import { coursePilotResponseSchema, coursePilotSchema, type CoursePilotResponse } from "@teamplanet/contracts";
+import { consentFormVersion, coursePilotResponseSchema, coursePilotSchema, type CoursePilotResponse } from "@teamplanet/contracts";
 import { seoulDateTime, seoulInput } from "../lib/analysis-dashboard";
 import type { SetupController } from "../lib/setup";
 import { addDays, DateRangeCalendar, shortDate, TimeSelect } from "./DateRangeCalendar";
-import { Button, TextField } from "./ui";
+import { Button } from "./ui";
 
 export function CoursePeriod({ pilot, courseId, controller, disabled }: {
   pilot: CoursePilotResponse | null;
@@ -33,11 +33,6 @@ export function CoursePeriod({ pilot, courseId, controller, disabled }: {
   }
   if (!saved) return null;
 
-  const savedVersion = saved.consentVersion ?? "";
-  const consentField = <TextField name="consentVersion" label="종이 동의서 버전" required maxLength={100}
-    defaultValue={savedVersion}
-    hint="운영자가 전달한 승인 동의서에 적힌 버전을 그대로 입력하세요. 버전이 보이지 않으면 운영자에게 문의하세요." />;
-
   function save(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!range.start || !range.end) { setError("달력에서 시작일과 종료일을 고르세요."); return; }
@@ -49,10 +44,10 @@ export function CoursePeriod({ pilot, courseId, controller, disabled }: {
       setError("시작은 종료보다 앞서야 하며, 종료는 현재보다 늦어야 합니다.");
       return;
     }
-    const values = new FormData(event.currentTarget);
-    const parsed = coursePilotSchema.safeParse({ startsAt, endsAt, consentVersion: String(values.get("consentVersion") ?? "").trim() });
+    // #94: one form ("test") for new courses; a course that already has a version keeps it, so saving never pauses its teams.
+    const parsed = coursePilotSchema.safeParse({ startsAt, endsAt, consentVersion: saved?.consentVersion ?? consentFormVersion });
     if (!parsed.success) {
-      setError("동의서에 적힌 버전과 수업 기간을 확인해 주세요.");
+      setError("수업 기간을 확인해 주세요.");
       return;
     }
     setError("");
@@ -61,7 +56,7 @@ export function CoursePeriod({ pilot, courseId, controller, disabled }: {
 
   return <div className="setup-subtask">
     <h3 id="course-period-title">수업 기간</h3>
-    <form key={savedVersion} className="setup-edit" aria-labelledby="course-period-title" onSubmit={save}>
+    <form className="setup-edit" aria-labelledby="course-period-title" onSubmit={save}>
       <fieldset disabled={disabled}>
         {/* Remounted when the saved period changes, so it opens on the saved months. */}
         <DateRangeCalendar key={`${start}|${end}`} start={range.start} end={range.end} today={today}
@@ -72,11 +67,6 @@ export function CoursePeriod({ pilot, courseId, controller, disabled }: {
           <TimeSelect label={`종료 시간${range.end ? ` · ${shortDate(range.end)}` : ""}`} value={times.end} end disabled={disabled}
             onChange={value => setTimes(current => ({ ...current, end: value }))} />
         </div>
-        {saved.policyApproved ? <details className="setup-policy-notes">
-          <summary>동의서 버전 변경</summary>
-          <p>버전을 변경하면 수집 중인 팀이 중지되며 학생 동의를 다시 확인해야 합니다.</p>
-          {consentField}
-        </details> : consentField}
         <div className="setup-actions"><Button type="submit">저장</Button></div>
       </fieldset>
       {error && <p role="alert" className="form-error">{error}</p>}

@@ -7,7 +7,6 @@ import { SlackConnectionBadge } from "./SlackConnectionBadge";
 
 type OverviewStep = {
   title: string;
-  description: string;
   action: string;
   view: WorkspaceView;
   hash?: string;
@@ -16,28 +15,24 @@ type OverviewStep = {
 function nextOverviewStep({ slackStatus, courseCount, teamCount }: WorkspaceOverviewMetrics): OverviewStep | null {
   if (slackStatus === "not_connected") return {
     title: "Slack을 연결해 수업을 준비하세요",
-    description: "수업에 사용할 워크스페이스를 연결하면 팀의 공식 채널을 지정할 수 있어요.",
     action: "Slack 연결하기",
     view: "setup",
     hash: "#slack-setup-title",
   };
   if (slackStatus === "insufficient_scope" || slackStatus === "revoked") return {
     title: "Slack 연결을 확인해 주세요",
-    description: "연결 상태와 필요한 권한을 수업 관리에서 확인할 수 있어요.",
     action: "Slack 연결 확인하기",
     view: "setup",
     hash: "#slack-setup-title",
   };
   if (courseCount === 0) return {
     title: "첫 수업을 만들어 보세요",
-    description: "수업을 만들고 기간과 팀을 등록하세요.",
     action: "수업 만들기",
     view: "setup",
     hash: "#course-setup-title",
   };
   if (courseCount !== null && teamCount === 0) return {
     title: "팀의 공식 채널을 등록하세요",
-    description: "팀과 채널을 지정하고 학생 동의를 확인해 수집을 준비하세요.",
     action: "팀과 채널 등록하기",
     view: "setup",
     hash: "#team-setup-title",
@@ -45,7 +40,6 @@ function nextOverviewStep({ slackStatus, courseCount, teamCount }: WorkspaceOver
   if (slackStatus !== "connected" || courseCount === null || teamCount === null) return null;
   return {
     title: "팀 대화를 살펴보세요",
-    description: "팀별 대화 분석을 실행하거나 이전 결과를 검토하세요.",
     action: "팀 분석 열기",
     view: "analysis",
   };
@@ -92,7 +86,6 @@ export default function WorkspaceOverview({ scope, onSignedOut }: Props) {
     {!pending && <section className="overview-next" aria-labelledby="overview-next-title">
       <div aria-live="polite">
         <h2 id="overview-next-title">{nextStep?.title ?? "수업 현황을 확인하지 못했어요"}</h2>
-        {nextStep && <p>{nextStep.description}</p>}
       </div>
       {nextStep && <WorkspaceLink className="ds-button ds-button-primary" href={workspaceHref(nextStep.view, scope) + (nextStep.hash ?? "")}>
         {nextStep.action} <span aria-hidden="true">→</span>

@@ -41,7 +41,7 @@ beforeEach(() => {
   sql.run(`INSERT INTO slack_installations (workspace_id, team_name, app_id, bot_user_id, scopes, token_ciphertext, installed_by_slack_user_id,
     installed_by_professor_id, installed_at) VALUES (?, 'x', 'ASYNTH0001', ?, '', 'v1.sealed.synthetic', 'USYNTHPROF', ?, 0)`, [WS.id, BOT, prof!.id]);
   sql.run("INSERT INTO teams (id, course_id, workspace_id, channel_id, name, collection_status) VALUES (?, ?, ?, ?, '1조', 'active')", [TEAM, course!.id, WS.id, CHANNEL]);
-  sql.run("INSERT INTO students VALUES (?, ?, '합성 학생', 0)", [STUDENT, course!.id]);
+  sql.run("INSERT INTO students (id, course_id, display_name, created_at) VALUES (?, ?, '합성 학생', 0)", [STUDENT, course!.id]);
   sql.run("INSERT INTO slack_users VALUES (?, ?)", [WS.id, USER]);
   sql.run("INSERT INTO student_slack_mappings VALUES (?, ?, ?, ?)", [STUDENT, course!.id, WS.id, USER]);
   sql.run("INSERT INTO team_members VALUES (?, ?, ?, ?)", [TEAM, STUDENT, course!.id, WS.id]);

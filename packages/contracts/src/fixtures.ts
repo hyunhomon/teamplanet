@@ -26,6 +26,7 @@ export const teams = courses.map((course, index) => ({
 export const students = courses.map((course, index) => ({
   id: `student_00000000-0000-4000-8000-00000000000${index + 1}`,
   courseId: course.id, displayName: `합성 학생 ${index + 1}`, createdAt: at,
+  studentNumber: null, department: null, grade: null, slackEmail: null,
 })) satisfies Student[];
 export const members = teams.map((team, index) => ({
   teamId: team.id, studentId: students[index]!.id, courseId: team.courseId,

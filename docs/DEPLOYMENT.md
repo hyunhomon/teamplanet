@@ -87,7 +87,7 @@ GitHub 저장소 `hyunhomon/teamplanet`에는 다음 값을 설정합니다.
 - `teamplanet.cloby.co` Custom Domain은 웹 Worker에 연결되어 있습니다. 루트 `cloby.co`는 기존 설정을 유지합니다.
 - 웹에는 정적 자산 `ASSETS`와 내부 API 서비스 `API`가 바인딩되어 있습니다. API에는 D1 `DB`가 바인딩되어 있습니다.
 - D1은 `teamplanet-production`, KV는 `teamplanet-web-session`을 사용합니다. D1 초기 테이블과 동의 이력 트리거는 SQL 마이그레이션으로 관리합니다.
-- 위 목록은 2026-10-26에 확인한 배포 상태입니다. #10은 `teamplanet-consumer`와 production 작업 큐/DLQ의 구성·생성·배포·smoke 경로를 추가하지만 실제 생성 여부는 첫 CD 결과로 확인해야 합니다. R2 바인딩과 실제 Slack·메일·모델 자격 증명은 후속 이슈 범위입니다. preview URL과 `workers.dev`는 계속 비활성화합니다.
+- 위 목록은 2026-10-26에 확인한 배포 상태입니다. #10은 `teamplanet-consumer`와 production 작업 큐/DLQ의 구성·생성·배포·smoke 경로를 추가하지만 실제 생성 여부는 첫 CD 결과로 확인해야 합니다. 실제 Slack·메일·모델 자격 증명은 후속 이슈 범위입니다. #94부터 API와 Consumer는 R2 `CONSENT_DOCS`(`teamplanet-consent-documents`)를 바인딩하고, `bun run deploy`의 첫 단계(`scripts/ensure-queues.ts`)가 마이그레이션 전에 이 버킷을 만듭니다. CD 토큰에 Workers R2 Storage Edit 권한이 필요합니다. preview URL과 `workers.dev`는 계속 비활성화합니다.
 
 ## 수동 배포와 변경
 

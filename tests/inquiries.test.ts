@@ -132,7 +132,7 @@ test("cleanup and professor lists keep another course isolated", async () => {
   f.sqlite.run("INSERT INTO professors VALUES (?, ?, 0)", [p.id, p.email]);
   f.sqlite.run("INSERT INTO courses (id, professor_id, name, created_at) VALUES (?, ?, 'other synthetic', 0)", [c.id, p.id]);
   f.sqlite.run("INSERT INTO teams (id, course_id, workspace_id, channel_id, name) VALUES (?, ?, ?, 'COTHER123', 'other')", [t.id, c.id, f.workspace.id]);
-  f.sqlite.run("INSERT INTO students VALUES (?, ?, 'other', 0)", [s.id, c.id]);
+  f.sqlite.run("INSERT INTO students (id, course_id, display_name, created_at) VALUES (?, ?, 'other', 0)", [s.id, c.id]);
   f.sqlite.run("INSERT INTO inquiries VALUES ('inquiry_other', ?, ?, ?, 'other-hash', 'other synthetic body', NULL, ?, 3, ?, NULL)", [c.id, t.id, s.id, clock, clock + 3 * DAY]);
   const before = f.sqlite.query("SELECT * FROM inquiries WHERE course_id = ?").all(c.id);
   expect((await (await call(`/courses/${f.course.id}/inquiries`)).json() as any).inquiries).toHaveLength(1);

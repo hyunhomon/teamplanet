@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import {
-  activateTeamResponseSchema, apiErrorSchema, collectionStatusResponseSchema, consentConfirmationIssueResponseSchema,
-  consentConfirmationLookupResponseSchema, consentSchema, coursePilotResponseSchema,
+  activateTeamResponseSchema, apiErrorSchema, collectionStatusResponseSchema,
+  consentSchema, coursePilotResponseSchema,
 } from "@teamplanet/contracts";
 import { collectionGate } from "@teamplanet/collection";
 import * as fixtures from "@teamplanet/contracts/fixtures";
@@ -85,12 +85,6 @@ const setPilot = (cookie: string, consentVersion = FORM, endsAt = new Date(clock
   call(`/courses/${courseA!.id}/pilot`, cookie, { consentVersion, endsAt }, "PUT");
 const setConsent = (cookie: string, status: string, extra: Record<string, unknown> = { evidenceRef: "form-0001" }) =>
   call(`/teams/${TEAM}/consents/${STUDENT}`, cookie, { status, version: FORM, ...extra }, "PUT");
-async function studentConfirms(cookie: string) {
-  const issued = consentConfirmationIssueResponseSchema.parse(await (await call(`/teams/${TEAM}/consents/${STUDENT}/confirmation`, cookie, {})).json());
-  const token = new URL(issued.confirmationUrl).hash.slice(1);
-  expect((await call("/consent-confirmations/confirm", undefined, { token, confirmed: true })).status).toBe(200);
-  return token;
-}
 const activate = (cookie: string, body: unknown = {}) => call(`/teams/${TEAM}/activate`, cookie, body);
 const status = async (cookie: string) => collectionStatusResponseSchema.parse(await (await call(`/teams/${TEAM}/collection`, cookie)).json());
 const audits = (action: string) => database.sqlite.query("SELECT result FROM audit_events WHERE action = ? ORDER BY id").all(action).map(r => (r as { result: string }).result);
@@ -99,10 +93,9 @@ test("a known author's consent cannot hide another unconfirmed team participant"
   const cookie = await login(profA!.email);
   await setPilot(cookie);
   await setConsent(cookie, "granted");
-  await studentConfirms(cookie);
   await activate(cookie);
   const other = "student_00000000-0000-4000-8000-0000000000a2";
-  database.sqlite.run("INSERT INTO students VALUES (?, ?, '합성 추가 참가자', 0)", [other, courseA!.id]);
+  database.sqlite.run("INSERT INTO students (id, course_id, display_name, created_at) VALUES (?, ?, '합성 추가 참가자', 0)", [other, courseA!.id]);
   database.sqlite.run("INSERT INTO slack_users VALUES (?, 'USYNTHSTU2')", [WORKSPACE.id]);
   database.sqlite.run("INSERT INTO student_slack_mappings VALUES (?, ?, ?, 'USYNTHSTU2')", [other, courseA!.id, WORKSPACE.id]);
   database.sqlite.run("INSERT INTO team_members VALUES (?, ?, ?, ?)", [TEAM, other, courseA!.id, WORKSPACE.id]);
@@ -120,7 +113,7 @@ test("pilot settings need an operator-approved form version and a future course 
   expect((await setPilot(cookieB)).status).toBe(404);
 });
 
-test("activation is refused without policy, consent, student re-confirmation or complete membership, and flags cannot bypass it", async () => {
+test("activation is refused without policy, consent or complete membership, and flags cannot bypass it", async () => {
   const cookie = await login(profA!.email);
   expect(await code(await activate(cookie))).toBe("POLICY_NOT_APPROVED");
   expect(await code(await setConsent(cookie, "granted"))).toBe("POLICY_NOT_APPROVED"); // no form set yet
@@ -129,9 +122,7 @@ test("activation is refused without policy, consent, student re-confirmation or 
   expect(await code(await call(`/teams/${TEAM}/consents/${STUDENT}`, cookie, { status: "granted", version: "pilot-form-v2", evidenceRef: "f" }, "PUT"))).toBe("POLICY_NOT_APPROVED");
   expect(await code(await setConsent(cookie, "granted", {}))).toBe("VALIDATION_ERROR"); // evidence reference required
   expect((await setConsent(cookie, "granted")).status).toBe(200);
-  expect(await code(await activate(cookie))).toBe("CONSENT_REQUIRED"); // paper consent alone is not enough
 
-  await studentConfirms(cookie);
   channelMembers = [BOT, USER, "USYNTHNEW1"];
   expect(await code(await activate(cookie))).toBe("CHANNEL_MEMBERSHIP_REQUIRED");
   channelMembers = [BOT, USER];
@@ -139,17 +130,16 @@ test("activation is refused without policy, consent, student re-confirmation or 
   expect(await code(await call(`/teams/${TEAM}/consents/${STUDENT}`, cookie, { status: "granted", version: FORM, evidenceRef: "f", recordedAt: new Date(clock).toISOString() }, "PUT"))).toBe("VALIDATION_ERROR");
 
   expect((await status(cookie)).collectionStatus).toBe("inactive");
-  expect(audits("team.activate")).toEqual(["denied", "denied", "denied", "denied"]);
+  expect(audits("team.activate")).toEqual(["denied", "denied", "denied"]);
   const cookieB = await login(profB!.email);
   expect((await activate(cookieB)).status).toBe(404);
   expect(slackCalls.every(m => m === "conversations.info" || m === "conversations.members")).toBe(true);
 });
 
-test("consent → withdraw → re-consent keeps history, closes and reopens windows and needs a fresh student confirmation", async () => {
+test("consent → withdraw → re-consent keeps history, closes and reopens windows", async () => {
   const cookie = await login(profA!.email);
   await setPilot(cookie);
   await setConsent(cookie, "granted");
-  const firstToken = await studentConfirms(cookie);
   const activated = activateTeamResponseSchema.parse(await (await activate(cookie)).json());
   expect(activated.activatedAt).toBe(new Date(clock).toISOString());
   clock += 1000;
@@ -162,12 +152,7 @@ test("consent → withdraw → re-consent keeps history, closes and reopens wind
 
   clock += HOUR;
   const regranted = consentSchema.parse(await (await setConsent(cookie, "granted", { evidenceRef: "form-0002" })).json());
-  expect(regranted.studentConfirmedAt).toBeNull(); // the first confirmation belonged to the first grant
-  // The old, already confirmed link belongs to the first grant: neither confirm nor lookup answers it any more.
-  expect((await call("/consent-confirmations/confirm", undefined, { token: firstToken, confirmed: true })).status).toBe(404);
-  expect((await call("/consent-confirmations/lookup", undefined, { token: firstToken })).status).toBe(404);
-  expect(await code(await activate(cookie))).toBe("CONSENT_REQUIRED");
-  await studentConfirms(cookie);
+  expect(regranted.status).toBe("granted");
   clock += 1000;
   expect((await activate(cookie)).status).toBe(200);
 
@@ -180,7 +165,7 @@ test("consent → withdraw → re-consent keeps history, closes and reopens wind
     { status: "withdrawn", actor_professor_id: profA!.id, evidence_ref: null },
     { status: "granted", actor_professor_id: profA!.id, evidence_ref: "form-0002" },
   ]);
-  // A repeated identical PUT writes no history and keeps the student confirmation valid.
+  // A repeated identical PUT writes no history.
   await setConsent(cookie, "granted", { evidenceRef: "form-0002" });
   expect((database.sqlite.query("SELECT COUNT(*) AS n FROM consent_history").get() as { n: number }).n).toBe(3);
   expect((await status(cookie)).collectionStatus).toBe("active");
@@ -196,7 +181,6 @@ test("a withdrawal racing activation is never activated over", async () => {
   const cookie = await login(profA!.email);
   await setPilot(cookie);
   await setConsent(cookie, "granted");
-  await studentConfirms(cookie);
   // The withdrawal lands after every pre-check passed, right before the activation write.
   const real = database.db;
   env = { ...env, DB: {
@@ -211,84 +195,10 @@ test("a withdrawal racing activation is never activated over", async () => {
   expect(await status(cookie)).toEqual({ teamId: TEAM, collectionStatus: "inactive", windows: [] });
 });
 
-test("student confirmation links are personal, single use, expire, and die with the grant they were issued for", async () => {
-  const cookie = await login(profA!.email);
-  await setPilot(cookie);
-  expect(await code(await call(`/teams/${TEAM}/consents/${STUDENT}/confirmation`, cookie, {}))).toBe("CONSENT_REQUIRED");
-  await setConsent(cookie, "granted");
-  const issued = consentConfirmationIssueResponseSchema.parse(await (await call(`/teams/${TEAM}/consents/${STUDENT}/confirmation`, cookie, {})).json());
-  const url = new URL(issued.confirmationUrl);
-  expect(url.pathname).toBe("/consent/confirm");
-  const token = url.hash.slice(1);
-  expect(JSON.stringify(database.sqlite.query("SELECT * FROM consent_confirmations").all())).not.toContain(token);
-
-  const lookup = consentConfirmationLookupResponseSchema.parse(await (await call("/consent-confirmations/lookup", undefined, { token })).json());
-  expect(lookup).toMatchObject({ courseName: courseA!.name, teamName: "1조", studentDisplayName: "합성 학생", version: FORM, confirmedAt: null });
-  expect((await call("/consent-confirmations/lookup", undefined, { token: "x".repeat(43) })).status).toBe(404);
-  expect((await call("/consent-confirmations/confirm", undefined, { token, confirmed: false })).status).toBe(400);
-  expect((await call("/consent-confirmations/confirm", undefined, { token, confirmed: true }, "POST", "https://evil.example")).status).toBe(403);
-
-  // Withdrawn before the student clicks: the old link no longer confirms anything.
-  await setConsent(cookie, "withdrawn", {});
-  expect((await call("/consent-confirmations/confirm", undefined, { token, confirmed: true })).status).toBe(404);
-
-  await setConsent(cookie, "granted", { evidenceRef: "form-0002" });
-  const late = consentConfirmationIssueResponseSchema.parse(await (await call(`/teams/${TEAM}/consents/${STUDENT}/confirmation`, cookie, {})).json());
-  clock += 8 * DAY;
-  expect((await call("/consent-confirmations/confirm", undefined, { token: new URL(late.confirmationUrl).hash.slice(1), confirmed: true })).status).toBe(404);
-  const consents = await (await call(`/teams/${TEAM}/consents`, await login(profA!.email))).json() as { consents: { studentConfirmedAt: string | null }[] };
-  expect(consents.consents[0]!.studentConfirmedAt).toBeNull();
-});
-
-test("grant → confirm → withdraw → grant at the same instant still needs a new confirmation", async () => {
-  const cookie = await login(profA!.email);
-  await setPilot(cookie);
-  await setConsent(cookie, "granted");
-  const token = await studentConfirms(cookie);
-  // The clock does not move: recorded_at and created_at are all equal, only the history row tells the grants apart.
-  await setConsent(cookie, "withdrawn", {});
-  await setConsent(cookie, "granted", { evidenceRef: "form-0002" });
-  expect(consentSchema.parse((await (await call(`/teams/${TEAM}/consents`, cookie)).json() as { consents: unknown[] }).consents[0]).studentConfirmedAt).toBeNull();
-  expect(await code(await activate(cookie))).toBe("CONSENT_REQUIRED");
-  expect(await collectionGate(database.db, { teamId: TEAM, at: clock, now: clock, slackUserId: USER })).toMatchObject({ allowed: false });
-  expect((await call("/consent-confirmations/confirm", undefined, { token, confirmed: true })).status).toBe(404);
-  await studentConfirms(cookie);
-  expect((await activate(cookie)).status).toBe(200);
-});
-
-test("a confirmed link stops answering once its grant is withdrawn, the form changes or the course ends", async () => {
-  const cookie = await login(profA!.email);
-  await setPilot(cookie);
-  await setConsent(cookie, "granted");
-  const lookup = (token: string) => call("/consent-confirmations/lookup", undefined, { token });
-  const confirm = (token: string) => call("/consent-confirmations/confirm", undefined, { token, confirmed: true });
-
-  const withdrawnToken = await studentConfirms(cookie);
-  expect((await lookup(withdrawnToken)).status).toBe(200);
-  await setConsent(cookie, "withdrawn", {});
-  for (const response of [await lookup(withdrawnToken), await confirm(withdrawnToken)]) {
-    expect(response.status).toBe(404);
-    expect(await response.text()).not.toContain("합성 학생");
-  }
-
-  clock += 1000;
-  await setConsent(cookie, "granted", { evidenceRef: "form-0002" });
-  const formToken = await studentConfirms(cookie);
-  await setPilot(cookie, "pilot-form-v2");
-  expect([(await lookup(formToken)).status, (await confirm(formToken)).status]).toEqual([404, 404]);
-  await setPilot(cookie);
-  expect((await lookup(formToken)).status).toBe(200); // back on the form it was issued for
-
-  database.sqlite.run("UPDATE courses SET ends_at = ? WHERE id = ?", [clock, courseA!.id]);
-  expect([(await lookup(formToken)).status, (await confirm(formToken)).status]).toEqual([404, 404]);
-  expect(await code(await call(`/teams/${TEAM}/consents/${STUDENT}/confirmation`, cookie, {}))).toBe("CONSENT_REQUIRED");
-});
-
 test("changing the course form version or deactivating stops collection; the gate follows", async () => {
   const cookie = await login(profA!.email);
   await setPilot(cookie);
   await setConsent(cookie, "granted");
-  await studentConfirms(cookie);
   await activate(cookie);
   expect(await collectionGate(database.db, { teamId: TEAM, at: clock, now: clock, slackUserId: USER })).toMatchObject({ allowed: true });
 
@@ -298,7 +208,7 @@ test("changing the course form version or deactivating stops collection; the gat
   expect(await collectionGate(database.db, { teamId: TEAM, at: clock, now: clock, slackUserId: USER })).toEqual({ allowed: false, reason: "team_inactive" });
   expect(await code(await activate(cookie))).toBe("CONSENT_REQUIRED"); // consents were on the old form
 
-  // Back on the original form the earlier grant and confirmation count again; then the professor stops it.
+  // Back on the original form the earlier grant counts again; then the professor stops it.
   await setPilot(cookie, FORM);
   clock += 1000;
   expect((await activate(cookie)).status).toBe(200);
@@ -324,62 +234,15 @@ test("pilot setup persists the real start and returns the owning professor conta
  expect(await (await call(path,cookie)).json()).toMatchObject({startsAt});
 });
 
-test("same-clock withdrawal and regrant cannot revive a previously confirmed personal link", async () => {
+test("offline consent precedes Slack mapping, while collection waits for every participant", async () => {
   const cookie = await login(profA!.email);
-  await setPilot(cookie); await setConsent(cookie, "granted");
-  const token = await studentConfirms(cookie);
-  await setConsent(cookie, "withdrawn", {});
-  await setConsent(cookie, "granted", { evidenceRef: "new-paper-synthetic" });
-  expect((await call("/consent-confirmations/lookup", undefined, { token })).status).toBe(404);
-  expect((await call("/consent-confirmations/confirm", undefined, { token, confirmed: true })).status).toBe(404);
-  const list = await (await call(`/teams/${TEAM}/consents`, cookie)).json() as { consents: { studentConfirmedAt: string | null }[] };
-  expect(list.consents[0]!.studentConfirmedAt).toBeNull();
-  expect(await code(await activate(cookie))).toBe("CONSENT_REQUIRED");
-});
-
-
-test("legacy confirmations without a grant-history binding cannot authorize collection", async () => {
-  const cookie = await login(profA!.email); await setPilot(cookie); await setConsent(cookie, "granted");
-  const token = await studentConfirms(cookie); await activate(cookie);
-  database.sqlite.run("UPDATE consent_confirmations SET consent_history_id = NULL");
-  expect((await call("/consent-confirmations/lookup", undefined, { token })).status).toBe(404);
-  expect(await collectionGate(database.db, { teamId: TEAM, at: clock, now: clock })).toEqual({ allowed: false, reason: "consent_missing" });
-});
-
-
-test("withdrawal immediately before the confirmation write blocks both the write and replay", async () => {
-  const cookie = await login(profA!.email); await setPilot(cookie); await setConsent(cookie, "granted");
-  const issued = consentConfirmationIssueResponseSchema.parse(await (await call(`/teams/${TEAM}/consents/${STUDENT}/confirmation`, cookie, {})).json());
-  const token = new URL(issued.confirmationUrl).hash.slice(1);
-  const real = database.db;
-  env = { ...env, DB: {
-    prepare: (sql: string) => {
-      if (sql.startsWith("UPDATE consent_confirmations SET confirmed_at")) database.sqlite.run("UPDATE consents SET status = 'withdrawn' WHERE course_id = ?", [courseA!.id]);
-      return real.prepare(sql);
-    }, batch: (statements: Parameters<typeof real.batch>[0]) => real.batch(statements),
-  } as unknown as Bindings["DB"] };
-  expect((await call("/consent-confirmations/confirm", undefined, { token, confirmed: true })).status).toBe(404);
-  expect(database.sqlite.query("SELECT confirmed_at FROM consent_confirmations").get()).toEqual({ confirmed_at: null });
-  env = { ...env, DB: real };
-});
-
-
-test("offline consent and personal confirmation precede Slack mapping, while collection waits for every participant", async () => {
-  const cookie = await login(profA!.email);
-  await setPilot(cookie); await setConsent(cookie, "granted"); await studentConfirms(cookie); await activate(cookie);
+  await setPilot(cookie); await setConsent(cookie, "granted"); await activate(cookie);
   const waiting = "student_00000000-0000-4000-8000-0000000000b1";
   database.sqlite.run("INSERT INTO students (id, course_id, display_name, created_at) VALUES (?, ?, '합성 가입 전 학생', 0)", [waiting, courseA!.id]);
   const base = `/courses/${courseA!.id}/consents/${waiting}`;
   const before = slackCalls.length;
   expect((await call(base, cookie, { status: "granted", version: FORM, evidenceRef: "pre-slack-synthetic" }, "PUT")).status).toBe(200);
-  const issued = consentConfirmationIssueResponseSchema.parse(await (await call(`${base}/confirmation`, cookie, {})).json());
-  const token = new URL(issued.confirmationUrl).hash.slice(1);
-  const details = consentConfirmationLookupResponseSchema.parse(await (await call("/consent-confirmations/lookup", undefined, { token })).json());
-  expect(details.professorEmail).toBe(profA!.email);
-  expect(details.studentDisplayName).toBe("합성 가입 전 학생");
-  expect(details.teamName).toBeNull();
-  expect((await call("/consent-confirmations/confirm", undefined, { token, confirmed: true })).status).toBe(200);
-  expect(slackCalls.length).toBe(before); // No membership requirement or message read before confirmation.
+  expect(slackCalls.length).toBe(before); // No membership requirement or message read for a paper consent.
   expect((await status(cookie)).collectionStatus).toBe("active"); // An unassigned student is not a participant.
   expect((await call(`/teams/${TEAM}/members/${waiting}`, cookie, { workspaceId: WORKSPACE.id }, "PUT")).status).toBe(200);
   expect(await collectionGate(database.db, { teamId: TEAM, at: clock, now: clock, slackUserId: USER }))
@@ -390,23 +253,3 @@ test("offline consent and personal confirmation precede Slack mapping, while col
   channelMembers.push("USYNTHPRE1");
   expect((await activate(cookie)).status).toBe(200);
 });
-
-
-test("reissue invalidates old unused links; strict student requests cannot change the target or gain professor access", async () => {
-  const cookie = await login(profA!.email); await setPilot(cookie); await setConsent(cookie, "granted");
-  const issue = async () => new URL(consentConfirmationIssueResponseSchema.parse(await (await call(`/teams/${TEAM}/consents/${STUDENT}/confirmation`, cookie, {})).json()).confirmationUrl).hash.slice(1);
-  const old = await issue(), token = await issue();
-  expect((await call("/consent-confirmations/lookup", undefined, { token: old })).status).toBe(404);
-  expect((await call("/consent-confirmations/confirm", undefined, { token, confirmed: true, studentId: STUDENT })).status).toBe(400);
-  const confirmed = await call("/consent-confirmations/confirm", undefined, { token, confirmed: true });
-  expect(confirmed.status).toBe(200); expect(confirmed.headers.get("set-cookie")).toBeNull();
-  const repeated = await call("/consent-confirmations/confirm", undefined, { token, confirmed: true });
-  expect(await repeated.json()).toEqual(await confirmed.json());
-  expect((await call("/courses", undefined, undefined, "GET")).status).toBe(401);
-  const historyCount = (database.sqlite.query("SELECT count(*) AS n FROM consent_history").get() as { n: number }).n;
-  expect(historyCount).toBe(1);
-  await setPilot(cookie, "pilot-form-v2");
-  expect((await call("/consent-confirmations/lookup", undefined, { token })).status).toBe(404);
-  expect((await call("/consent-confirmations/confirm", undefined, { token, confirmed: true })).status).toBe(404);
-});
-

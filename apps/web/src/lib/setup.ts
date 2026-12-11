@@ -4,7 +4,7 @@ import {
   studentListResponseSchema, teamMemberListResponseSchema, consentListResponseSchema,
   coursePilotResponseSchema, teamMembershipSchema, collectionStatusResponseSchema, courseRubricResponseSchema,
   runIdSchema, slackUserListResponseSchema, studentSchema, teamSchema, courseSchema, teamMemberSchema, createStudentSchema,
-  consentSchema, deleteTeamResponseSchema, removeTeamMemberResponseSchema, studentSlackLinkSchema,
+  consentSchema, deleteStudentResponseSchema, deleteTeamResponseSchema, removeTeamMemberResponseSchema, studentSlackLinkSchema,
   type SlackConnection, type SlackUser, type Course, type Team, type Student, type TeamMember,
   type Consent, type CoursePilotResponse, type TeamMembership, type CollectionStatusResponse, type CourseRubricResponse,
 } from "@teamplanet/contracts";
@@ -86,9 +86,10 @@ const errorMessages: Record<string, string> = {
   FORBIDDEN: "요청을 허용할 수 없습니다. 페이지를 새로고침하고 다시 시도하세요.",
   NOT_FOUND: "설정 기능이 준비되지 않았거나 접근할 수 없는 수업·팀입니다. 다시 조회하세요.",
   VALIDATION_ERROR: "입력 형식을 확인하세요. 수업 종료일은 미래 시각이어야 합니다.",
-  CONFLICT: "이미 등록된 이름·채널·매핑이거나, 동의·수집 기록이 있어 바꿀 수 없는 항목입니다. 다시 조회해 확인하세요.",
+  CONFLICT: "이미 등록됐거나 그사이 바뀐 항목입니다. 다시 조회해 확인하세요.",
+  STUDENT_IN_USE: "동의·문의·분석 기록이 있는 학생은 삭제할 수 없습니다.",
   RATE_LIMITED: "요청이 많습니다. 대기 시간이 지난 뒤 다시 시도하세요.",
-  POLICY_NOT_APPROVED: "운영자가 승인한 동의서 버전과 수업 종료일을 확인하세요.",
+  POLICY_NOT_APPROVED: "수업 기간을 먼저 저장하세요.",
   CONSENT_REQUIRED: "참가자 전원의 오프라인 동의와 학생 재확인을 확인하세요.",
   CHANNEL_MEMBERSHIP_REQUIRED: "봇·학생의 공식 채널 참여와 미매핑 참가자를 확인하세요.",
   SLACK_UNAVAILABLE: "Slack 상태를 확인하지 못했습니다. 연결과 권한을 확인한 후 다시 조회하세요.",
@@ -189,7 +190,8 @@ export class SetupController {
     const revision = this.revision;
     const controller = this.abort = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 15_000);
-    this.update({ busy: true, error: "", notice: "", ...detail });
+    // Keep the current lists on screen until the fresh read replaces them; select() clears them when the course changes.
+    this.update({ busy: true, error: "", notice: "" });
     try {
       const notice = action ? await action(controller.signal) : "";
       if (revision !== this.revision) return;
@@ -215,6 +217,15 @@ export class SetupController {
   }
   mutate<T>(path: string, response: Schema<T>, body: unknown, method = "POST", notice: string | ((value: T) => string) = "저장했습니다. 최신 서버 상태를 확인하세요.") {
     return this.perform(async signal => { const result = await this.request(path, response, signal, method, body); return typeof notice === "function" ? notice(result) : notice; });
+  }
+  /** Deletes one student; the server refuses a student with consent, inquiry or analysis records. */
+  deleteStudent(student: Student) {
+    return this.perform(async signal => {
+      await this.request(`courses/${this.state.courseId}/students/${student.id}`, deleteStudentResponseSchema, signal, "DELETE").catch((error: unknown) => {
+        throw error instanceof SetupFailure && error.code === "CONFLICT" ? new SetupFailure("STUDENT_IN_USE") : error;
+      });
+      return `${student.displayName} 학생을 삭제했습니다.`;
+    });
   }
   /** Creates a course and selects it, so its settings open right away. */
   createCourse(name: string) {
@@ -272,18 +283,6 @@ export class SetupController {
    * Records "paper consent received" for many students at once, on the course's approved form version.
    * The reference only says it was a bulk record; it carries no personal data.
    */
-  recordConsents(studentIds: string[]) {
-    const { courseId } = this.state;
-    const version = this.state.pilot?.consentVersion;
-    const evidenceRef = `일괄 기록 ${new Date(this.clock()).toISOString().slice(0, 10)}`;
-    return this.perform(async signal => {
-      for (let i = 0; i < studentIds.length; i += 5) {
-        await Promise.all(studentIds.slice(i, i + 5).map(studentId =>
-          this.request(`courses/${courseId}/consents/${studentId}`, consentSchema, signal, "PUT", { status: "granted", version, evidenceRef })));
-      }
-      return `학생 ${studentIds.length}명의 동의서 받음을 기록했습니다.`;
-    });
-  }
   /**
    * Registers new students for the whole course. A row that names a team is placed in it; Slack accounts are linked later.
    */
@@ -445,6 +444,30 @@ export function teamsToRegister(rows: TeamRow[], existing: string[]) {
 /** A channel ID from the bare ID or a pasted Slack channel link (…/archives/C0123ABCD). */
 export const channelIdFrom = (value: string) => /\b(C[A-Z0-9]{8,})\b/.exec(value.trim())?.[1] ?? "";
 
+/**
+ * Collection status for every team of the course at once (participants view): reasons shared by all teams once,
+ * the rest per team, from the course-wide members, consents and channel checks already loaded there.
+ */
+export function courseActivationReasons(state: SetupState, now = Date.now()) {
+  const common: string[] = [];
+  if (state.error) common.push("최신 설정 상태를 다시 조회하세요.");
+  if (state.connection?.status !== "connected") common.push("Slack 연결과 권한을 확인하세요.");
+  if (!state.pilot?.startsAt) common.push("실제 수업 시작일을 설정하세요.");
+  if (!state.pilot?.policyApproved || !state.pilot.endsAt || Date.parse(state.pilot.endsAt) <= now) common.push("승인된 동의서와 미래의 수업 종료일이 필요합니다.");
+  const byTeam: Record<string, string[]> = {};
+  for (const team of state.teams) {
+    const reasons: string[] = [], members = state.courseMembers.filter(m => m.teamId === team.id);
+    if (!members.length) reasons.push("팀에 학생을 배치하세요.");
+    else {
+      if (!state.courseMemberships.find(m => m.teamId === team.id)?.complete) reasons.push("봇·학생 참여 또는 미매핑 계정을 확인하세요.");
+      if (members.some(m => !m.slackUserId)) reasons.push("팀 참가자의 Slack 계정을 연결하세요.");
+      if (members.some(m => !state.courseConsents.some(c => c.studentId === m.studentId
+        && c.status === "granted" && c.version === state.pilot?.consentVersion))) reasons.push("참가자 전원의 동의서가 필요합니다.");
+    }
+    byTeam[team.id] = reasons;
+  }
+  return { common, byTeam };
+}
 export function activationReasons(state: SetupState, now = Date.now()) {
   const reasons: string[] = [];
   if (state.busy || state.error || !state.collection) reasons.push("최신 설정 상태를 다시 조회하세요.");
@@ -454,6 +477,6 @@ export function activationReasons(state: SetupState, now = Date.now()) {
   if (!state.membership?.complete) reasons.push("봇·학생 참여 또는 미매핑 계정을 확인하세요.");
   if (state.members.some(m => !m.slackUserId)) reasons.push("팀 참가자의 Slack 계정을 연결하세요.");
   if (!state.members.length || state.members.some(m => !state.consents.some(c => c.studentId === m.studentId
-    && c.status === "granted" && c.version === state.pilot?.consentVersion && c.studentConfirmedAt))) reasons.push("참가자 전원의 오프라인 동의와 학생 재확인이 필요합니다.");
+    && c.status === "granted" && c.version === state.pilot?.consentVersion))) reasons.push("참가자 전원의 동의서가 필요합니다.");
   return reasons;
 }

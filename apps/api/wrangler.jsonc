@@ -7,6 +7,7 @@
   "workers_dev": false,
   "preview_urls": false,
   "queues": { "producers": [{ "binding": "WORK_QUEUE", "queue": "teamplanet-jobs" }] },
+  "r2_buckets": [{ "binding": "CONSENT_DOCS", "bucket_name": "teamplanet-consent-documents" }],
   "d1_databases": [
     {
       "binding": "DB",

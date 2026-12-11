@@ -1,4 +1,4 @@
-import type { D1Database, ExportedHandler, Queue } from "@cloudflare/workers-types";
+import type { D1Database, ExportedHandler, Queue, R2Bucket } from "@cloudflare/workers-types";
 import type { QueueEnvelope } from "@teamplanet/contracts";
 import { planEvent, recoverHistory, sweepDataRetention, sweepInquiries, type EventRefRow, type SlackFetch } from "@teamplanet/collection";
 import { consumeMessage, flushOutbox, JobError, JobStore, type JobHandlers } from "@teamplanet/queue";
@@ -6,6 +6,8 @@ import { prepareAnalysis, processAnalysisStage, type PipelineDeps } from "@teamp
 
 export type Bindings = {
   DB: D1Database; WORK_QUEUE: Queue<QueueEnvelope>; DEAD_LETTER_QUEUE: Queue<QueueEnvelope>;
+  /** #94 consent PDFs; the retention sweep deletes purged ones. */
+  CONSENT_DOCS?: R2Bucket;
   SLACK_TOKEN_KEY?: string; // same secret as the API's; History recovery (#12) opens the bot token with it
   OPENROUTER_API_KEY?: string;
   OPENROUTER_MODEL_EVIDENCE?: string; OPENROUTER_MODEL_ASSESSOR?: string; OPENROUTER_MODEL_REVIEWER?: string;
@@ -51,7 +53,7 @@ export default {
     await Promise.all(batch.messages.map(message => consumeMessage(message, store, env.DEAD_LETTER_QUEUE, handlers)));
   },
   async scheduled(_event, env) {
-    const results = await Promise.allSettled([sweepDataRetention(env.DB, Date.now()), sweepInquiries(env.DB, Date.now()),
+    const results = await Promise.allSettled([sweepDataRetention(env.DB, Date.now(), env.CONSENT_DOCS), sweepInquiries(env.DB, Date.now()),
       flushOutbox(new JobStore(env.DB), env.WORK_QUEUE, env.DEAD_LETTER_QUEUE)]);
     if (results.some(result => result.status === "rejected")) throw new Error("SCHEDULED_WORK_INCOMPLETE");
   },

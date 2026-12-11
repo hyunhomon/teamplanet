@@ -36,6 +36,8 @@ export const teamSchema = z.strictObject({
 });
 export const studentSchema = z.strictObject({
   id: studentIdSchema, courseId: courseIdSchema, displayName: nameSchema, createdAt: dateTimeSchema,
+  // #93: filled when the student registers through the course QR; null for names a professor typed or imported.
+  studentNumber: z.string().nullable(), department: z.string().nullable(), grade: z.number().int().nullable(), slackEmail: z.string().nullable(),
 });
 export const teamMemberSchema = z.strictObject({
   teamId: teamIdSchema, studentId: studentIdSchema, courseId: courseIdSchema,
@@ -78,26 +80,23 @@ export const setConsentSchema = z.strictObject({
 export const consentSchema = z.strictObject({
   courseId: courseIdSchema, teamId: teamIdSchema.nullable(), studentId: studentIdSchema, status: consentStatusSchema,
   version: versionSchema, recordedAt: dateTimeSchema,
-  // #8: when the student re-confirmed this grant through their QR link; null until then.
-  studentConfirmedAt: dateTimeSchema.nullable().optional(),
 });
+/** #94: every course uses the one paper form "test"; the screen no longer asks for a version. */
+export const consentFormVersion = "test";
 // #8 course pilot settings. The version must be operator-approved (consent_policies) before consents or activation.
 export const coursePilotSchema = z.strictObject({ consentVersion: versionSchema, startsAt: dateTimeSchema.optional(), endsAt: dateTimeSchema })
   .refine(v => !v.startsAt || v.startsAt < v.endsAt, { path: ["endsAt"], message: "종료일은 시작일보다 뒤여야 합니다." });
 export const coursePilotResponseSchema = z.strictObject({
   courseId: courseIdSchema, professorEmail: emailSchema, startsAt: dateTimeSchema.nullable(), consentVersion: versionSchema.nullable(), endsAt: dateTimeSchema.nullable(), policyApproved: z.boolean(),
 });
-// #8 student QR re-confirmation (#29 builds the page). The token travels in the URL fragment and request bodies only.
+// Personal tokens (course QR code, a student's inquiry link) travel in the URL fragment and request bodies only.
 export const consentTokenSchema = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
-export const consentConfirmationIssueResponseSchema = z.strictObject({ confirmationUrl: z.url(), expiresAt: dateTimeSchema });
-export const consentConfirmationLookupSchema = z.strictObject({ token: consentTokenSchema });
-export const consentConfirmationLookupResponseSchema = z.strictObject({
-  courseName: nameSchema, teamName: nameSchema.nullable(), studentDisplayName: nameSchema, version: versionSchema,
-  professorEmail: emailSchema,
-  expiresAt: dateTimeSchema, confirmedAt: dateTimeSchema.nullable(),
+/** #94: a signed paper consent PDF and the grants it backs. */
+export const consentDocumentSchema = z.strictObject({
+  id: z.string().regex(/^consent_document_[0-9a-f-]{36}$/), fileName: z.string(), size: z.number().int(), uploadedAt: dateTimeSchema, studentCount: z.number().int(),
 });
-export const consentConfirmSchema = z.strictObject({ token: consentTokenSchema, confirmed: z.literal(true) });
-export const consentConfirmResponseSchema = z.strictObject({ confirmedAt: dateTimeSchema });
+export const consentDocumentListSchema = z.strictObject({ documents: z.array(consentDocumentSchema) });
+export const consentDocumentStudentsSchema = z.array(studentIdSchema).min(1).max(500);
 export const activateTeamSchema = z.strictObject({});
 export const activateTeamResponseSchema = z.strictObject({
   teamId: teamIdSchema, collectionStatus: z.literal("active"), activatedAt: dateTimeSchema,
@@ -142,6 +141,7 @@ export const teamMembershipSchema = z.strictObject({
 export const teamParamsSchema = z.strictObject({ teamId: teamIdSchema });
 /** DELETE /teams/:teamId: only an unused team (no students, consent or collection records) can be deleted. */
 export const deleteTeamResponseSchema = z.strictObject({ teamId: teamIdSchema, deleted: z.literal(true) });
+export const deleteStudentResponseSchema = z.strictObject({ studentId: studentIdSchema, deleted: z.literal(true) });
 export const removeTeamMemberResponseSchema = z.strictObject({ teamId: teamIdSchema, studentId: studentIdSchema, removed: z.literal(true) });
 export const courseParamsSchema = z.strictObject({ courseId: courseIdSchema });
 export const teamStudentParamsSchema = z.strictObject({ teamId: teamIdSchema, studentId: studentIdSchema });
@@ -180,6 +180,7 @@ export type StudentSlackLink = z.infer<typeof studentSlackLinkSchema>;
 export type InviteTeam = z.infer<typeof inviteTeamSchema>;
 export type InviteTeamResponse = z.infer<typeof inviteTeamResponseSchema>;
 export type DeleteTeamResponse = z.infer<typeof deleteTeamResponseSchema>;
+export type DeleteStudentResponse = z.infer<typeof deleteStudentResponseSchema>;
 export type RemoveTeamMemberResponse = z.infer<typeof removeTeamMemberResponseSchema>;
 export type SetConsent = z.infer<typeof setConsentSchema>;
 export type Consent = z.infer<typeof consentSchema>;
@@ -196,7 +197,7 @@ export type SlackInstallOutcome = z.infer<typeof slackInstallOutcomeSchema>;
 export type TeamMembership = z.infer<typeof teamMembershipSchema>;
 export type CoursePilot = z.infer<typeof coursePilotSchema>;
 export type CoursePilotResponse = z.infer<typeof coursePilotResponseSchema>;
-export type ConsentConfirmationLookupResponse = z.infer<typeof consentConfirmationLookupResponseSchema>;
+export type ConsentDocument = z.infer<typeof consentDocumentSchema>;
 export type CollectionStatusResponse = z.infer<typeof collectionStatusResponseSchema>;
 export type ApiError = z.infer<typeof apiErrorSchema>;
 export type ApiErrorCode = ApiError["error"]["code"];

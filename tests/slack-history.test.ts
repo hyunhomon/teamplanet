@@ -66,7 +66,7 @@ beforeEach(async () => {
   sql.run(`INSERT INTO slack_installations (workspace_id, team_name, app_id, bot_user_id, scopes, token_ciphertext, installed_by_slack_user_id,
     installed_by_professor_id, installed_at) VALUES (?, 'x', 'ASYNTH0001', 'USYNTHBOT1', '', ?, 'USYNTHPROF', ?, 0)`, [WS.id, await sealToken(key, WS.id, "xoxb-synthetic"), prof!.id]);
   sql.run("INSERT INTO teams (id, course_id, workspace_id, channel_id, name, collection_status) VALUES (?, ?, ?, ?, '1조', 'active')", [TEAM, course!.id, WS.id, CHANNEL]);
-  sql.run("INSERT INTO students VALUES (?, ?, '합성 학생', 0)", [STUDENT, course!.id]);
+  sql.run("INSERT INTO students (id, course_id, display_name, created_at) VALUES (?, ?, '합성 학생', 0)", [STUDENT, course!.id]);
   sql.run("INSERT INTO slack_users VALUES (?, ?)", [WS.id, USER]);
   sql.run("INSERT INTO student_slack_mappings VALUES (?, ?, ?, ?)", [STUDENT, course!.id, WS.id, USER]);
   sql.run("INSERT INTO team_members VALUES (?, ?, ?, ?)", [TEAM, STUDENT, course!.id, WS.id]);
@@ -227,14 +227,7 @@ test("invalid consent and a withdrawal that pauses the team both roll the page b
     return batch(statements);
   }) as typeof database.db.batch;
 
-  // An unconfirmed participant blocks the page even while the team is still active.
-  race = () => database.sqlite.run("UPDATE consent_confirmations SET confirmed_at = NULL");
-  expect(await run()).toBe(true);
-  expect(refs()).toEqual([]);
-  expect(coverage()).toMatchObject({ status: "failed", reason: "consent_missing", merged: 0 });
-
   // Withdrawal pauses the whole team in the database before the page can finish.
-  database.sqlite.run("UPDATE consent_confirmations SET confirmed_at = ?", [START]);
   const requestId = "00000000-0000-4000-8000-0000000000c5";
   race = () => database.sqlite.run("UPDATE consents SET status = 'withdrawn'");
   expect(await run(START, START + 5 * HOUR, requestId)).toBe(true);

@@ -101,8 +101,7 @@ export default function AnalysisDashboard({ professorId, initialSelection, onSig
     {state.stale && state.run && <p className="form-error">아래 진행은 마지막으로 확인한 상태입니다. 최신 상태를 다시 확인하세요.</p>}
     {state.notice && <p className="form-notice" role="status">{state.notice}</p>}
     {state.saved && <div className="analysis-recovery"><p>{state.saved.runId ? "이 브라우저에 보존한 실행이 있습니다." : "응답이 확인되지 않은 실행 요청이 있습니다. 새 요청을 만들기 전에 같은 요청을 확인하세요."}</p>
-      <button className="button secondary" disabled={disabled} onClick={() => void controller.create(true)}>{state.saved.runId ? "보존한 실행 보기" : "같은 실행 요청 확인"}</button>
-      <p className="field-help">새로고침 뒤에도 기존 요청을 확인해 중복 분석을 방지합니다.</p></div>}
+      <button className="button secondary" disabled={disabled} onClick={() => void controller.create(true)}>{state.saved.runId ? "보존한 실행 보기" : "같은 실행 요청 확인"}</button></div>}
     {!state.teams.length && !state.busy && !state.error && <section className="analysis-empty" aria-labelledby="analysis-empty-title">
       <h2 id="analysis-empty-title">아직 분석할 팀이 없습니다</h2>
       <p>수업 관리에서 팀과 공식 Slack 채널을 등록하면 분석할 팀을 선택할 수 있습니다.</p>
@@ -132,7 +131,7 @@ export default function AnalysisDashboard({ professorId, initialSelection, onSig
           {!["awaiting_professor", "finalized", "cancelled", "failed_data"].includes(run.status) && !runningStatuses.has(run.status) && !cannotResume && <button className="button secondary" disabled={disabled || state.stale} onClick={() => void controller.action("resume")}>재개 가능 여부 확인</button>}
           {run.errors.some(e => e.code === "HANDLER_UNREGISTERED") && <button className="button secondary" disabled={disabled || state.stale} onClick={() => void controller.action("resume")}>처리 연결 후 재개</button>}
           {!runningStatuses.has(run.status) && <button className="button secondary" disabled={disabled || state.stale} onClick={() => controller.newVersion()}>새 분석 버전 준비</button>}</div>
-        <p className="field-help">새 버전은 기존 실행을 덮어쓰지 않습니다. 분석 후보는 교수의 최종 확정이 아닙니다.</p>
+        <p className="field-help">분석 후보는 교수의 최종 확정이 아닙니다.</p>
       </section>}
       {run && ["awaiting_professor", "finalized"].includes(run.status) && <ResultViewer key={run.id} runId={run.id} onSignedOut={onSignedOut} onFinalized={() => void controller.poll()} />}
       {periodSection}

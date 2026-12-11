@@ -39,7 +39,7 @@ test("course upgrade preserves conflicting legacy grant history and QR while kee
     db.run("INSERT INTO courses (id, professor_id, name, created_at) VALUES ('c', 'p', 'synthetic course', 0)");
     db.run("INSERT INTO workspaces VALUES ('w', 'TSYNTH', 0)");
     db.run("INSERT INTO teams (id, course_id, workspace_id, channel_id, name) VALUES ('a', 'c', 'w', 'CA', 'synthetic A'), ('b', 'c', 'w', 'CB', 'synthetic B')");
-    db.run("INSERT INTO students VALUES ('s', 'c', 'synthetic student', 0)");
+    db.run("INSERT INTO students (id, course_id, display_name, created_at) VALUES ('s', 'c', 'synthetic student', 0)");
     db.run("INSERT INTO slack_users VALUES ('w', 'USYNTH')");
     db.run("INSERT INTO student_slack_mappings VALUES ('s', 'c', 'w', 'USYNTH')");
     db.run("INSERT INTO consents VALUES ('b', 's', 'withdrawn', 'synthetic-policy', 1), ('a', 's', 'granted', 'synthetic-policy', 2)");
