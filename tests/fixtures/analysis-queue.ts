@@ -59,8 +59,12 @@ export async function seedLocalAnalysis(db: D1Database) {
     db.prepare("INSERT INTO slack_users VALUES (?,?)").bind(workspace, user),
     db.prepare("INSERT INTO student_slack_mappings VALUES (?,?,?,?)").bind(student, course, workspace, user),
     db.prepare("INSERT INTO team_members VALUES (?,?,?,?)").bind(team, student, course, workspace),
-    db.prepare("INSERT INTO consents VALUES (?,?,'granted','queue-local-form',1)").bind(team, student),
-    db.prepare("INSERT INTO consent_confirmations VALUES ('queue-confirm',?,?,'queue-local-form',?,2,99999999999999,3,(SELECT MAX(id) FROM consent_history))").bind(team, student, professor),
+    db.prepare(`INSERT INTO consents (course_id, student_id, status, version, recorded_at)
+      VALUES (?, ?, 'granted', 'queue-local-form', 1)`).bind(course, student),
+    db.prepare(`INSERT INTO consent_confirmations (token_hash, team_id, student_id, version, issued_by_professor_id,
+      created_at, expires_at, confirmed_at, consent_history_id, course_id)
+      SELECT 'queue-confirm', ?, student_id, version, ?, 2, 99999999999999, 3, history_id, course_id
+      FROM consents WHERE course_id = ? AND student_id = ?`).bind(team, professor, course, student),
     db.prepare("INSERT INTO collection_windows (team_id,started_at) VALUES (?,?)").bind(team, start - 600000),
     db.prepare("INSERT INTO analysis_runs VALUES (?,?,?,?,'queued',NULL,?)").bind(localRunId, team, new Date(start).toISOString(), new Date(now - 60000).toISOString(), professor),
     db.prepare("INSERT INTO analysis_specs (run_id,team_id,professor_id,idempotency_key,request_hash,version,timezone,created_at,snapshot_json,students_json) VALUES (?,?,?,?,'synthetic',1,'Asia/Seoul',?,?,?)")
