@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { ensureQueues } from "../scripts/ensure-queues";
+import { ensureBuckets, ensureQueues } from "../scripts/ensure-queues";
 import { cloudflareRequest, PRODUCTION_ACCOUNT, type CfRequest } from "../scripts/cloudflare";
 import { smokeQueue } from "../scripts/smoke-queue-production";
 
@@ -17,6 +17,17 @@ test("queue provisioning creates DLQ before main queue and leaves existing queue
   }) as CfRequest;
   await ensureQueues(api); await ensureQueues(api);
   expect(created).toEqual(["teamplanet-jobs-dlq", "teamplanet-jobs"]);
+});
+
+test("consent document bucket is created once, before any Worker binds it", async () => {
+  const buckets = new Set(["teamplanet-consent-documents-old"]), created: string[] = [];
+  const api = (async (path: string, method = "GET", body?: unknown) => {
+    if (method === "GET") return { buckets: [...buckets].filter(name => name.includes(new URL(`https://example.invalid${path}`).searchParams.get("name_contains")!)).map(name => ({ name })) };
+    expect(path).toBe("/r2/buckets"); expect(method).toBe("POST");
+    const { name } = body as { name: string }; buckets.add(name); created.push(name); return {};
+  }) as CfRequest;
+  await ensureBuckets(api); await ensureBuckets(api);
+  expect(created).toEqual(["teamplanet-consent-documents"]);
 });
 
 test("permission denial stops provisioning with concrete account/permission guidance and no secrets", async () => {

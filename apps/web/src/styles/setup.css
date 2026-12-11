@@ -363,6 +363,7 @@
 .setup-dialog-panel h2 { margin: 0 0 .5rem; font-size: 1.25rem; }
 .setup-dialog-panel p { color: var(--tp-muted); }
 .setup-dialog-panel > .ds-button { margin-block-start: .75rem; }
+.workspace-confirm-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .5rem; margin-block-start: 1.25rem; }
 
 .setup-team-list, .setup-unassigned, .setup-steps { margin: 0; padding: 0; list-style: none; }
 .setup-team-row, .setup-unassigned-row {
@@ -446,7 +447,6 @@
 }
 .setup-roster-name:disabled { border-color: var(--tp-line); background: none; cursor: not-allowed; opacity: .7; }
 .setup-roster-name > span { color: var(--tp-primary); font-weight: 500; }
-.setup-activation-team { max-inline-size: 16rem; margin-block-end: .75rem; }
 /* The section that holds the next thing to do. */
 .setup-task.setup-task-current {
   border-color: var(--tp-primary-solid);
@@ -604,8 +604,8 @@ button.setup-team-row { display: flex; flex-wrap: wrap; }
 
 
 /* A chip waiting to leave its team: danger colour, dashed. */
-.setup-student-chip[data-state="pending"]:not([style*="--team"]) { border: 2px dashed var(--tp-danger); background: color-mix(in srgb, var(--tp-danger) 8%, var(--tp-surface)); }
-.setup-student-chip[data-state="pending"]:not([style*="--team"]) > span { color: var(--tp-danger); font-weight: 700; }
+.setup-student-chip[data-state="out"] { border: 2px dashed var(--tp-danger); background: color-mix(in srgb, var(--tp-danger) 8%, var(--tp-surface)); }
+.setup-student-chip[data-state="out"] > span { color: var(--tp-danger); font-weight: 700; text-decoration: line-through; }
 
 /* Consent steps as boxes to work through: number circle, title and help, progress on the right. */
 .setup-consent-steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(13rem, 100%), 1fr)); gap: .625rem; margin: .5rem 0 1rem; padding: 0; list-style: none; }
@@ -635,3 +635,64 @@ button.setup-team-row { display: flex; flex-wrap: wrap; }
 
 /* A suggested Slack account: shown with its reason, saved only with 연결. */
 .setup-suggest { color: var(--tp-primary); font-size: .8125rem; font-weight: 700; }
+
+/* Slack connection: the status sits right by the title and reads at a glance, so nobody connects twice. */
+.setup-slack-heading { justify-content: flex-start; align-items: center; gap: .75rem; }
+.setup-slack-heading .ds-badge { padding: .375rem .875rem; font-size: 1rem; font-weight: 800; }
+
+/* #93 course QR and pending registrations */
+.registration { display: grid; gap: .75rem; margin-block: 1rem; }
+.registration-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
+.registration-qr { display: grid; justify-items: start; gap: .5rem; margin: 0; }
+.registration-qr img { inline-size: min(20rem, 100%); block-size: auto; background: #fff; border-radius: .5rem; }
+.registration-pending h3 { display: flex; align-items: center; gap: .5rem; margin: 0 0 .5rem; }
+.registration-table { inline-size: 100%; border-collapse: collapse; font-size: .9375rem; }
+.registration-table th, .registration-table td { padding: .5rem; border-block-end: 1px solid var(--tp-line); text-align: start; vertical-align: top; }
+.registration-table td:last-child { display: flex; flex-wrap: wrap; gap: .25rem; }
+.registration-table tr[data-flagged="true"] td { background: color-mix(in srgb, var(--tp-warning, #f5b400) 10%, transparent); }
+
+/* #94 consent PDF upload */
+.consent-documents { display: grid; gap: .75rem; margin-block: 1rem; }
+.consent-upload { display: grid; gap: .75rem; }
+.consent-upload-students { display: flex; flex-wrap: wrap; gap: .5rem 1rem; border: 1px solid var(--tp-line); border-radius: .5rem; padding: .75rem; margin: 0; }
+.consent-upload-students legend { padding-inline: .25rem; font-weight: 600; }
+.consent-upload-student { display: inline-flex; align-items: center; gap: .375rem; }
+.consent-document-list { display: grid; gap: .375rem; margin: 0; padding: 0; list-style: none; }
+.consent-document-list li { display: flex; flex-wrap: wrap; gap: .25rem .75rem; }
+.consent-document-list span { color: var(--tp-muted); }
+
+/* Student delete mode: a click on a student deletes it. */
+.setup-task-tools { display: flex; flex: none; gap: .5rem; }
+.setup-delete-mode { border-color: var(--tp-danger); color: var(--tp-danger); }
+.setup-student-chip[data-state="delete"] { border: 2px solid color-mix(in srgb, var(--tp-danger) 70%, transparent); background: color-mix(in srgb, var(--tp-danger) 8%, var(--tp-surface)); cursor: pointer; }
+.setup-student-chip[data-state="delete"] > span { color: var(--tp-danger); font-weight: 700; }
+.setup-student-chip[data-state="delete"]:hover:not(:disabled), .setup-student-chip[data-state="delete"]:focus-visible { background: color-mix(in srgb, var(--tp-danger) 18%, var(--tp-surface)); }
+
+/* #94 consent PDF picker: a colored upload area (click or drop). */
+.consent-dropzone {
+  position: relative; display: grid; justify-items: center; gap: .25rem; padding: 1.25rem 1rem;
+  border: 2px dashed var(--tp-primary-solid); border-radius: var(--tp-radius);
+  background: color-mix(in srgb, var(--tp-primary) 20%, var(--tp-surface)); color: var(--tp-primary); text-align: center; cursor: pointer;
+}
+.consent-dropzone:hover, .consent-dropzone[data-over="true"] { background: color-mix(in srgb, var(--tp-primary) 32%, var(--tp-surface)); }
+.consent-dropzone:focus-within { outline: 2px solid var(--tp-primary-solid); outline-offset: 2px; }
+.consent-dropzone[data-filled="true"] { border-style: solid; }
+.consent-dropzone strong { color: var(--tp-ink); font-size: 1.0625rem; overflow-wrap: anywhere; }
+.consent-dropzone span { color: var(--tp-muted); font-size: .875rem; }
+.consent-dropzone-icon { color: var(--tp-primary-solid); }
+.consent-dropzone-input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.consent-dropzone-input:disabled { cursor: not-allowed; }
+
+/* Collection status: every team of the course in one list. */
+.setup-collection-list { display: grid; gap: .5rem; margin: .75rem 0 0; padding: 0; list-style: none; }
+.setup-collection-row {
+  display: grid; grid-template-columns: minmax(8rem, 1fr) auto; align-items: center; gap: .5rem 1rem; padding: .75rem 1rem;
+  border: 1px solid var(--tp-line); border-inline-start: 4px solid var(--team, var(--tp-line)); border-radius: var(--tp-radius);
+}
+.setup-collection-head { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.setup-collection-row > .setup-reasons { grid-column: 1; margin: 0; }
+.setup-collection-action { grid-column: 2; grid-row: 1 / span 2; justify-self: end; }
+@media (max-width: 40rem) {
+  .setup-collection-row { grid-template-columns: 1fr; }
+  .setup-collection-action { grid-column: 1; grid-row: auto; justify-self: start; }
+}

@@ -173,3 +173,7 @@
 .public-home > .public-student-access { margin-block-start: auto; }
 .public-session { margin: 0; color: var(--tp-muted); font-size: .875rem; font-weight: 600; }
 .public-session > span { color: var(--tp-success); }
+
+/* #93 student self-registration */
+.student-join-form { display: grid; gap: 1rem; max-inline-size: 28rem; }
+.student-join-course { font-weight: 700; margin: 0; }

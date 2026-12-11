@@ -1,14 +1,13 @@
 import { expect, test } from "bun:test";
 import { course, team, student, consent, workspace, failures } from "@teamplanet/contracts/fixtures";
 import { activateTeamResponseSchema, inviteTeamResponseSchema, courseRubricResponseSchema, type RubricSelection } from "@teamplanet/contracts";
-import { activationReasons, channelIdFrom, defaultTeamName, teamsToRegister, readStudentCsv, studentLine, matchSlackUser, suggestSlackUser, parseStudentRows, SetupController, setupLocation, workspaceFragment, workspaceHref } from "../apps/web/src/lib/setup";
+import { activationReasons, courseActivationReasons, channelIdFrom, defaultTeamName, teamsToRegister, readStudentCsv, studentLine, matchSlackUser, suggestSlackUser, parseStudentRows, SetupController, setupLocation, workspaceFragment, workspaceHref } from "../apps/web/src/lib/setup";
 
 const at = Date.parse("2026-10-26T00:00:00.000Z");
 function fixture(withSlackUsers = false) {
   const calls: { path: string; method: string; body: unknown }[] = [];
   let activated = false;
   let denied = false;
-  let confirmed = true;
   let mismatched = false;
   let signedOut = false;
   let delay: Promise<void> | null = null;
@@ -60,14 +59,14 @@ function fixture(withSlackUsers = false) {
       return Response.json({ studentId: path.split("/").at(-2), ...JSON.parse(String(init?.body)) });
     }
     if (path.endsWith("/collection")) return Response.json({ teamId: mismatched ? "team_00000000-0000-4000-8000-000000000002" : team.response.id, collectionStatus: activated ? "active" : "inactive", windows: [] });
-    if (path.endsWith("/consents")) return Response.json({ consents: [{ ...consent.response, studentConfirmedAt: confirmed ? "2026-10-26T00:00:00.000Z" : null }] });
+    if (path.endsWith("/consents")) return Response.json({ consents: [consent.response] });
     if (!(path in replies)) throw new Error(`Unexpected request: ${path}`);
     return Response.json(replies[path]);
   }) as typeof fetch;
   let expired = 0;
   const controller = new SetupController(() => expired++, fetcher, { courseId: "", teamId: "" }, () => at, withSlackUsers);
   return { controller, calls, replies, expired: () => expired,
-    deny: () => { denied = true; }, revoke: () => { confirmed = false; }, mismatch: () => { mismatched = true; },
+    deny: () => { denied = true; }, mismatch: () => { mismatched = true; },
     signOut: () => { signedOut = true; }, delay: (value: Promise<void>) => { delay = value; } };
 }
 
@@ -166,11 +165,6 @@ test("successful activation is followed by a fresh server read", async () => {
   expect(h.calls.find(c => c.method === "POST")?.body).toEqual({});
   expect(h.calls.at(-1)?.method).toBe("GET");
 });
-test("student re-confirmation is required in addition to paper consent", async () => {
-  const h = fixture(); h.revoke(); await h.controller.refresh();
-  expect(activationReasons(h.controller.getSnapshot(), at).join(" ")).toContain("재확인");
-});
-
 test("rubric remains unset until explicit save and restores from a later server read", async () => {
   const h = fixture(); await h.controller.refresh();
   expect(h.controller.getSnapshot().rubric?.selection).toBeNull();
@@ -201,13 +195,19 @@ test("manual invitation is preserved as an actionable result", async () => {
 });
 test("duplicate writes are suppressed and disposed reads cannot revive setup state", async () => {
   const h = fixture(); await h.controller.refresh();
+  const before = h.controller.getSnapshot();
   let finish!: () => void;
   h.delay(new Promise<void>(resolve => { finish = resolve; }));
   const pending = h.controller.mutate(`teams/${team.response.id}/activate`, activateTeamResponseSchema, {});
+  // The lists stay on screen while the write is in flight.
+  expect(h.controller.getSnapshot()).toMatchObject({ busy: true, students: before.students, collection: before.collection });
   await h.controller.mutate(`teams/${team.response.id}/activate`, activateTeamResponseSchema, {});
   expect(h.calls.filter(c => c.method === "POST")).toHaveLength(1);
+  const reads = h.calls.length;
   h.controller.dispose(); finish(); await pending;
-  expect(h.controller.getSnapshot().collection).toBeNull();
+  expect(h.calls.length).toBe(reads); // no read after dispose
+  expect(h.controller.getSnapshot().collection).toEqual(before.collection);
+  expect(h.controller.getSnapshot().students).toEqual(before.students);
 });
 test("session loss removes account-specific state and triggers login", async () => {
   const h = fixture(); await h.controller.refresh(); h.signOut(); await h.controller.refresh();
@@ -247,4 +247,14 @@ test("429 Retry-After prevents additional reads until the server deadline", asyn
   expect(controller.getSnapshot().retryAt).toBe(at + 120_000);
   const count = calls; now += 60_000; await controller.refresh(); expect(calls).toBe(count);
   now += 60_000; await controller.refresh(); expect(calls).toBeGreaterThan(count);
+});
+
+test("collection status covers every team of the course at once, with each team's own blocking reasons", async () => {
+  const h = fixture(true); await h.controller.refresh();
+  const s = h.controller.getSnapshot();
+  expect(courseActivationReasons(s, at)).toEqual({ common: [], byTeam: { [team.response.id]: [] } });
+  const withEmptyTeam = { ...s, teams: [...s.teams, { ...s.teams[0]!, id: "team_00000000-0000-4000-8000-0000000000e1" }] };
+  expect(courseActivationReasons(withEmptyTeam, at).byTeam["team_00000000-0000-4000-8000-0000000000e1"]).toEqual(["팀에 학생을 배치하세요."]);
+  const unconsented = { ...s, courseConsents: [] };
+  expect(courseActivationReasons(unconsented, at).byTeam[team.response.id]).toEqual(["참가자 전원의 동의서가 필요합니다."]);
 });

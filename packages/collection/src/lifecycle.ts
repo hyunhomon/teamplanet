@@ -1,4 +1,4 @@
-import type { D1Database, D1PreparedStatement } from "@cloudflare/workers-types";
+import type { D1Database, D1PreparedStatement, R2Bucket } from "@cloudflare/workers-types";
 import { participantsMappedSql, validConsentSql, pauseTeam } from "./index";
 
 /** UTC calendar months, clamped to the last day of the target month. Never 90 days. */
@@ -82,7 +82,21 @@ function purgeCourseConsents(db: D1Database, courses: string, ...args: (string |
     db.prepare(`DELETE FROM consent_evidence WHERE history_id IN
       (SELECT id FROM consent_history WHERE course_id IN (${courses}))`).bind(...args),
     db.prepare(`DELETE FROM consent_history WHERE course_id IN (${courses})`).bind(...args),
+    // The PDFs go with the grants they backed; R2 is emptied later by drainConsentDocuments.
+    db.prepare(`INSERT INTO consent_document_deletions (object_key, requested_at)
+      SELECT object_key, unixepoch('subsec') * 1000 FROM consent_documents WHERE course_id IN (${courses}) ON CONFLICT DO NOTHING`).bind(...args),
+    db.prepare(`DELETE FROM consent_documents WHERE course_id IN (${courses})`).bind(...args),
   ];
+}
+
+/** Deletes purged consent PDFs from R2. A failed delete leaves the keys queued for the next sweep. */
+export async function drainConsentDocuments(db: D1Database, bucket: R2Bucket) {
+  const { results } = await db.prepare("SELECT object_key FROM consent_document_deletions LIMIT 500").all<{ object_key: string }>();
+  if (!results.length) return 0;
+  const keys = results.map(row => row.object_key);
+  await bucket.delete(keys);
+  await db.prepare("DELETE FROM consent_document_deletions WHERE object_key IN (SELECT value FROM json_each(?))").bind(JSON.stringify(keys)).run();
+  return keys.length;
 }
 
 /** Purge batches are transactional; a failed attempt retains blocked status and a fixed failure code. */
@@ -127,7 +141,7 @@ export async function purgeTeam(db: D1Database, teamId: string, now: number) {
     throw new Error("ERASURE_FAILED");
   }
 }
-export async function sweepDataRetention(db: D1Database, now: number) {
+export async function sweepDataRetention(db: D1Database, now: number, bucket?: R2Bucket) {
   await db.prepare("UPDATE data_erasure_jobs SET status = 'failed', error_code = 'ERASURE_FAILED' WHERE status = 'processing' AND attempts >= 5 AND next_attempt_at <= ?").bind(now).run();
   const { results } = await db.prepare(`SELECT t.id FROM teams t JOIN courses c ON c.id = t.course_id JOIN team_data_versions v ON v.team_id = t.id
     WHERE c.ends_at IS NOT NULL AND ${retentionDeadlineSql("c")} <= ? AND v.purged_at IS NULL LIMIT 50`).bind(now).all<{ id: string }>();
@@ -140,6 +154,7 @@ export async function sweepDataRetention(db: D1Database, now: number) {
   // Receipts are not an exception to course-history retention. Keep only the team configuration's irreversible blocked/purged flag.
   await db.prepare(`DELETE FROM data_erasure_jobs WHERE status = 'completed' AND team_id IN (SELECT t.id FROM teams t JOIN courses c ON c.id = t.course_id
     WHERE c.ends_at IS NOT NULL AND ${retentionDeadlineSql("c")} <= ?)`).bind(now).run();
+  if (bucket) await drainConsentDocuments(db, bucket);
   if (settled.some(result => result.status === "rejected")) throw new Error("RETENTION_SWEEP_INCOMPLETE");
   return { completed: settled.filter(result => result.status === "fulfilled" && result.value).length };
 }

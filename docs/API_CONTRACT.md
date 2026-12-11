@@ -132,10 +132,11 @@ OTP 요청은 이메일 허용 여부를 열거할 수 없도록 동일한 성�
 | GET `/courses` | body 없음 | 200 / `courseListResponseSchema`: `{courses: Course[]}` |
 | POST `/courses/:courseId/students` | `createStudentSchema`: `{displayName}` | 201 / `studentSchema` |
 | GET `/courses/:courseId/students` | body 없음 | 200 / `studentListResponseSchema`: `{students: Student[]}` |
+| DELETE `/courses/:courseId/students/:studentId` | body 없음 | 200 / `deleteStudentResponseSchema`: `{studentId, deleted: true}`. 동의·동의 이력·문의·평가·분석 근거가 하나라도 있으면 409 `CONFLICT`. 팀 배치와 Slack 연결은 함께 지운다. 다른 수업·다른 교수의 학생은 404(감사 `student.delete` denied) |
 | POST `/teams` | `createTeamSchema`: `{courseId, workspaceId, channelId?, name}` | 201 / `teamSchema` |
 | GET `/teams` | body 없음 | 200 / `teamListResponseSchema`: `{teams: Team[]}` |
 | GET `/teams/:teamId` | body 없음 | 200 / `teamSchema` |
-| DELETE `/teams/:teamId` | body 없음 | 200 / `deleteTeamResponseSchema`. 학생 배정·동의 이력·재확인 링크·문의·수집 기간이 하나라도 있거나 비활성이 아니면 409. Slack 채널은 그대로 둔다 |
+| DELETE `/teams/:teamId` | body 없음 | 200 / `deleteTeamResponseSchema`. 학생 배정·동의 이력·(옛) 재확인 링크·문의·수집 기간이 하나라도 있거나 비활성이 아니면 409. Slack 채널은 그대로 둔다 |
 | PUT `/teams/:teamId/members/:studentId` | `setTeamMemberSchema`: `{workspaceId, slackUserId?}` | 200 / `teamMemberSchema`. `slackUserId`가 없으면 Slack 연결 없이 배치할 수 있다. 학생이 같은 수업의 다른 팀에 있으면 배정을 옮긴다. 수업 동의·QR 재확인과 이전 팀의 메시지 참조는 유지된다. 학생은 수업당 한 팀에 속하며, 동시에 다른 팀으로 옮기면 하나만 성공하고 나머지는 409 `CONFLICT`를 반환한다 |
 | DELETE `/teams/:teamId/members/:studentId` | body 없음 | 200 / `removeTeamMemberResponseSchema`: `{teamId, studentId, removed: true}`. 팀 배정만 해제하며 이미 배정이 없으면 그대로 200이다. 수업 동의·QR 재확인·문의 기록은 유지된다 |
 | PUT `/students/:studentId/slack` | `linkStudentSlackSchema`: `{workspaceId, slackUserId}` | 200 / `studentSlackLinkSchema`: `{studentId, workspaceId, slackUserId}`. 팀 배치와 따로 학생의 Slack 계정을 연결한다 |
@@ -158,6 +159,23 @@ OTP 요청은 이메일 허용 여부를 열거할 수 없도록 동일한 성�
 - **Slack 오류:** rate limit은 `RATE_LIMITED`/429와 Slack `Retry-After`, 연결·네트워크 오류는 `SLACK_UNAVAILABLE`/503이다. 로그에는 메서드와 Slack 오류 코드만 남긴다.
 - **감사:** `team.create`, `student.create`, `team.member_set`(남의 팀·학생 시도는 `denied`), `student.slack_link`(남의 학생은 `denied`), `team.member_remove`(남의 팀·학생은 `denied`), `team.invite`.
 
+### 공용 QR 학생 등록 — #93 (`apps/api/src/registration.ts`)
+
+교수가 수업 공용 QR 하나를 띄우면 학생이 학번·이름·학과·학년·Slack 메일을 직접 낸다. 학생 본인 확인은 하지 않고 교수가 확정한다. 제출만으로는 학생·동의·수집이 생기지 않는다.
+
+| 경로 | 권한·입력 | 응답 |
+|---|---|---|
+| GET `/courses/:courseId/join-code` | 소유 교수 | `joinCodeStatusSchema`: `{courseId, open, issuedAt}` |
+| POST `/courses/:courseId/join-code` | 소유 교수 | 201 `{joinUrl, issuedAt}`. 새 코드를 만들고 이전 QR은 무효. 코드는 해시만 저장하고 URL fragment(`/join#<코드>`)로만 전달 |
+| DELETE `/courses/:courseId/join-code` | 소유 교수 | QR 닫기 |
+| POST `/join/lookup` | 코드 `{code}` | `{courseName}`. 닫힌·바뀐 코드는 404 |
+| POST `/join` | 코드 `registrationInputSchema` | 201 `joinResponseSchema`: `{courseName, inquiryUrl}`. `inquiryUrl`은 학생 개인 문의 링크(`/inquiries#<token>`, 해시만 저장, 교수 확정 뒤에만 열림, #94). 등록 대기에만 쓴다. 수업당 대기 300건을 넘으면 409 |
+| GET `/courses/:courseId/registrations` | 소유 교수 | `{registrations}`. 각 행에 서버 1차 검사 `warnings`(학번·메일 중복 제출, 이미 등록된 학번·메일·이름, 명단에 없음, 명단에 같은 이름 여럿)와 합칠 명단 학생 `rosterStudentId` |
+| POST `/courses/:courseId/registrations/confirm` | 소유 교수 `{ids}` | `{confirmed, discarded}`. 학번 없는 같은 이름의 명단 학생이 하나면 그 학생에 채우고, 아니면 새 학생을 만든다. 수업 안 학번이 겹치면 409(`students_course_number_unique`) |
+| POST `/courses/:courseId/registrations/discard` | 소유 교수 `{ids}` | `{confirmed, discarded}` |
+
+경고는 확정을 막지 않는다. 화면은 경고가 있는 행을 체크 해제한 채 보여 준다. 학생 행에는 `studentNumber`, `department`, `grade`, `slackEmail`(QR로 등록한 학생만, 나머지는 null)이 붙는다. 감사: `course.join_code_issue`, `course.join_code_close`, `student.registration_confirm`, `student.registration_discard`.
+
 ## 수업 동의·팀 활성화 계약
 
 | Method / Path | 요청 schema | 성공 status / 응답 schema |
@@ -165,14 +183,14 @@ OTP 요청은 이메일 허용 여부를 열거할 수 없도록 동일한 성�
 | GET/PUT `/courses/:courseId/pilot` | PUT `coursePilotSchema`: `{consentVersion, endsAt}` | 200 / `coursePilotResponseSchema` |
 | PUT `/courses/:courseId/consents/:studentId` | `setConsentSchema`: `{status, version, evidenceRef?}` | 200 / `consentSchema` |
 | GET `/courses/:courseId/consents` | body 없음 | 200 / `consentListResponseSchema`: `{consents: Consent[]}` |
-| POST `/courses/:courseId/consents/:studentId/confirmation` | body 없음 | 201 / `consentConfirmationIssueResponseSchema`: `{confirmationUrl, expiresAt}` |
-| POST `/consent-confirmations/lookup` (학생, 세션 없음) | `consentConfirmationLookupSchema`: `{token}` | 200 / `consentConfirmationLookupResponseSchema` |
-| POST `/consent-confirmations/confirm` (학생, 세션 없음) | `consentConfirmSchema`: `{token, confirmed:true}` | 200 / `consentConfirmResponseSchema`: `{confirmedAt}` |
+| POST `/courses/:courseId/consent-documents` | multipart: `file`(PDF, 20MB 이하, `%PDF-`로 시작), `studentIds`(JSON 배열, `consentDocumentStudentsSchema`) | 201 / `consentDocumentSchema`: `{id, fileName, size, uploadedAt, studentCount}`. 고른 학생을 수업의 현재 동의서 버전으로 granted 처리하고 증빙은 `consent_document:<id>`. 이미 같은 버전으로 동의한 학생은 이력이 늘지 않는다(#94) |
+| GET `/courses/:courseId/consent-documents` | body 없음 | 200 / `consentDocumentListSchema`: `{documents}` |
+| GET `/courses/:courseId/consent-documents/:documentId/file` | body 없음 | 200 PDF 원본(`attachment`, `no-store`). 소유 교수만, 그 외 404 |
 | POST `/teams/:teamId/activate` | `activateTeamSchema`: `{}` | 200 / `activateTeamResponseSchema`: `{teamId, collectionStatus:"active", activatedAt}` |
 | POST `/teams/:teamId/deactivate` | `deactivateTeamSchema`: `{}` | 200 / `collectionStatusResponseSchema` |
 | GET `/teams/:teamId/collection` | body 없음 | 200 / `collectionStatusResponseSchema`: `{teamId, collectionStatus, windows}` |
 
-`Consent`는 `{courseId, studentId, teamId, status, version, recordedAt, studentConfirmedAt}`다. `teamId`는 현재 배정이며 미배정이면 `null`이다. `studentConfirmedAt`은 현재 동의의 재확인 시각이며 아직 재확인하지 않았으면 `null`이다. 상태는 `pending | granted | declined | withdrawn`이다. 외부 변경 요청은 `granted | declined | withdrawn`을 허용한다. 기록이 없는 학생은 미동의로 취급한다. `recordedAt`은 서버 시각이며 클라이언트 주입은 400이다. 응답은 저장된 최신 상태다. 행위자와 증빙 참조는 동의 이력에 연결한다.
+`Consent`는 `{courseId, studentId, teamId, status, version, recordedAt}`다. `teamId`는 현재 배정이며 미배정이면 `null`이다. 학생 재확인(`studentConfirmedAt`, `/consent-confirmations/*`)은 #94에서 없앴다. 상태는 `pending | granted | declined | withdrawn`이다. 외부 변경 요청은 `granted | declined | withdrawn`을 허용한다. 기록이 없는 학생은 미동의로 취급한다. `recordedAt`은 서버 시각이며 클라이언트 주입은 400이다. 응답은 저장된 최신 상태다. 행위자와 증빙 참조는 동의 이력에 연결한다.
 
 서버는 교수 소유권, 학생의 수업 소속, 승인된 동의서 버전과 증빙을 검증한다. 기존 `/teams/:teamId/consents` 경로는 호환을 위해 유지한다. 팀 목록은 현재 팀원을 기준으로 조회하고, 변경과 링크 발급은 그 팀의 수업 동의에 적용한다. 팀 경로의 변경 응답은 미배정 시 요청 경로의 `teamId`를 반환한다. 철회 시 현재 팀의 수집을 중지하고 해당 수업의 이전 팀에서 수집한 학생 참조도 무효화한다.
 
@@ -181,13 +199,13 @@ OTP 요청은 이메일 허용 여부를 열거할 수 없도록 동일한 성�
 ### 동의 gate 구현 — #8 (`apps/api/src/consents.ts`, `packages/collection`)
 
 - **승인된 동의서 버전:** `consent_policies`에 운영자가 D1로 직접 넣은 버전만 승인된 것이다. 행은 동의서와 모델 전송 고지(ADR-0003)를 확인했다는 뜻이며 API로는 추가할 수 없다. 교수는 `PUT /courses/:courseId/pilot`로 승인된 버전과 실제 수업 종료일(미래)을 정한다. 버전을 바꾸면 그 수업의 활성 팀이 즉시 `policy_changed`로 멈추고, 이전 버전의 동의는 무효다.
-- **유효한 동의(서버 판정):** ① `consents.status = granted`, ② 수업의 현재 버전, ③ 바로 그 grant(현재 상태를 만든 `consent_history` 행)에 묶여 발급된 학생 QR 확인 링크로 학생이 재확인. 링크는 `consent_confirmations.consent_history_id`로 grant에 묶이므로, 같은 시각에 철회→재동의가 일어나도 이전 링크는 새 grant에 쓰이지 않는다. migration `0008` 이전 링크(NULL)는 어떤 grant에도 묶이지 않아 재발급이 필요하다. 셋 중 하나라도 없으면 미동의다. 교수의 `granted` 기록에는 `evidenceRef`(종이 동의서 번호 같은 불투명 참조, 개인정보 금지)가 필요하다.
-- **이력:** 수업·학생 기준 `consents` upsert가 트리거로 `consent_history`를 추가한다. 같은 batch에서 `consent_evidence`가 그 이력 행에 기록 교수와 `evidenceRef`를 붙인다. 이력은 `recorded_at`, 동률이면 `id` 순서다. 같은 상태·버전 반복 PUT과 팀 변경은 동의 이력을 추가하거나 학생 재확인을 무효화하지 않는다. 다른 수업 학생은 404다.
-- **학생 재확인:** `POST …/confirmation`이 학생별 일회용 링크 `/consent/confirm#<token>`을 만든다(7일, 해시만 저장, 새 링크가 이전 미사용 링크를 지움). 토큰은 URL fragment와 요청 본문으로만 오가므로 서버 로그·Referer에 남지 않는다. `/v1/consent-confirmations/*`는 개인 토큰과 Origin을 검사한다. 링크는 발급 당시 수업 동의 이력 ID에 연결한다. 조회·제출·확인 완료 링크 재조회는 현재 grant가 일치하고 수업의 승인 버전이 유효하며 종강 전일 때 가능하다. 조회는 현재 `teamName`을 표시하며 미배정이면 `null`이다. 교수가 학생에게 링크를 직접 전달한다.
+- **유효한 동의(서버 판정):** ① `consents.status = granted`, ② 수업의 현재 버전. 학생 재확인은 #94에서 없앴다([ADR-0004](ADR/0004-course-qr-and-consent-pdf.md)). 동의는 보통 교수의 동의서 PDF 업로드로 기록된다.
+- **이력:** 수업·학생 기준 `consents` upsert가 트리거로 `consent_history`를 추가한다. 같은 batch에서 `consent_evidence`가 그 이력 행에 기록 교수와 `evidenceRef`를 붙인다. 이력은 `recorded_at`, 동률이면 `id` 순서다. 같은 상태·버전 반복 PUT과 팀 변경은 동의 이력을 추가하지 않는다. 다른 수업 학생은 404다.
+- **동의서 PDF (#94):** 원본은 R2 `CONSENT_DOCS`의 `consent-documents/<courseId>/<id>.pdf`에 두고 `consent_documents`가 가리킨다. R2에 먼저 쓰고 D1 batch(문서 행·동의 upsert·증빙·감사)가 실패하면 R2 객체를 지운다. 수업 동의 삭제(`purgeCourseConsents`)는 같은 batch에서 문서 행을 지우고 키를 `consent_document_deletions`에 넣으며, 보관 sweep이 R2에서 지운다.
 - **활성화:** 수업 설정(승인 버전·미래 종료일) → #7의 실시간 멤버십 `complete` → 모든 팀 멤버의 유효한 동의 순서로 확인한다. 실패는 `POLICY_NOT_APPROVED`, `CHANNEL_MEMBERSHIP_REQUIRED`, `CONSENT_REQUIRED`/409이고 `team.activate`/`denied` 감사 행이 남는다. 마지막 UPDATE가 같은 조건을 SQL 안에서 다시 검사하므로 확인과 쓰기 사이에 철회가 끼어도 활성화되지 않는다. 이미 활성이면 같은 `activatedAt`을 돌려준다.
 - **허용 구간:** 활성화마다 `collection_windows`에 열린 구간 하나가 생긴다(팀당 열린 구간 1개, 부분 UNIQUE 인덱스). 철회·거절, 버전 변경, 교수 중지(`POST …/deactivate`)는 같은 batch에서 팀을 `paused`로 바꾸고 구간을 닫는다. 닫힌 구간과 `consent_history`로 과거 허용 구간을 재구성한다. 재활성화는 모든 확인을 처음부터 다시 한다.
 - **공통 guard (`@teamplanet/collection`):** `collectionGate(db, {teamId, at, now, slackUserId?})`는 팀 활성·승인 버전·종료일·`at`이 허용 구간 안인지·사용자가 유효 동의를 가진 팀 멤버인지를 확인하고 막힌 이유를 돌려준다. #11 Events와 #12 History는 수신 때와 저장 직전에 이 함수를 다시 부른다. `pauseTeam(db, teamId, reason, at)`은 멈춤 SQL을 돌려주므로 원인 쓰기와 같은 batch로 실행한다. 신규 비동의 멤버·멤버 이탈·봇 제거 이벤트의 자동 멈춤은 #11이 이 함수로 연결한다.
-- **감사:** `course.pilot_set`, `consent.set`, `consent.link_issue`, `team.activate`(성공·거부), `team.deactivate`. 학생 재확인은 `consent_confirmations.confirmed_at`이 기록이다.
+- **감사:** `course.pilot_set`, `consent.set`, `consent.document_upload`, `team.activate`(성공·거부), `team.deactivate`.
 
 ## 오류 envelope
 

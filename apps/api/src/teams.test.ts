@@ -338,7 +338,7 @@ test("an owned student can be unassigned and earlier inquiry records remain", as
     .toEqual([{ result: "denied" }, { result: "succeeded" }, { result: "succeeded" }, { result: "succeeded" }]);
 });
 
-test("course consent, original history and the same QR survive a move, unassignment and reassignment", async () => {
+test("course consent and original history survive a move, unassignment and reassignment", async () => {
   const cookie = await login(profA!.email);
   const { team, student } = await teamWithStudent(cookie);
   const other = teamSchema.parse(await (await designate(cookie, { channelId: "CSYNTHCH02", name: "2조" })).json());
@@ -351,7 +351,6 @@ test("course consent, original history and the same QR survive a move, unassignm
   q.run(`INSERT INTO consent_confirmations (token_hash, team_id, student_id, version, issued_by_professor_id, created_at, expires_at, confirmed_at, consent_history_id, course_id)
     VALUES (?, ?, ?, 'synthetic-v1', ?, 1, ?, 2, (SELECT history_id FROM consents), ?)`,
     [await sha256(token), team.id, student.id, profA!.id, clock + 86400000, team.courseId]);
-  const lookup = () => call("/consent-confirmations/lookup", "", { method: "POST", body: { token } });
   const history = q.query("SELECT * FROM consent_history ORDER BY id").all();
   const confirmation = q.query("SELECT * FROM consent_confirmations").get();
   q.run(`INSERT INTO message_refs (channel_id, slack_ts, team_id, user_id, revision, content_hash, source, first_seen_at, updated_at)
@@ -364,13 +363,11 @@ test("course consent, original history and the same QR survive a move, unassignm
   expect(q.query("SELECT team_id FROM team_members").all()).toEqual([{ team_id: other.id }]);
   expect(q.query("SELECT course_id FROM consents").all()).toEqual([{ course_id: team.courseId }]);
   expect(valid(other.id)).toBe(1); // no re-confirmation needed
-  expect(await (await lookup()).json()).toMatchObject({ teamName: other.name, confirmedAt: new Date(2).toISOString() });
   expect(q.query("SELECT content_hash, deleted_at FROM message_refs").get()).toEqual({ content_hash: "h1", deleted_at: null });
   expect((await call(`/teams/${other.id}/members/${student.id}`, cookie, { method: "DELETE" })).status).toBe(200);
-  expect(await (await lookup()).json()).toMatchObject({ teamName: null, confirmedAt: new Date(2).toISOString() });
   expect(await (await call(`/teams/${other.id}/consents`, cookie)).json()).toEqual({ consents: [] });
   expect(await (await call(`/courses/${team.courseId}/consents`, cookie)).json()).toMatchObject({
-    consents: [{ courseId: team.courseId, studentId: student.id, teamId: null, studentConfirmedAt: new Date(2).toISOString() }],
+    consents: [{ courseId: team.courseId, studentId: student.id, teamId: null, status: "granted" }],
   });
   expect((await call(`/teams/${other.id}/members/${student.id}`, cookie, { method: "PUT", body: { workspaceId: WORKSPACE.id } })).status).toBe(200);
   expect(q.query("SELECT * FROM consent_history ORDER BY id").all()).toEqual(history);
@@ -386,7 +383,6 @@ test("course consent, original history and the same QR survive a move, unassignm
   expect(withdrawn.status).toBe(200);
   expect(await withdrawn.json()).toMatchObject({ teamId: other.id, status: "withdrawn" });
   expect(q.query("SELECT course_id, status FROM consents").all()).toEqual([{ course_id: team.courseId, status: "withdrawn" }]);
-  expect((await lookup()).status).toBe(404);
   expect(q.query("SELECT user_id, content_hash, deleted_at FROM message_refs ORDER BY slack_ts").all()).toEqual([
     { user_id: null, content_hash: null, deleted_at: clock }, { user_id: null, content_hash: null, deleted_at: clock },
   ]);

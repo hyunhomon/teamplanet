@@ -1,11 +1,13 @@
 import { Hono } from "hono";
-import { courseParamsSchema, createCourseSchema, createStudentSchema, rubricSelectionSchema, courseRubricResponseSchema, type Course, type Student } from "@teamplanet/contracts";
+import { courseParamsSchema, createCourseSchema, createStudentSchema, rubricSelectionSchema, courseRubricResponseSchema, studentIdSchema, type Course, type DeleteStudentResponse, type Student } from "@teamplanet/contracts";
 import { apiError, parseBody } from "./errors";
 import { audit, owned, type ProtectedEnv } from "./guard";
 
-type StudentRow = { id: string; course_id: string; display_name: string; created_at: number };
+type StudentRow = { id: string; course_id: string; display_name: string; created_at: number;
+  student_number?: string | null; department?: string | null; grade?: number | null; slack_email?: string | null };
 const toStudent = (row: StudentRow): Student => ({
   id: row.id, courseId: row.course_id, displayName: row.display_name, createdAt: new Date(row.created_at).toISOString(),
+  studentNumber: row.student_number ?? null, department: row.department ?? null, grade: row.grade ?? null, slackEmail: row.slack_email ?? null,
 });
 
 type CourseRow = { id: string; professor_id: string; name: string; created_at: number };
@@ -87,6 +89,30 @@ export function courseRoutes(now: () => number) {
       audit(context, { action: "student.create", targetType: "student", targetId: row.id, result: "succeeded" }, now),
     ]);
     return context.json(toStudent(row), 201);
+  });
+
+  // Only a student nothing depends on yet: no consent, inquiry or analysis record. Their placement and Slack link go with them.
+  routes.delete("/courses/:courseId/students/:studentId", async context => {
+    const path = courseParamsSchema.safeParse({ courseId: context.req.param("courseId") });
+    const student = studentIdSchema.safeParse(context.req.param("studentId"));
+    if (!path.success || !student.success) return apiError(context, "VALIDATION_ERROR", "요청 형식을 확인하세요.");
+    const { courseId } = path.data, studentId = student.data;
+    if ((await owned<{ course_id: string }>(context, "student", studentId))?.course_id !== courseId) {
+      await audit(context, { action: "student.delete", targetType: "student", targetId: studentId, result: "denied" }, now).run();
+      return apiError(context, "NOT_FOUND", "리소스를 찾을 수 없습니다.");
+    }
+    const db = context.env.DB;
+    const used = await db.prepare(`SELECT 1 WHERE ${["consents", "consent_history", "legacy_team_consents", "consent_confirmations", "inquiries",
+      "inquiry_tickets", "inquiry_effects", "assessments", "analysis_sources"].map(table => `EXISTS (SELECT 1 FROM ${table} WHERE student_id = ?1)`).join(" OR ")}`)
+      .bind(studentId).first();
+    if (used) return apiError(context, "CONFLICT", "동의·문의·분석 기록이 있는 학생은 지울 수 없습니다.");
+    await db.batch([
+      db.prepare("DELETE FROM team_members WHERE student_id = ? AND course_id = ?").bind(studentId, courseId),
+      db.prepare("DELETE FROM student_slack_mappings WHERE student_id = ? AND course_id = ?").bind(studentId, courseId),
+      db.prepare("DELETE FROM students WHERE id = ? AND course_id = ?").bind(studentId, courseId),
+      audit(context, { action: "student.delete", targetType: "student", targetId: studentId, result: "succeeded" }, now),
+    ]);
+    return context.json({ studentId, deleted: true } satisfies DeleteStudentResponse, 200);
   });
 
   routes.get("/courses/:courseId/students", async context => {

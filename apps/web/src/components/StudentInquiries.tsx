@@ -9,7 +9,7 @@ export default function StudentInquiries() {
   const [error, setError] = useState(""), [notice, setNotice] = useState(""), [busy, setBusy] = useState(false), [now, setNow] = useState(Date.now());
   async function refresh() {
     setView(null); setError("");
-    if (!consentTokenSchema.safeParse(token).success) { setError("담당 교수에게 받은 본인 QR 링크로 접근하세요."); return; }
+    if (!consentTokenSchema.safeParse(token).success) { setError("수업 참여 때 받은 내 문의 링크로 접근하세요."); return; }
     setView(await inquiryRequest("/student-inquiries/lookup", inquiryStudentViewSchema, { token }));
   }
   async function perform(action: () => Promise<void>) {

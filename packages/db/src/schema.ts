@@ -46,7 +46,35 @@ export const teams = sqliteTable("teams", {
 export const students = sqliteTable("students", {
   id: text("id").primaryKey(), courseId: text("course_id").notNull().references(() => courses.id),
   displayName: text("display_name").notNull(), createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
-}, table => [uniqueIndex("students_course_scope_unique").on(table.id, table.courseId)]);
+  // #93: what the student entered through the course QR, kept once the professor confirms it.
+  studentNumber: text("student_number"), department: text("department"), grade: integer("grade"), slackEmail: text("slack_email"),
+  // #94: hash of the student's personal link (inquiries), handed out once when they submit the course QR form.
+  accessHash: text("access_hash"),
+}, table => [uniqueIndex("students_course_scope_unique").on(table.id, table.courseId),
+  uniqueIndex("students_course_number_unique").on(table.courseId, table.studentNumber),
+  uniqueIndex("students_access_hash_unique").on(table.accessHash)]);
+/** #93: the course QR. Only the hash is kept, so reissuing replaces the row and voids the old QR. */
+export const courseJoinCodes = sqliteTable("course_join_codes", {
+  courseId: text("course_id").primaryKey().references(() => courses.id), codeHash: text("code_hash").notNull().unique(),
+  issuedAt: integer("issued_at").notNull(), closedAt: integer("closed_at"),
+});
+/** #93: a self-registration waiting for the professor. Confirming turns it into (or merges it with) a student. */
+export const studentRegistrations = sqliteTable("student_registrations", {
+  id: text("id").primaryKey(), courseId: text("course_id").notNull().references(() => courses.id),
+  studentNumber: text("student_number").notNull(), name: text("name").notNull(), department: text("department").notNull(),
+  grade: integer("grade").notNull(), slackEmail: text("slack_email").notNull(), submittedAt: integer("submitted_at").notNull(),
+  accessHash: text("access_hash"),
+}, table => [index("student_registrations_course").on(table.courseId)]);
+/** #94: a signed paper consent PDF. The file lives in R2 under objectKey; each grant it backs points here from consent_evidence. */
+export const consentDocuments = sqliteTable("consent_documents", {
+  id: text("id").primaryKey(), courseId: text("course_id").notNull().references(() => courses.id),
+  objectKey: text("object_key").notNull().unique(), fileName: text("file_name").notNull(), size: integer("size").notNull(),
+  uploadedBy: text("uploaded_by").notNull().references(() => professors.id), uploadedAt: integer("uploaded_at").notNull(),
+}, table => [index("consent_documents_course").on(table.courseId)]);
+/** #94: R2 objects whose rows were purged. The retention sweep deletes them from R2, so a purge stays one D1 transaction. */
+export const consentDocumentDeletions = sqliteTable("consent_document_deletions", {
+  objectKey: text("object_key").primaryKey(), requestedAt: integer("requested_at").notNull(),
+});
 export const slackUsers = sqliteTable("slack_users", {
   workspaceId: text("workspace_id").notNull().references(() => workspaces.id),
   slackUserId: text("slack_user_id").notNull(),

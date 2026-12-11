@@ -9,8 +9,9 @@ export type ProtectedEnv = { Bindings: { DB: D1Database }; Variables: { professo
 // Paths that authenticate themselves. The Slack OAuth callback checks its own state; Slack Events check request signatures.
 // Student QR confirmation (#8) authenticates with its personal one-time token instead of a professor session.
 const selfAuthenticated = (path: string) =>
-  path === "/v1/health" || path.startsWith("/v1/auth/") || path === "/v1/slack/oauth/callback" || path.startsWith("/v1/consent-confirmations/")
-  || path === "/v1/slack/events" || path === "/v1/student-inquiries" || path.startsWith("/v1/student-inquiries/");
+  path === "/v1/health" || path.startsWith("/v1/auth/") || path === "/v1/slack/oauth/callback"
+  || path === "/v1/slack/events" || path === "/v1/student-inquiries" || path.startsWith("/v1/student-inquiries/")
+  || path === "/v1/join" || path === "/v1/join/lookup"; // #93: the course QR code is the credential
 
 /** Default deny: every other /v1 route needs a live professor session before any handler runs. */
 export function requireSession(now: () => number): MiddlewareHandler<ProtectedEnv> {
@@ -43,8 +44,9 @@ export function owned<T = Record<string, unknown>>(context: Context<ProtectedEnv
 export type AuditAction =
   | "data.erasure_request" | "data.erasure_retry" | "data.invalidate"
   | "course.create" | "course.rubric_set" | "course.rubric_read" | "team.read" | "slack.install"
-  | "student.create" | "student.slack_link" | "team.create" | "team.delete" | "team.member_set" | "team.member_remove" | "team.invite"
-  | "course.pilot_set" | "consent.set" | "consent.link_issue" | "team.activate" | "team.deactivate";
+  | "student.create" | "student.delete" | "student.slack_link" | "team.create" | "team.delete" | "team.member_set" | "team.member_remove" | "team.invite"
+  | "course.pilot_set" | "consent.set" | "consent.document_upload" | "team.activate" | "team.deactivate"
+  | "course.join_code_issue" | "course.join_code_close" | "student.registration_confirm" | "student.registration_discard";
 export type AuditEvent = { action: AuditAction; targetType: OwnedKind | "workspace"; targetId: string; result: "succeeded" | "denied" };
 
 /** Returns the INSERT so callers can `.run()` it or batch it atomically with the audited write. */

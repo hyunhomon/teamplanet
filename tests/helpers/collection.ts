@@ -17,7 +17,7 @@ export async function collectionFixture() {
   sql.run(`INSERT INTO slack_installations (workspace_id, team_name, app_id, bot_user_id, scopes, token_ciphertext, installed_by_slack_user_id, installed_by_professor_id, installed_at)
     VALUES (?, 'synthetic', 'ASYNTH0001', 'USYNTHBOT1', 'files:read', ?, 'USYNTHPROF', ?, 0)`, [workspace.id, await sealToken(tokenKey, workspace.id, "xoxb-synthetic"), professor.id]);
   sql.run("INSERT INTO teams (id, course_id, workspace_id, channel_id, name, collection_status) VALUES (?, ?, ?, ?, '합성 팀', 'active')", [teamId, course.id, workspace.id, channelId]);
-  sql.run("INSERT INTO students VALUES (?, ?, '합성 학생', 0)", [studentId, course.id]);
+  sql.run("INSERT INTO students (id, course_id, display_name, created_at) VALUES (?, ?, '합성 학생', 0)", [studentId, course.id]);
   sql.run("INSERT INTO slack_users VALUES (?, ?)", [workspace.id, userId]);
   sql.run("INSERT INTO student_slack_mappings VALUES (?, ?, ?, ?)", [studentId, course.id, workspace.id, userId]);
   sql.run("INSERT INTO team_members VALUES (?, ?, ?, ?)", [teamId, studentId, course.id, workspace.id]);

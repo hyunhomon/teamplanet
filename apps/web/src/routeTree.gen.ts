@@ -15,8 +15,8 @@ import { Route as StudentRouteImport } from './routes/_student'
 import { Route as ProfessorLoginRouteImport } from './routes/_professor.login'
 import { Route as ProfessorWorkspaceRouteImport } from './routes/_professor.workspace'
 import { Route as StudentInquiriesRouteImport } from './routes/_student.inquiries'
+import { Route as StudentJoinRouteImport } from './routes/_student.join'
 import { Route as ReportsPrintRouteImport } from './routes/reports.print'
-import { Route as StudentConsentConfirmRouteImport } from './routes/_student.consent.confirm'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -46,15 +46,15 @@ const StudentInquiriesRoute = StudentInquiriesRouteImport.update({
   path: '/inquiries',
   getParentRoute: () => StudentRoute,
 } as any)
+const StudentJoinRoute = StudentJoinRouteImport.update({
+  id: '/join',
+  path: '/join',
+  getParentRoute: () => StudentRoute,
+} as any)
 const ReportsPrintRoute = ReportsPrintRouteImport.update({
   id: '/reports/print',
   path: '/reports/print',
   getParentRoute: () => rootRouteImport,
-} as any)
-const StudentConsentConfirmRoute = StudentConsentConfirmRouteImport.update({
-  id: '/consent/confirm',
-  path: '/consent/confirm',
-  getParentRoute: () => StudentRoute,
 } as any)
 
 export interface FileRoutesByFullPath {
@@ -62,16 +62,16 @@ export interface FileRoutesByFullPath {
   '/login': typeof ProfessorLoginRoute
   '/workspace': typeof ProfessorWorkspaceRoute
   '/inquiries': typeof StudentInquiriesRoute
+  '/join': typeof StudentJoinRoute
   '/reports/print': typeof ReportsPrintRoute
-  '/consent/confirm': typeof StudentConsentConfirmRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/login': typeof ProfessorLoginRoute
   '/workspace': typeof ProfessorWorkspaceRoute
   '/inquiries': typeof StudentInquiriesRoute
+  '/join': typeof StudentJoinRoute
   '/reports/print': typeof ReportsPrintRoute
-  '/consent/confirm': typeof StudentConsentConfirmRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -81,26 +81,15 @@ export interface FileRoutesById {
   '/_professor/login': typeof ProfessorLoginRoute
   '/_professor/workspace': typeof ProfessorWorkspaceRoute
   '/_student/inquiries': typeof StudentInquiriesRoute
+  '/_student/join': typeof StudentJoinRoute
   '/reports/print': typeof ReportsPrintRoute
-  '/_student/consent/confirm': typeof StudentConsentConfirmRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
-    | '/'
-    | '/login'
-    | '/workspace'
-    | '/inquiries'
-    | '/reports/print'
-    | '/consent/confirm'
+    '/' | '/login' | '/workspace' | '/inquiries' | '/join' | '/reports/print'
   fileRoutesByTo: FileRoutesByTo
-  to:
-    | '/'
-    | '/login'
-    | '/workspace'
-    | '/inquiries'
-    | '/reports/print'
-    | '/consent/confirm'
+  to: '/' | '/login' | '/workspace' | '/inquiries' | '/join' | '/reports/print'
   id:
     | '__root__'
     | '/'
@@ -109,8 +98,8 @@ export interface FileRouteTypes {
     | '/_professor/login'
     | '/_professor/workspace'
     | '/_student/inquiries'
+    | '/_student/join'
     | '/reports/print'
-    | '/_student/consent/confirm'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -164,19 +153,19 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof StudentInquiriesRouteImport
       parentRoute: typeof StudentRoute
     }
+    '/_student/join': {
+      id: '/_student/join'
+      path: '/join'
+      fullPath: '/join'
+      preLoaderRoute: typeof StudentJoinRouteImport
+      parentRoute: typeof StudentRoute
+    }
     '/reports/print': {
       id: '/reports/print'
       path: '/reports/print'
       fullPath: '/reports/print'
       preLoaderRoute: typeof ReportsPrintRouteImport
       parentRoute: typeof rootRouteImport
-    }
-    '/_student/consent/confirm': {
-      id: '/_student/consent/confirm'
-      path: '/consent/confirm'
-      fullPath: '/consent/confirm'
-      preLoaderRoute: typeof StudentConsentConfirmRouteImport
-      parentRoute: typeof StudentRoute
     }
   }
 }
@@ -197,12 +186,12 @@ const ProfessorRouteWithChildren = ProfessorRoute._addFileChildren(
 
 interface StudentRouteChildren {
   StudentInquiriesRoute: typeof StudentInquiriesRoute
-  StudentConsentConfirmRoute: typeof StudentConsentConfirmRoute
+  StudentJoinRoute: typeof StudentJoinRoute
 }
 
 const StudentRouteChildren: StudentRouteChildren = {
   StudentInquiriesRoute: StudentInquiriesRoute,
-  StudentConsentConfirmRoute: StudentConsentConfirmRoute,
+  StudentJoinRoute: StudentJoinRoute,
 }
 
 const StudentRouteWithChildren =

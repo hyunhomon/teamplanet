@@ -55,7 +55,7 @@ export async function seedLocalAnalysis(db: D1Database) {
     db.prepare("INSERT INTO workspaces VALUES (?, 'TSYNTHQUEUE', 0)").bind(workspace),
     db.prepare("INSERT INTO slack_installations (workspace_id,team_name,app_id,bot_user_id,scopes,token_ciphertext,installed_by_slack_user_id,installed_by_professor_id,installed_at) VALUES (?,'synthetic','ASYNTHQUEUE','UBOTSYNTH','files:read',?,'UPROFSYNTH',?,0)").bind(workspace, await sealToken(tokenKey, workspace, "xoxb-local-synthetic"), professor),
     db.prepare("INSERT INTO teams (id,course_id,workspace_id,channel_id,name,collection_status) VALUES (?,?,?,?,'synthetic','active')").bind(team, course, workspace, channel),
-    db.prepare("INSERT INTO students VALUES (?,?,'synthetic student',0)").bind(student, course),
+    db.prepare("INSERT INTO students (id, course_id, display_name, created_at) VALUES (?,?,'synthetic student',0)").bind(student, course),
     db.prepare("INSERT INTO slack_users VALUES (?,?)").bind(workspace, user),
     db.prepare("INSERT INTO student_slack_mappings VALUES (?,?,?,?)").bind(student, course, workspace, user),
     db.prepare("INSERT INTO team_members VALUES (?,?,?,?)").bind(team, student, course, workspace),

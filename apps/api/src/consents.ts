@@ -1,35 +1,23 @@
 import { Hono, type Context } from "hono";
 import {
-  activateTeamSchema, consentConfirmationLookupSchema, consentConfirmSchema, courseParamsSchema, coursePilotSchema,
+  activateTeamSchema, courseParamsSchema, coursePilotSchema,
   deactivateTeamSchema, setConsentSchema, studentIdSchema, teamParamsSchema,
-  type ActivateTeamResponse, type CollectionStatusResponse, type Consent, type ConsentConfirmationLookupResponse, type CoursePilotResponse,
+  type ActivateTeamResponse, type CollectionStatusResponse, type Consent, type CoursePilotResponse,
 } from "@teamplanet/contracts";
 import { participantsMappedSql, pauseTeam, pilotReadySql, validConsentSql, type EndReason } from "@teamplanet/collection";
-import { iso, randomToken, sha256 } from "./auth";
+import { iso } from "./auth";
 import { apiError, parseBody } from "./errors";
 import { audit, owned } from "./guard";
 import type { SlackEnv, SlackFetch } from "./slack";
 import { liveMembership } from "./teams";
 
-// ponytail: 7 days lets a professor hand out QR codes in class; make it a course setting if pilots ask for another length.
-const CONFIRMATION_TTL_MS = 7 * 24 * 60 * 60_000;
-
 type TeamRow = { id: string; course_id: string; workspace_id: string; channel_id: string; collection_status: string };
-type ConsentRow = { course_id: string; team_id: string | null; student_id: string; status: Consent["status"]; version: string; recorded_at: number; confirmed_at: number | null };
-const CONSENT_SQL = `SELECT cs.course_id, m.team_id, cs.student_id, cs.status, cs.version, cs.recorded_at,
-    CASE WHEN cs.status = 'granted' THEN
-      (SELECT MAX(k.confirmed_at) FROM consent_confirmations k WHERE k.course_id = cs.course_id AND k.student_id = cs.student_id
-      AND k.version = cs.version AND k.consent_history_id = cs.history_id) END AS confirmed_at
+type ConsentRow = { course_id: string; team_id: string | null; student_id: string; status: Consent["status"]; version: string; recorded_at: number };
+const CONSENT_SQL = `SELECT cs.course_id, m.team_id, cs.student_id, cs.status, cs.version, cs.recorded_at
   FROM consents cs LEFT JOIN team_members m ON m.course_id = cs.course_id AND m.student_id = cs.student_id`;
-/** Only the current approved course grant can use its QR. The registered team is independent. */
-const currentLinkSql = (k: string) => `EXISTS (
-  SELECT 1 FROM consents cs JOIN courses c ON c.id = cs.course_id
-  WHERE cs.course_id = ${k}.course_id AND cs.student_id = ${k}.student_id AND cs.status = 'granted'
-    AND cs.version = ${k}.version AND cs.version = c.consent_version AND ${pilotReadySql("c.id", "?")}
-    AND ${k}.consent_history_id = cs.history_id)`;
 const toConsent = (row: ConsentRow, legacyTeam: string | null): Consent => ({
   courseId: row.course_id, teamId: row.team_id ?? legacyTeam, studentId: row.student_id, status: row.status, version: row.version,
-  recordedAt: iso(row.recorded_at), studentConfirmedAt: row.confirmed_at === null ? null : iso(row.confirmed_at),
+  recordedAt: iso(row.recorded_at),
 });
 const invalidRequest = (context: Context) => apiError(context, "VALIDATION_ERROR", "요청 형식을 확인하세요.");
 const notFound = (context: Context) => apiError(context, "NOT_FOUND", "리소스를 찾을 수 없습니다.");
@@ -145,67 +133,6 @@ export function consentRoutes(now: () => number, send: SlackFetch) {
     const saved = await read();
     if (!saved || saved.status !== status || saved.version !== version) return policyNotApproved(context);
     return context.json(toConsent(saved, teamId), 200);
-  });
-
-  // Each personal link is bound to the same course grant even when the student changes teams.
-  routes.on("POST", ["/teams/:teamId/consents/:studentId/confirmation", "/courses/:courseId/consents/:studentId/confirmation"], async context => {
-    const student = studentIdSchema.safeParse(context.req.param("studentId"));
-    if (!student.success) return invalidRequest(context);
-    const target = await scope(context);
-    if (target instanceof Response) return target;
-    const { courseId } = target;
-    const studentId = student.data;
-    const db = context.env.DB;
-    const token = randomToken();
-    const at = now();
-    const expiresAt = at + CONFIRMATION_TTL_MS;
-    const [, issued] = await db.batch([
-      db.prepare("DELETE FROM consent_confirmations WHERE course_id = ? AND student_id = ? AND confirmed_at IS NULL").bind(courseId, studentId),
-      db.prepare(`INSERT INTO consent_confirmations (token_hash, team_id, student_id, version, issued_by_professor_id, created_at, expires_at, consent_history_id, course_id)
-        SELECT ?, m.team_id, cs.student_id, cs.version, ?, ?, ?, cs.history_id, cs.course_id
-        FROM consents cs JOIN courses c ON c.id = cs.course_id LEFT JOIN team_members m ON m.course_id = cs.course_id AND m.student_id = cs.student_id
-        WHERE cs.course_id = ? AND cs.student_id = ? AND cs.status = 'granted' AND cs.history_id IS NOT NULL
-        AND cs.version = c.consent_version AND ${pilotReadySql("c.id", "?")}`)
-        .bind(await sha256(token), context.get("professor").id, at, expiresAt, courseId, studentId, at),
-    ]);
-    if (!issued!.meta.changes) return apiError(context, "CONSENT_REQUIRED", "먼저 오프라인 동의서 확보를 기록하세요.");
-    await audit(context, { action: "consent.link_issue", targetType: "student", targetId: studentId, result: "succeeded" }, now).run();
-    const confirmationUrl = new URL(`/consent/confirm#${token}`, context.req.url).toString();
-    return context.json({ confirmationUrl, expiresAt: iso(expiresAt) }, 201);
-  });
-  // Student side, no professor session (guard.ts exempts /v1/consent-confirmations/). The personal token is the only key.
-  // Only a link whose grant is still current is answered at all; otherwise nothing about the student or course comes back.
-  const confirmationRow = async (context: Context<SlackEnv>, token: string) => context.env.DB.prepare(`SELECT k.*, c.name AS course_name,
-      t.name AS team_name, s.display_name, p.email AS professor_email FROM consent_confirmations k JOIN courses c ON c.id = k.course_id
-      LEFT JOIN team_members m ON m.course_id = c.id AND m.student_id = k.student_id LEFT JOIN teams t ON t.id = m.team_id
-      JOIN students s ON s.id = k.student_id AND s.course_id = c.id JOIN professors p ON p.id = c.professor_id WHERE k.token_hash = ? AND ${currentLinkSql("k")}`).bind(await sha256(token), now())
-    .first<{ version: string; expires_at: number; confirmed_at: number | null; course_name: string; team_name: string | null; display_name: string; professor_email: string }>();
-
-  routes.post("/consent-confirmations/lookup", async context => {
-    const input = await parseBody(context, consentConfirmationLookupSchema);
-    if (input.error) return input.error;
-    const row = await confirmationRow(context, input.data.token);
-    if (!row || (row.confirmed_at === null && row.expires_at <= now())) return notFound(context);
-    return context.json({
-      courseName: row.course_name, teamName: row.team_name, studentDisplayName: row.display_name, version: row.version, professorEmail: row.professor_email,
-      expiresAt: iso(row.expires_at), confirmedAt: row.confirmed_at === null ? null : iso(row.confirmed_at),
-    } satisfies ConsentConfirmationLookupResponse, 200);
-  });
-
-  routes.post("/consent-confirmations/confirm", async context => {
-    const input = await parseBody(context, consentConfirmSchema);
-    if (input.error) return input.error;
-    const db = context.env.DB;
-    const at = now();
-    const hash = await sha256(input.data.token);
-    // Single use, unexpired, and only while the grant it was issued for is still the current state.
-    const confirmed = await db.prepare(`UPDATE consent_confirmations SET confirmed_at = ?
-      WHERE token_hash = ? AND confirmed_at IS NULL AND expires_at > ? AND ${currentLinkSql("consent_confirmations")}
-      RETURNING confirmed_at`).bind(at, hash, at, at).first<{ confirmed_at: number }>();
-    if (confirmed) return context.json({ confirmedAt: iso(confirmed.confirmed_at) }, 200);
-    const previous = await confirmationRow(context, input.data.token);
-    if (previous?.confirmed_at) return context.json({ confirmedAt: iso(previous.confirmed_at) }, 200);
-    return notFound(context);
   });
 
   routes.post("/teams/:teamId/activate", async context => {

@@ -1,6 +1,7 @@
 export const PRODUCTION_ACCOUNT = "d09b11497e0618d6dceff0559855a7b2";
 export const PRODUCTION_DATABASE = "086fd3c2-d33b-4fc2-9a6c-91df7305c8b9";
 export const QUEUES = ["teamplanet-jobs-dlq", "teamplanet-jobs"] as const;
+export const R2_BUCKETS = ["teamplanet-consent-documents"] as const;
 type ApiResponse<T> = { success: boolean; result: T; errors?: { code: number }[] };
 export type CfRequest = <T>(path: string, method?: string, body?: unknown) => Promise<T>;
 export function cloudflareRequest(env: Record<string, string | undefined> = process.env, request: typeof fetch = fetch): CfRequest {
@@ -15,7 +16,7 @@ export function cloudflareRequest(env: Record<string, string | undefined> = proc
     try { data = await response.json() as ApiResponse<T>; } catch { /* Never echo upstream HTML/credentials. */ }
     if (!response.ok || !data?.success) {
       const codes = data?.errors?.map(error => error.code).filter(Number.isInteger).join(",") || "unknown";
-      throw new Error(`Cloudflare ${method} ${path.split("?")[0]} failed: HTTP ${response.status}, codes ${codes}. Queue operations require Account > Queues > Edit (API Queues Write) or supported Workers Scripts Write. D1 operations require D1 Edit. Account scope: ${PRODUCTION_ACCOUNT}.`);
+      throw new Error(`Cloudflare ${method} ${path.split("?")[0]} failed: HTTP ${response.status}, codes ${codes}. Queue operations require Account > Queues > Edit (API Queues Write) or supported Workers Scripts Write. D1 operations require D1 Edit. R2 buckets require Workers R2 Storage Edit. Account scope: ${PRODUCTION_ACCOUNT}.`);
     }
     return data.result;
   };

@@ -1,3 +1,4 @@
+import { Dialog, DialogBackdrop, DialogPanel, DialogTitle } from "@headlessui/react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { WorkspaceView } from "../lib/setup";
 import { Button } from "./ui";
@@ -6,11 +7,11 @@ import { ThemeToggle } from "./ThemeToggle";
 import { WorkspaceLink } from "./WorkspaceLink";
 
 export const workspacePages = {
-  overview: { label: "홈", title: "교수 워크스페이스", description: "" },
-  setup: { label: "수업 관리", title: "수업 관리", description: "수업 기간·팀·학생·분석 역량을 관리하세요." },
-  participants: { label: "학생 동의", title: "학생 동의", description: "팀에 배치된 학생의 동의를 받은 뒤 수집을 시작하세요." },
-  analysis: { label: "팀 분석", title: "팀 분석", description: "팀을 골라 수업 기간의 대화를 분석하고 결과와 원문 근거를 검토하세요." },
-  inquiries: { label: "학생 문의", title: "학생 문의", description: "문의 접수 기한을 설정하고 학생에게 답변하세요." },
+  overview: { label: "홈", title: "교수 워크스페이스" },
+  setup: { label: "수업 관리", title: "수업 관리" },
+  participants: { label: "학생 동의", title: "학생 동의" },
+  analysis: { label: "팀 분석", title: "팀 분석" },
+  inquiries: { label: "학생 문의", title: "학생 문의" },
 } as const;
 
 const menu = ["overview", "setup", "participants", "analysis", "inquiries"] as const;
@@ -35,6 +36,7 @@ type WorkspaceFrameProps = {
 
 export function WorkspaceFrame({ view, href, logout, children }: WorkspaceFrameProps) {
   const [menuOpen, setMenuOpen] = useState(false);
+  const [confirmLogout, setConfirmLogout] = useState(false);
   const menuToggle = useRef<HTMLButtonElement>(null);
   const previousView = useRef(view);
   const main = useRef<HTMLElement>(null);
@@ -94,12 +96,25 @@ export function WorkspaceFrame({ view, href, logout, children }: WorkspaceFrameP
           ))}</ul>
         </nav>
         <footer className="workspace-account">
-          <Button variant="secondary" onClick={logout}>로그아웃</Button>
+          <Button variant="secondary" onClick={() => setConfirmLogout(true)}>로그아웃</Button>
+          <Dialog open={confirmLogout} onClose={() => setConfirmLogout(false)} className="setup-dialog">
+            <DialogBackdrop className="setup-dialog-backdrop" />
+            <div className="setup-dialog-position">
+              <DialogPanel className="setup-dialog-panel">
+                <DialogTitle as="h2">로그아웃 하시겠습니까?</DialogTitle>
+                <div className="workspace-confirm-actions">
+                  {/* Focus starts on the safe choice. */}
+                  <Button variant="secondary" autoFocus onClick={() => setConfirmLogout(false)}>취소</Button>
+                  <Button onClick={() => { setConfirmLogout(false); logout(); }}>로그아웃</Button>
+                </div>
+              </DialogPanel>
+            </div>
+          </Dialog>
         </footer>
       </aside>
       <main ref={main} className="workspace-main" id="main-content" tabIndex={-1} aria-labelledby="workspace-title">
         <div className="workspace-content">
-          {view !== "overview" && <header className="workspace-heading"><h1 id="workspace-title" tabIndex={-1}>{workspacePages[view].title}</h1><p>{workspacePages[view].description}</p></header>}
+          {view !== "overview" && <header className="workspace-heading"><h1 id="workspace-title" tabIndex={-1}>{workspacePages[view].title}</h1></header>}
           {children}
         </div>
       </main>

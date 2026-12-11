@@ -13,13 +13,15 @@ import { analysisHistoryRoutes } from "./analysis-history";
 import { resultRoutes } from "./results";
 import { finalizationRoutes } from "./finalization";
 import { reportRoutes } from "./reports";
+import { registrationRoutes } from "./registration";
+import { consentDocumentRoutes, type ConsentDocumentBindings } from "./consent-documents";
 import { apiError } from "./errors";
 import { requireSession, type ProtectedEnv } from "./guard";
 import { slackRoutes, type SlackBindings, type SlackFetch } from "./slack";
 import { teamRoutes } from "./teams";
 import type { MailBindings } from "./mailer";
 
-export type Bindings = { DB: D1Database; WORK_QUEUE: Queue<QueueEnvelope>; SLACK_SIGNING_SECRET?: string } & MailBindings & SlackBindings;
+export type Bindings = { DB: D1Database; WORK_QUEUE: Queue<QueueEnvelope>; SLACK_SIGNING_SECRET?: string } & MailBindings & SlackBindings & ConsentDocumentBindings;
 const safeMethods = new Set(["GET", "HEAD", "OPTIONS"]);
 
 export function createApp(authDeps: AuthDeps = defaultAuthDeps, slackFetch: SlackFetch = (url, init) => fetch(url, init)) {
@@ -51,6 +53,8 @@ export function createApp(authDeps: AuthDeps = defaultAuthDeps, slackFetch: Slac
   app.use("/v1/*", requireSession(authDeps.now));
   app.route("/v1/auth", authRoutes(authDeps));
   app.route("/v1", courseRoutes(authDeps.now));
+  app.route("/v1", registrationRoutes(authDeps.now));
+  app.route("/v1", consentDocumentRoutes(authDeps.now));
   app.route("/v1", teamRoutes(authDeps.now, slackFetch));
   app.route("/v1", slackRoutes(authDeps.now, slackFetch));
   app.route("/v1", consentRoutes(authDeps.now, slackFetch));

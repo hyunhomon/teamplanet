@@ -126,7 +126,6 @@ export default function ResultViewer({ runId, onSignedOut, onFinalized }: { runI
                     </div>
                     {state.context && <section className="result-context" aria-label="허용된 원문 문맥">
                       <h6>허용 기간 안의 원문 문맥</h6>
-                      <p className="field-help">승인된 기간의 대화를 텍스트로 표시합니다. 첨부 이미지의 확인 제약은 해당 메시지에 표시합니다.</p>
                       {state.context.messages.map(m => <article key={m.id}>
                         <header><strong>{m.displayName}</strong><time dateTime={m.sentAt}>{new Date(m.sentAt).toLocaleString("ko-KR", { timeZone: "Asia/Seoul" })}</time></header>
                         <pre>{m.text}</pre>

@@ -13,6 +13,7 @@ import { readMigrationFiles } from "drizzle-orm/migrator";
 import { Miniflare, convertV4MiniflareOptions, type V4MiniflareOptions } from "miniflare";
 import type { D1Database, Queue } from "@cloudflare/workers-types";
 import { flushOutbox, JobStore } from "@teamplanet/queue";
+import { randomToken, sha256 } from "../apps/api/src/auth";
 import { bindings, identity, syntheticProvider, type SyntheticSlackUser } from "../tests/e2e/provider";
 
 const root = resolve(import.meta.dir, ".."), dir = join(root, "node_modules/.cache/dev-seeded");
@@ -54,13 +55,13 @@ const webConfig = JSON.parse(readFileSync(workerConfigPath, "utf8")) as { main: 
 const webMain = resolve(webRoot, webConfig.main);
 const webChunks = globSync("**/*.{js,mjs}", { cwd: webRoot }).map(path => resolve(webRoot, path)).filter(path => path !== webMain);
 const common = { compatibilityDate: "2026-10-24", compatibilityFlags: ["nodejs_compat"], outboundService: send };
-const d1Databases = { DB: "dev-seeded" }, queue = "dev-jobs", dlq = "dev-dlq";
+const d1Databases = { DB: "dev-seeded" }, r2Buckets = { CONSENT_DOCS: "dev-consent-documents" }, queue = "dev-jobs", dlq = "dev-dlq";
 const mf = new Miniflare(convertV4MiniflareOptions({ host: "127.0.0.1", port, resourcePersistencePath: join(dir, "state"), workers: [
   { name: "dev-web", modulesRoot: webRoot, modules: [webMain, ...webChunks].map(path => ({ type: "ESModule" as const, path })),
     compatibilityDate: webConfig.compatibility_date, compatibilityFlags: webConfig.compatibility_flags, outboundService: send, serviceBindings: { API: "dev-api" },
     assets: { directory: resolve(webRoot, webConfig.assets.directory), binding: webConfig.assets.binding, run_worker_first: webConfig.assets.run_worker_first, routerConfig: { has_user_worker: true } } },
-  { name: "dev-api", modules: true, scriptPath: join(dir, "tests/e2e/api-worker.js"), ...common, bindings, d1Databases, queueProducers: { WORK_QUEUE: queue } },
-  { name: "dev-consumer", modules: true, scriptPath: join(dir, "tests/e2e/consumer-worker.js"), ...common, bindings, d1Databases,
+  { name: "dev-api", modules: true, scriptPath: join(dir, "tests/e2e/api-worker.js"), ...common, bindings, d1Databases, r2Buckets, queueProducers: { WORK_QUEUE: queue } },
+  { name: "dev-consumer", modules: true, scriptPath: join(dir, "tests/e2e/consumer-worker.js"), ...common, bindings, d1Databases, r2Buckets,
     queueProducers: { WORK_QUEUE: queue, DEAD_LETTER_QUEUE: dlq }, queueConsumers: { [queue]: { maxBatchSize: 1, maxBatchTimeout: 0, maxRetries: 4, retryDelay: 1, deadLetterQueue: dlq } } },
 ] } as unknown as V4MiniflareOptions));
 
@@ -132,17 +133,16 @@ async function seed() {
     provider.state.channelMembers[teams[index].channelId] = names.map(slackId);
   }
 
-  // 1팀: paper consent, personal re-confirmation, collection on, and two student inquiries.
+  // 1팀: paper consent, collection on, and two student inquiries through each student's personal link (#94).
   const tokens: string[] = [];
   for (const [i, name] of ["김하늘", "이도윤", "박서연"].entries()) {
     await api(`teams/${teams[0].id}/consents/${students[name].id}`, "PUT", { status: "granted", version: consentVersion, evidenceRef: `동의서 ${i + 1}번` });
-    const { confirmationUrl } = await api(`teams/${teams[0].id}/consents/${students[name].id}/confirmation`, "POST", {});
-    const token = new URL(confirmationUrl).hash.slice(1);
-    await api("consent-confirmations/confirm", "POST", { token, confirmed: true });
+    const token = randomToken();
+    await db.prepare("UPDATE students SET access_hash = ? WHERE id = ?").bind(await sha256(token), students[name].id).run();
     tokens.push(token);
   }
   await api(`teams/${teams[0].id}/activate`, "POST", {});
-  // 2팀: one paper consent recorded, nobody re-confirmed yet.
+  // 2팀: one paper consent recorded.
   await api(`teams/${teams[1].id}/consents/${students["최지호"].id}`, "PUT", { status: "granted", version: consentVersion, evidenceRef: "동의서 4번" });
 
   const asked = ["피드백은 언제 확인할 수 있나요?", "제 발언 중 분석에서 빼고 싶은 메시지가 있어요. 어떻게 요청하나요?"];
