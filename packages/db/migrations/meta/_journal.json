@@ -148,6 +148,13 @@
       "when": 1796956137980,
       "tag": "0020_one_team_per_course",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "6",
+      "when": 1796958108367,
+      "tag": "0021_course_consent",
+      "breakpoints": true
     }
   ]
 }

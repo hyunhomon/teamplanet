@@ -46,7 +46,8 @@ export function analysisRoutes(now: () => number, send: SlackFetch = (url, init)
     const rows = await c.env.DB.prepare(`SELECT t.*, c.name AS course_name, c.starts_at, c.ends_at, r.rubric_version, r.selected_competencies_json,
       (SELECT COUNT(*) FROM team_members m WHERE m.team_id = t.id) AS members,
       (SELECT COUNT(*) FROM team_members m WHERE m.team_id = t.id AND ${validConsentSql("m.team_id", "m.student_id")}) AS confirmed,
-      (SELECT COUNT(*) FROM consents p WHERE p.team_id = t.id AND NOT EXISTS (SELECT 1 FROM team_members m WHERE m.team_id = p.team_id AND m.student_id = p.student_id)) AS unmapped
+      (SELECT COUNT(*) FROM team_members m WHERE m.team_id = t.id AND NOT EXISTS (
+        SELECT 1 FROM student_slack_mappings s WHERE s.student_id = m.student_id AND s.course_id = m.course_id AND s.workspace_id = m.workspace_id)) AS unmapped
       FROM teams t JOIN courses c ON c.id = t.course_id LEFT JOIN course_rubric_settings r ON r.course_id = c.id
       WHERE c.professor_id = ? ORDER BY c.name, t.name, t.id`).bind(c.get("professor").id).all<any>();
     return c.json(analysisDashboardSchema.parse({ teams: rows.results.map(row => {

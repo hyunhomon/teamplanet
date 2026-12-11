@@ -4,7 +4,6 @@ import { invalidateTeam, retentionDeadlineSql } from "@teamplanet/collection";
 import { iso, randomToken, sha256 } from "./auth";
 import { apiError, parseBody } from "./errors";
 import { owned, type ProtectedEnv } from "./guard";
-import { withdrawalTeamSql } from "./consents";
 
 type Row = { id: string; course_id: string; team_id: string; student_id: string; body: string; answer: string | null; received_at: number; days: number; expires_at: number; answered_at: number | null };
 const output = (r: Row) => ({ id: r.id, body: r.body, answer: r.answer, receivedAt: iso(r.received_at), days: r.days, expiresAt: iso(r.expires_at), answeredAt: r.answered_at === null ? null : iso(r.answered_at) });
@@ -35,18 +34,23 @@ export function inquiryRoutes(now: () => number) {
   routes.post("/student-inquiries/lookup", async c => {
     const input = await parseBody(c, inquiryIdentitySchema); if (input.error) return input.error;
     const hash = await sha256(input.data.token), at = now();
-    const identity = await c.env.DB.prepare(`SELECT k.team_id, k.student_id FROM consent_confirmations k WHERE k.token_hash = ? AND k.confirmed_at IS NOT NULL
-      UNION SELECT team_id, student_id FROM inquiries WHERE identity_hash = ? AND expires_at > ? LIMIT 1`).bind(hash, hash, at).first<{ team_id: string; student_id: string }>();
+    const identity = await c.env.DB.prepare(`SELECT course_id, student_id, COALESCE(
+      (SELECT m.team_id FROM team_members m WHERE m.course_id = identity.course_id AND m.student_id = identity.student_id), identity.team_id) AS team_id
+      FROM (SELECT k.course_id, k.team_id, k.student_id, 0 AS priority FROM consent_confirmations k
+        WHERE k.token_hash = ? AND k.confirmed_at IS NOT NULL AND k.course_id IS NOT NULL
+        UNION ALL SELECT course_id, team_id, student_id, 1 FROM inquiries WHERE identity_hash = ? AND expires_at > ?) identity
+      ORDER BY priority LIMIT 1`).bind(hash, hash, at).first<{ course_id: string; team_id: string | null; student_id: string }>();
     if (!identity) return missing(c);
     const info = await c.env.DB.prepare(`SELECT c.id, p.email, s.days,
-      (v.blocked_at IS NULL AND c.ends_at IS NOT NULL AND ${retentionDeadlineSql("c")} > ?) AS may_submit
-      FROM teams t JOIN courses c ON c.id = t.course_id JOIN professors p ON p.id = c.professor_id
-      JOIN team_data_versions v ON v.team_id = t.id LEFT JOIN inquiry_settings s ON s.course_id = c.id WHERE t.id = ?`)
-      .bind(at, identity.team_id).first<any>();
+      (v.team_id IS NOT NULL AND v.blocked_at IS NULL AND c.ends_at IS NOT NULL AND ${retentionDeadlineSql("c")} > ?) AS may_submit
+      FROM courses c JOIN professors p ON p.id = c.professor_id
+      LEFT JOIN teams t ON t.id = ? AND t.course_id = c.id LEFT JOIN team_data_versions v ON v.team_id = t.id
+      LEFT JOIN inquiry_settings s ON s.course_id = c.id WHERE c.id = ?`)
+      .bind(at, identity.team_id, identity.course_id).first<any>();
     if (!info) return missing(c);
     let ticket: string | null = null;
     const expires = info.days ? at + info.days * DAY : null;
-    if (info.days && dateValid(expires!) && info.may_submit) {
+    if (identity.team_id && info.days && dateValid(expires!) && info.may_submit) {
       ticket = randomToken();
       await c.env.DB.prepare(`INSERT INTO inquiry_tickets (hash, identity_hash, course_id, team_id, student_id, days, valid_until)
         VALUES (?, ?, ?, ?, ?, ?, ?)`).bind(await sha256(ticket), hash, info.id, identity.team_id, identity.student_id, info.days, at + TICKET_MS).run();
@@ -113,11 +117,10 @@ export function inquiryRoutes(now: () => number) {
       THEN '1' ELSE 'inquiry_expired' END)`).bind(row.id, at, at),
       db.prepare("INSERT INTO inquiry_effects VALUES (?, ?, ?, ?, ?)").bind(row.id, row.team_id, row.student_id, input.data.kind, at)];
     if (input.data.kind === "withdrawal") {
-      // Resolve and stop the student's current team as part of the same write.
-      writes.push(db.prepare(`INSERT INTO consents (team_id, student_id, status, version, recorded_at)
-        SELECT ${withdrawalTeamSql}, ?2, 'withdrawn', c.consent_version, ?4 FROM courses c WHERE c.id = ?3 AND c.consent_version IS NOT NULL
-        ON CONFLICT(team_id, student_id) DO UPDATE SET status = 'withdrawn', recorded_at = excluded.recorded_at WHERE consents.status <> 'withdrawn'`)
-        .bind(row.team_id, row.student_id, row.course_id, at));
+      writes.push(db.prepare(`INSERT INTO consents (course_id, student_id, status, version, recorded_at)
+        SELECT c.id, ?, 'withdrawn', c.consent_version, ? FROM courses c WHERE c.id = ? AND c.consent_version IS NOT NULL
+        ON CONFLICT(course_id, student_id) DO UPDATE SET status = 'withdrawn', recorded_at = excluded.recorded_at WHERE consents.status <> 'withdrawn'`)
+        .bind(row.student_id, at, row.course_id));
     } else writes.push(invalidateTeam(db, row.team_id, "inquiry_correction", at));
     writes.push(db.prepare("INSERT INTO audit_events (actor_professor_id, action, target_type, target_id, result, recorded_at) VALUES (?, ?, 'student', ?, 'succeeded', ?)")
       .bind(c.get("professor").id, `inquiry.${input.data.kind}`, row.student_id, at));

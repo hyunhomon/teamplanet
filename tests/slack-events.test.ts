@@ -45,8 +45,8 @@ beforeEach(() => {
   sql.run("INSERT INTO slack_users VALUES (?, ?)", [WS.id, USER]);
   sql.run("INSERT INTO student_slack_mappings VALUES (?, ?, ?, ?)", [STUDENT, course!.id, WS.id, USER]);
   sql.run("INSERT INTO team_members VALUES (?, ?, ?, ?)", [TEAM, STUDENT, course!.id, WS.id]);
-  sql.run("INSERT INTO consents VALUES (?, ?, 'granted', 'pilot-form-v1', 1)", [TEAM, STUDENT]);
-  sql.run("INSERT INTO consent_confirmations (token_hash, team_id, student_id, version, issued_by_professor_id, created_at, expires_at, confirmed_at) VALUES ('hash', ?, ?, 'pilot-form-v1', ?, 2, 99999999999999, 3)", [TEAM, STUDENT, prof!.id]);
+  sql.run("INSERT INTO consents (course_id, student_id, status, version, recorded_at) VALUES (?, ?, 'granted', 'pilot-form-v1', 1)", [course!.id, STUDENT]);
+  sql.run("INSERT INTO consent_confirmations (token_hash, team_id, student_id, version, issued_by_professor_id, created_at, expires_at, confirmed_at, course_id) VALUES ('hash', ?, ?, 'pilot-form-v1', ?, 2, 99999999999999, 3, ?)", [TEAM, STUDENT, prof!.id, course!.id]);
   sql.run("UPDATE consent_confirmations SET consent_history_id=(SELECT MAX(id) FROM consent_history)");
   sql.run("INSERT INTO collection_windows (team_id, started_at) VALUES (?, ?)", [TEAM, START]);
   sent = [];
@@ -240,7 +240,7 @@ test("an unknown author's message stops the channel without keeping its fingerpr
 
 test("withdrawal between the gate read and intake or consumer commit rolls all source writes back", async () => {
  const withdraw=()=>{
-  database.sqlite.run("UPDATE consents SET status='withdrawn' WHERE team_id=?",[TEAM]);
+  database.sqlite.run("UPDATE consents SET status='withdrawn' WHERE course_id=?",[course!.id]);
   database.sqlite.run("UPDATE teams SET collection_status='paused' WHERE id=?",[TEAM]);
   database.sqlite.run("UPDATE collection_windows SET ended_at=?, end_reason='consent_changed' WHERE team_id=? AND ended_at IS NULL",[clock,TEAM]);
  };
@@ -255,7 +255,7 @@ test("withdrawal between the gate read and intake or consumer commit rolls all s
  expect(database.sqlite.query("SELECT count(*) AS n FROM slack_event_refs").get()).toEqual({n:0});
  expect(sent).toHaveLength(0);
  // A new grant and confirmation allow a fresh event, but not a withdrawal racing its final commit.
- database.sqlite.run("UPDATE consents SET status='granted' WHERE team_id=?",[TEAM]);
+ database.sqlite.run("UPDATE consents SET status='granted' WHERE course_id=?",[course!.id]);
  database.sqlite.run("UPDATE consent_confirmations SET consent_history_id=(SELECT MAX(id) FROM consent_history)");
  database.sqlite.run("UPDATE teams SET collection_status='active' WHERE id=?",[TEAM]);
  database.sqlite.run("UPDATE collection_windows SET ended_at=NULL, end_reason=NULL WHERE team_id=?",[TEAM]);

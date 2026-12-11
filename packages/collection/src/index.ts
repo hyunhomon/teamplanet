@@ -11,28 +11,22 @@ export type GateBlock =
   | "team_inactive" | "policy_not_approved" | "course_ended" | "outside_window" | "unknown_participant" | "consent_missing" | "data_deleted";
 export type GateResult = { allowed: true; studentId?: string } | { allowed: false; reason: GateBlock };
 
-/** SQL: the consent_history row behind the student's current consent state (the triggers write one row per change). */
-export const currentHistorySql = (team: string, student: string) =>
-  `(SELECT MAX(h.id) FROM consent_history h WHERE h.team_id = ${team} AND h.student_id = ${student})`;
-/** Offline consent may precede mapping; collection may not. */
+/** Every assigned participant needs a Slack mapping in the team's workspace. */
 export const participantsMappedSql = (team: string) => `NOT EXISTS (
-  SELECT 1 FROM consents p WHERE p.team_id = ${team} AND NOT EXISTS (
-    SELECT 1 FROM team_members m WHERE m.team_id = p.team_id AND m.student_id = p.student_id))
-  AND NOT EXISTS (
-    SELECT 1 FROM team_members m WHERE m.team_id = ${team} AND NOT EXISTS (
-      SELECT 1 FROM student_slack_mappings s
-      WHERE s.student_id = m.student_id AND s.course_id = m.course_id AND s.workspace_id = m.workspace_id))`;
+  SELECT 1 FROM team_members m WHERE m.team_id = ${team} AND NOT EXISTS (
+    SELECT 1 FROM student_slack_mappings s
+    WHERE s.student_id = m.student_id AND s.course_id = m.course_id AND s.workspace_id = m.workspace_id))`;
 /**
  * SQL predicate: the student has a valid consent right now. Granted, on the course's current form version,
  * and re-confirmed by the student (QR) on a link issued for exactly this grant. Links from before a withdrawal
  * or re-grant point at an older history row and no longer count, even when the timestamps are equal.
  */
 export const validConsentSql = (team: string, student: string) => `EXISTS (
-  SELECT 1 FROM consents cs JOIN teams vt ON vt.id = cs.team_id JOIN courses vc ON vc.id = vt.course_id
-  WHERE cs.team_id = ${team} AND cs.student_id = ${student} AND cs.status = 'granted' AND cs.version = vc.consent_version
-    AND EXISTS (SELECT 1 FROM consent_confirmations k WHERE k.team_id = cs.team_id AND k.student_id = cs.student_id
+  SELECT 1 FROM consents cs JOIN teams vt ON vt.course_id = cs.course_id JOIN courses vc ON vc.id = cs.course_id
+  WHERE vt.id = ${team} AND cs.student_id = ${student} AND cs.status = 'granted' AND cs.version = vc.consent_version
+    AND EXISTS (SELECT 1 FROM consent_confirmations k WHERE k.course_id = cs.course_id AND k.student_id = cs.student_id
       AND k.version = cs.version AND k.confirmed_at IS NOT NULL
-      AND k.consent_history_id = ${currentHistorySql("cs.team_id", "cs.student_id")}))`;
+      AND k.consent_history_id = cs.history_id))`;
 /** SQL predicate: the course's form version is operator-approved and the course has not ended. */
 export const pilotReadySql = (course: string, now: string) => `EXISTS (
   SELECT 1 FROM courses pc JOIN consent_policies pp ON pp.version = pc.consent_version

@@ -4,7 +4,7 @@ import {
 } from "@teamplanet/contracts";
 import * as fixtures from "@teamplanet/contracts/fixtures";
 import { sqliteD1 } from "../../../tests/helpers/d1";
-import { authPolicy } from "./auth";
+import { authPolicy, sha256 } from "./auth";
 import { createApp, type Bindings } from "./index";
 import { sealToken } from "./slack";
 import { collectionGate, validConsentSql } from "@teamplanet/collection";
@@ -291,9 +291,9 @@ test("a student is placed without a Slack account, linked later on its own, and 
   const q = database.sqlite;
   q.run("INSERT INTO consent_policies VALUES ('synthetic-v1', 0, 'synthetic-operator')");
   q.run("UPDATE courses SET consent_version = 'synthetic-v1', ends_at = ? WHERE id = ?", [clock + 86400000, team.courseId]);
-  q.run("INSERT INTO consents (team_id, student_id, status, version, recorded_at) VALUES (?, ?, 'granted', 'synthetic-v1', 1)", [team.id, student.id]);
-  q.run(`INSERT INTO consent_confirmations (token_hash, team_id, student_id, version, issued_by_professor_id, created_at, expires_at, confirmed_at, consent_history_id)
-    VALUES ('hash', ?, ?, 'synthetic-v1', ?, 1, 9e15, 2, (SELECT MAX(id) FROM consent_history))`, [team.id, student.id, profA!.id]);
+  q.run("INSERT INTO consents (course_id, student_id, status, version, recorded_at) VALUES (?, ?, 'granted', 'synthetic-v1', 1)", [team.courseId, student.id]);
+  q.run(`INSERT INTO consent_confirmations (token_hash, team_id, student_id, version, issued_by_professor_id, created_at, expires_at, confirmed_at, consent_history_id, course_id)
+    VALUES ('hash', ?, ?, 'synthetic-v1', ?, 1, 9e15, 2, (SELECT MAX(id) FROM consent_history), ?)`, [team.id, student.id, profA!.id, team.courseId]);
   // A confirmed student without a Slack mapping may have moved into a team that was already collecting.
   q.run("UPDATE teams SET collection_status = 'active' WHERE id = ?", [team.id]);
   q.run("INSERT INTO collection_windows (team_id, started_at) VALUES (?, ?)", [team.id, clock]);
@@ -313,7 +313,7 @@ test("a student is placed without a Slack account, linked later on its own, and 
     .toEqual([{ result: "denied" }, { result: "succeeded" }, { result: "succeeded" }]);
 });
 
-test("a placed student can be taken out of a team until a record hangs on the placement", async () => {
+test("an owned student can be unassigned and earlier inquiry records remain", async () => {
   const cookie = await login(profA!.email);
   const other = await login(profB!.email);
   const { team, student } = await teamWithStudent(cookie);
@@ -326,17 +326,19 @@ test("a placed student can be taken out of a team until a record hangs on the pl
   expect(count("team_members")).toBe(0);
   expect((await remove(cookie)).status).toBe(200); // already out: nothing to do
 
-  // Once the student has a record in this team (here an inquiry ticket), the placement stays.
+  // An existing inquiry ticket stays with the original team after removal.
   expect((await setMember(cookie, team.id, student.id)).status).toBe(200);
   database.sqlite.run("INSERT INTO inquiry_tickets (hash, identity_hash, course_id, team_id, student_id, days, valid_until) VALUES ('h', 'i', ?, ?, ?, 7, 0)",
     [team.courseId, team.id, student.id]);
-  expect(await errorOf(await remove(cookie))).toEqual({ status: 409, code: "CONFLICT" });
-  expect(count("team_members")).toBe(1);
+  expect((await remove(cookie)).status).toBe(200);
+  expect(count("team_members")).toBe(0);
+  expect(count("inquiry_tickets")).toBe(1);
+  expect(await errorOf(await call(`/teams/${team.id}`, cookie, { method: "DELETE" }))).toEqual({ status: 409, code: "CONFLICT" });
   expect(database.sqlite.query("SELECT result FROM audit_events WHERE action = 'team.member_remove' ORDER BY id").all())
-    .toEqual([{ result: "denied" }, { result: "succeeded" }, { result: "succeeded" }]);
+    .toEqual([{ result: "denied" }, { result: "succeeded" }, { result: "succeeded" }, { result: "succeeded" }]);
 });
 
-test("moving a consented student carries the consent and its confirmation; the old team keeps its messages", async () => {
+test("course consent, original history and the same QR survive a move, unassignment and reassignment", async () => {
   const cookie = await login(profA!.email);
   const { team, student } = await teamWithStudent(cookie);
   const other = teamSchema.parse(await (await designate(cookie, { channelId: "CSYNTHCH02", name: "2조" })).json());
@@ -344,10 +346,14 @@ test("moving a consented student carries the consent and its confirmation; the o
   const q = database.sqlite;
   q.run("INSERT INTO consent_policies VALUES ('synthetic-v1', 0, 'synthetic-operator')");
   q.run("UPDATE courses SET consent_version = 'synthetic-v1', ends_at = ? WHERE id = ?", [clock + 86400000, team.courseId]);
-  q.run("INSERT INTO consents (team_id, student_id, status, version, recorded_at) VALUES (?, ?, 'granted', 'synthetic-v1', 1)", [team.id, student.id]);
-  const grant = (q.query("SELECT MAX(id) AS id FROM consent_history").get() as { id: number }).id;
-  q.run(`INSERT INTO consent_confirmations (token_hash, team_id, student_id, version, issued_by_professor_id, created_at, expires_at, confirmed_at, consent_history_id)
-    VALUES ('hash', ?, ?, 'synthetic-v1', ?, 1, 9e15, 2, ?)`, [team.id, student.id, profA!.id, grant]);
+  q.run("INSERT INTO consents (course_id, student_id, status, version, recorded_at) VALUES (?, ?, 'granted', 'synthetic-v1', 1)", [team.courseId, student.id]);
+  const token = "a".repeat(43);
+  q.run(`INSERT INTO consent_confirmations (token_hash, team_id, student_id, version, issued_by_professor_id, created_at, expires_at, confirmed_at, consent_history_id, course_id)
+    VALUES (?, ?, ?, 'synthetic-v1', ?, 1, ?, 2, (SELECT history_id FROM consents), ?)`,
+    [await sha256(token), team.id, student.id, profA!.id, clock + 86400000, team.courseId]);
+  const lookup = () => call("/consent-confirmations/lookup", "", { method: "POST", body: { token } });
+  const history = q.query("SELECT * FROM consent_history ORDER BY id").all();
+  const confirmation = q.query("SELECT * FROM consent_confirmations").get();
   q.run(`INSERT INTO message_refs (channel_id, slack_ts, team_id, user_id, revision, content_hash, source, first_seen_at, updated_at)
     VALUES (?, '1.0', ?, ?, 'r1', 'h1', 'event', 1, 1)`, [CHANNEL, team.id, USER]);
   const valid = (teamId: string) => (q.query(`SELECT ${validConsentSql("?", "?")} AS ok`).get(teamId, student.id) as { ok: number }).ok;
@@ -356,14 +362,19 @@ test("moving a consented student carries the consent and its confirmation; the o
   const moved = await call(`/teams/${other.id}/members/${student.id}`, cookie, { method: "PUT", body: { workspaceId: WORKSPACE.id } });
   expect(moved.status).toBe(200);
   expect(q.query("SELECT team_id FROM team_members").all()).toEqual([{ team_id: other.id }]);
-  expect(q.query("SELECT team_id FROM consents").all()).toEqual([{ team_id: other.id }]);
+  expect(q.query("SELECT course_id FROM consents").all()).toEqual([{ course_id: team.courseId }]);
   expect(valid(other.id)).toBe(1); // no re-confirmation needed
-  // History keeps the grant under the old team and records it under the new one; nothing was withdrawn.
-  expect(q.query("SELECT team_id, status FROM consent_history ORDER BY id").all())
-    .toEqual([{ team_id: team.id, status: "granted" }, { team_id: other.id, status: "granted" }]);
+  expect(await (await lookup()).json()).toMatchObject({ teamName: other.name, confirmedAt: new Date(2).toISOString() });
   expect(q.query("SELECT content_hash, deleted_at FROM message_refs").get()).toEqual({ content_hash: "h1", deleted_at: null });
-  // Taking a consented student out of every team stays refused: the consent needs a team until consent is per course.
-  expect(await errorOf(await call(`/teams/${other.id}/members/${student.id}`, cookie, { method: "DELETE" }))).toEqual({ status: 409, code: "CONFLICT" });
+  expect((await call(`/teams/${other.id}/members/${student.id}`, cookie, { method: "DELETE" })).status).toBe(200);
+  expect(await (await lookup()).json()).toMatchObject({ teamName: null, confirmedAt: new Date(2).toISOString() });
+  expect(await (await call(`/teams/${other.id}/consents`, cookie)).json()).toEqual({ consents: [] });
+  expect(await (await call(`/courses/${team.courseId}/consents`, cookie)).json()).toMatchObject({
+    consents: [{ courseId: team.courseId, studentId: student.id, teamId: null, studentConfirmedAt: new Date(2).toISOString() }],
+  });
+  expect((await call(`/teams/${other.id}/members/${student.id}`, cookie, { method: "PUT", body: { workspaceId: WORKSPACE.id } })).status).toBe(200);
+  expect(q.query("SELECT * FROM consent_history ORDER BY id").all()).toEqual(history);
+  expect(q.query("SELECT * FROM consent_confirmations").get()).toEqual(confirmation);
   q.run("UPDATE teams SET collection_status = 'active' WHERE id = ?", [other.id]);
   q.run("INSERT INTO collection_windows (team_id, started_at) VALUES (?, 2)", [other.id]);
   q.run(`INSERT INTO message_refs (channel_id, slack_ts, team_id, user_id, revision, content_hash, source, first_seen_at, updated_at)
@@ -374,7 +385,8 @@ test("moving a consented student carries the consent and its confirmation; the o
   });
   expect(withdrawn.status).toBe(200);
   expect(await withdrawn.json()).toMatchObject({ teamId: other.id, status: "withdrawn" });
-  expect(q.query("SELECT team_id, status FROM consents").all()).toEqual([{ team_id: other.id, status: "withdrawn" }]);
+  expect(q.query("SELECT course_id, status FROM consents").all()).toEqual([{ course_id: team.courseId, status: "withdrawn" }]);
+  expect((await lookup()).status).toBe(404);
   expect(q.query("SELECT user_id, content_hash, deleted_at FROM message_refs ORDER BY slack_ts").all()).toEqual([
     { user_id: null, content_hash: null, deleted_at: clock }, { user_id: null, content_hash: null, deleted_at: clock },
   ]);

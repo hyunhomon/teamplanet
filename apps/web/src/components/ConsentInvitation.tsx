@@ -2,8 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import qrcode from "qrcode-generator";
 import { consentConfirmationIssueResponseSchema, consentTokenSchema } from "@teamplanet/contracts";
 
-export default function ConsentInvitation({ teamId, studentId, studentName, disabled }: {
-  teamId: string; studentId: string; studentName: string; disabled: boolean;
+export default function ConsentInvitation({ courseId, studentId, studentName, disabled }: {
+  courseId: string; studentId: string; studentName: string; disabled: boolean;
 }) {
   const [invitation, setInvitation] = useState<{ url: string; image: string; expiresAt: string } | null>(null);
   const [error, setError] = useState("");
@@ -19,7 +19,7 @@ export default function ConsentInvitation({ teamId, studentId, studentName, disa
     const controller = request.current = new AbortController();
     const timer = setTimeout(() => controller.abort(), 12_000);
     try {
-      const response = await fetch(`/v1/teams/${teamId}/consents/${studentId}/confirmation`, {
+      const response = await fetch(`/v1/courses/${courseId}/consents/${studentId}/confirmation`, {
         method: "POST", credentials: "same-origin", cache: "no-store", signal: controller.signal, headers: { Accept: "application/json" },
       });
       const parsed = consentConfirmationIssueResponseSchema.safeParse(await response.json());

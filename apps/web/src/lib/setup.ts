@@ -146,10 +146,11 @@ export class SetupController {
     const teamId = teams.some(t => t.id === this.state.teamId) ? this.state.teamId : teams[0]?.id ?? "";
     const common = { ...detail, connection, courses: courseList.courses, teams, courseId, teamId };
     if (!courseId) return common;
-    const [students, pilot, rubric] = await Promise.all([
+    const [students, pilot, rubric, courseConsentList] = await Promise.all([
       this.request(`courses/${courseId}/students`, studentListResponseSchema, signal),
       this.request(`courses/${courseId}/pilot`, coursePilotResponseSchema, signal),
       this.request(`courses/${courseId}/rubric`, courseRubricResponseSchema, signal),
+      this.request(`courses/${courseId}/consents`, consentListResponseSchema, signal),
     ]);
     if (pilot.courseId !== courseId || rubric.courseId !== courseId || students.students.some(s => s.courseId !== courseId)) throw new SetupFailure("INVALID_RESPONSE");
     const [memberLists, slackUsers] = await Promise.all([
@@ -159,28 +160,27 @@ export class SetupController {
     ]);
     const courseMembers = memberLists.flatMap(list => list.members);
     if (courseMembers.some(m => m.courseId !== courseId || !teams.some(t => t.id === m.teamId))) throw new SetupFailure("INVALID_RESPONSE");
-    const loaded = { ...common, students: students.students, pilot, rubric, courseMembers, slackUsers };
+    const courseConsents = courseConsentList.consents;
+    if (courseConsents.some(c => c.courseId !== courseId || !students.students.some(s => s.id === c.studentId)
+      || (c.teamId !== null && !teams.some(t => t.id === c.teamId)))) throw new SetupFailure("INVALID_RESPONSE");
+    const loaded = { ...common, students: students.students, pilot, rubric, courseMembers, slackUsers, courseConsents };
     if (!teamId) return loaded;
     const members = { members: courseMembers.filter(m => m.teamId === teamId) };
-    // Consents of every team: placement keeps students with a record in place, and the participants view lists them all.
     // Channel state (a Slack call per team) is read for all teams only in the participants view.
     const read = this.participants ? teams : teams.filter(t => t.id === teamId);
-    const [consentLists, memberships, collection] = await Promise.all([
-      Promise.all(teams.map(t => this.request(`teams/${t.id}/consents`, consentListResponseSchema, signal))),
+    const [memberships, collection] = await Promise.all([
       Promise.all(read.map(t => this.request(`teams/${t.id}/membership`, teamMembershipSchema, signal))),
       this.request(`teams/${teamId}/collection`, collectionStatusResponseSchema, signal),
     ]);
     // A schema-valid response for a different resource must never enable this team's controls.
-    if (consentLists.some((list, i) => list.consents.some(c => c.teamId !== teams[i]!.id))
-      || memberships.some((m, i) => m.teamId !== read[i]!.id)) throw new SetupFailure("INVALID_RESPONSE");
-    const consents = { consents: consentLists.flatMap(list => list.consents).filter(c => c.teamId === teamId) };
+    if (memberships.some((m, i) => m.teamId !== read[i]!.id)) throw new SetupFailure("INVALID_RESPONSE");
+    const consents = courseConsents.filter(c => members.members.some(member => member.studentId === c.studentId));
     const membership = memberships.find(m => m.teamId === teamId)!;
     if (pilot.courseId !== courseId || membership.teamId !== teamId || collection.teamId !== teamId
       || students.students.some(s => s.courseId !== courseId)
-      || members.members.some(m => m.teamId !== teamId || m.courseId !== courseId)
-      || consents.consents.some(c => c.teamId !== teamId)) throw new SetupFailure("INVALID_RESPONSE");
-    return { ...loaded, members: members.members, consents: consents.consents, membership, collection,
-      courseConsents: consentLists.flatMap(list => list.consents), ...(this.participants ? { courseMemberships: memberships } : {}) };
+      || members.members.some(m => m.teamId !== teamId || m.courseId !== courseId)) throw new SetupFailure("INVALID_RESPONSE");
+    return { ...loaded, members: members.members, consents, membership, collection,
+      ...(this.participants ? { courseMemberships: memberships } : {}) };
   }
 
   private async perform(action?: (signal: AbortSignal) => Promise<string>) {
@@ -240,7 +240,7 @@ export class SetupController {
     });
   }
   /**
-   * Saves placement changes: `to` places the student (the server moves it out of its old team, consent included);
+   * Saves placement changes: `to` places the student (the server moves it out of its old team);
    * `from` alone takes it out of that team.
    * No Slack account is needed (that is linked separately with linkSlack).
    */
@@ -272,15 +272,16 @@ export class SetupController {
    * Records "paper consent received" for many students at once, on the course's approved form version.
    * The reference only says it was a bulk record; it carries no personal data.
    */
-  recordConsents(items: { teamId: string; studentId: string }[]) {
+  recordConsents(studentIds: string[]) {
+    const { courseId } = this.state;
     const version = this.state.pilot?.consentVersion;
     const evidenceRef = `일괄 기록 ${new Date(this.clock()).toISOString().slice(0, 10)}`;
     return this.perform(async signal => {
-      for (let i = 0; i < items.length; i += 5) {
-        await Promise.all(items.slice(i, i + 5).map(({ teamId, studentId }) =>
-          this.request(`teams/${teamId}/consents/${studentId}`, consentSchema, signal, "PUT", { status: "granted", version, evidenceRef })));
+      for (let i = 0; i < studentIds.length; i += 5) {
+        await Promise.all(studentIds.slice(i, i + 5).map(studentId =>
+          this.request(`courses/${courseId}/consents/${studentId}`, consentSchema, signal, "PUT", { status: "granted", version, evidenceRef })));
       }
-      return `학생 ${items.length}명의 동의서 받음을 기록했습니다.`;
+      return `학생 ${studentIds.length}명의 동의서 받음을 기록했습니다.`;
     });
   }
   /**
@@ -451,7 +452,7 @@ export function activationReasons(state: SetupState, now = Date.now()) {
   if (!state.pilot?.startsAt) reasons.push("실제 수업 시작일을 설정하세요.");
   if (!state.pilot?.policyApproved || !state.pilot.endsAt || Date.parse(state.pilot.endsAt) <= now) reasons.push("승인된 동의서와 미래의 수업 종료일이 필요합니다.");
   if (!state.membership?.complete) reasons.push("봇·학생 참여 또는 미매핑 계정을 확인하세요.");
-  if (state.consents.some(c => !state.members.some(m => m.studentId === c.studentId))) reasons.push("오프라인 참가자의 Slack 매핑을 완료하세요.");
+  if (state.members.some(m => !m.slackUserId)) reasons.push("팀 참가자의 Slack 계정을 연결하세요.");
   if (!state.members.length || state.members.some(m => !state.consents.some(c => c.studentId === m.studentId
     && c.status === "granted" && c.version === state.pilot?.consentVersion && c.studentConfirmedAt))) reasons.push("참가자 전원의 오프라인 동의와 학생 재확인이 필요합니다.");
   return reasons;

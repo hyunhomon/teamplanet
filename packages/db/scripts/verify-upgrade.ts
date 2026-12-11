@@ -84,13 +84,25 @@ for (const m of f.members) {
 const ownershipSeed = join(runDir, "ownership-seed.sql");
 writeFileSync(ownershipSeed, sql.join("\n"));
 await wrangler(["d1", "execute", "DB", "--file", ownershipSeed, "--json"]);
+const member = f.members[0]!;
+await query(`INSERT INTO consents (team_id, student_id, status, version, recorded_at)
+  VALUES (${quote(member.teamId)}, ${quote(member.studentId)}, 'granted', 'synthetic-v1', 5001);`);
+const [[grant]] = await query(`SELECT id FROM consent_history WHERE student_id = ${quote(member.studentId)};`);
+await query(`INSERT INTO consent_evidence VALUES (${Number(grant?.id)}, ${quote(f.professors[0]!.id)}, 'synthetic-form');
+  INSERT INTO consent_confirmations (token_hash, team_id, student_id, version, issued_by_professor_id, created_at, expires_at, confirmed_at, consent_history_id)
+  VALUES ('synthetic-legacy-qr', ${quote(member.teamId)}, ${quote(member.studentId)}, 'synthetic-v1', ${quote(f.professors[0]!.id)}, 5002, 9000, 5003, ${Number(grant?.id)});`);
 const oldMemberships = await query("SELECT * FROM team_members ORDER BY team_id, student_id;");
-const oldHistory = await query("SELECT * FROM consent_history ORDER BY id;");
+const auditSql = "SELECT id, team_id, student_id, status, version, recorded_at FROM consent_history ORDER BY id;";
+const oldHistory = await query(auditSql);
 configure(migrationsDir);
 await apply();
 deepStrictEqual(await query("SELECT * FROM team_members ORDER BY team_id, student_id;"), oldMemberships);
-deepStrictEqual(await query("SELECT * FROM consent_history ORDER BY id;"), oldHistory);
-const member = f.members[0]!;
+deepStrictEqual(await query(auditSql), oldHistory);
+deepStrictEqual(await query(`SELECT cs.course_id, cs.history_id, k.confirmed_at, e.evidence_ref FROM consents cs
+  JOIN consent_confirmations k ON k.course_id = cs.course_id AND k.student_id = cs.student_id AND k.consent_history_id = cs.history_id
+  JOIN consent_evidence e ON e.history_id = cs.history_id WHERE k.token_hash = 'synthetic-legacy-qr';`),
+[[{ course_id: member.courseId, history_id: grant!.id, confirmed_at: 5003, evidence_ref: "synthetic-form" }]]);
+deepStrictEqual(await query("SELECT count(*) AS count FROM legacy_team_consents;"), [[{ count: 2 }]]);
 await query(`INSERT INTO teams (id, workspace_id, channel_id, name, course_id)
   VALUES ('upgrade-second-team', 'legacy-workspace', 'CSYNTHUPGRADE', '다른 팀', ${quote(member.courseId)});`);
 await rejects(query(`INSERT INTO team_members (team_id, student_id, course_id, workspace_id)
@@ -108,5 +120,5 @@ await apply(); // Idempotent migration tracking must not duplicate audit trigger
 deepStrictEqual(await query(`SELECT rubric_version, selected_competencies_json FROM course_rubric_settings WHERE course_id = ${rubricCourseId};`), [[
   { rubric_version: "communication-v1", selected_competencies_json: '["clarity"]' },
 ]]);
-deepStrictEqual(await query("SELECT count(*) AS count FROM consent_history;"), [[{ count: 4 }]]);
+deepStrictEqual(await query("SELECT count(*) AS count FROM consent_history;"), [[{ count: 5 }]]);
 console.log("PASS: local D1 legacy upgrade, evaluation and consent history preservation, one team per course, two-professor ownership, FK check and repeated migration.");

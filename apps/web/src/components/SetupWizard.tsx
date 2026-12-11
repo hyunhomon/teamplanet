@@ -401,7 +401,7 @@ const teamColor = (state: SetupState, teamId: string) => {
 /**
  * Every student at once: choose a team, then click names (or drag a name onto a team), then save. With a team chosen,
  * a student without a team joins it, a student of another team moves to it, and the team's own student leaves it.
- * A student with a consent record or in a collecting team stays put (the server refuses too).
+ * Placement changes preserve course consent and student reconfirmation.
  * No Slack account is needed here; that is linked in its own section.
  */
 const OUT = "out";
@@ -411,17 +411,12 @@ function StudentPlacement({ state, controller, disabled }: SetupProps) {
   const [pending, setPending] = useState<Record<string, string>>({});
   const placedIn = new Map(state.courseMembers.map(member => [member.studentId, member.teamId]));
   const teamName = (teamId: string) => state.teams.find(team => team.id === teamId)?.name ?? "";
-  // Moving is always possible (the consent moves along); taking a student out is not once a record hangs on it.
-  const locked = (studentId: string) => {
-    const placed = placedIn.get(studentId);
-    return !!placed && (!!consentOf(state, placed, studentId) || state.teams.find(team => team.id === placed)?.collectionStatus !== "inactive");
-  };
+
   const queued = state.students.filter(student => pending[student.id]);
   const unplaced = state.students.filter(student => pending[student.id] === OUT || !placedIn.has(student.id) && !pending[student.id]).length;
   // Clicking with `teamId` chosen: its own student leaves (or stays, if already leaving), any other joins it (or not).
   const place = (studentId: string, teamId: string, toggle = true) => {
     const placed = placedIn.get(studentId);
-    if (placed === teamId && locked(studentId)) return;
     setPending(current => {
       const next = { ...current }, queued = next[studentId];
       if (placed === teamId) { if (queued || !toggle) delete next[studentId]; else next[studentId] = OUT; }
@@ -456,15 +451,15 @@ function StudentPlacement({ state, controller, disabled }: SetupProps) {
         })}
       </div>
       <p className="field-help" role="status">{active
-        ? `${teamName(active)} 선택됨: 팀 없는 학생은 넣고, 다른 팀 학생은 ${teamName(active)}으로 옮기고, ${teamName(active)} 학생은 뺍니다. 다시 누르면 취소, 끝나면 저장. 동의 기록이 있는 학생은 옮길 수만 있고 뺄 수는 없습니다(동의는 함께 옮겨집니다).`
+        ? `${teamName(active)} 선택됨: 팀 없는 학생은 넣고, 다른 팀 학생은 ${teamName(active)}으로 옮기고, ${teamName(active)} 학생은 뺍니다. 다시 누르면 취소, 끝나면 저장. 팀을 옮기거나 배치를 해제해도 동의 기록은 유지됩니다.`
         : `팀을 누른 뒤 학생 이름을 누르거나, 학생 이름을 팀으로 끌어다 놓으세요.${unplaced ? ` 아직 팀이 없는 학생 ${unplaced}명.` : ""}`}</p>
       <ul className="setup-student-grid" aria-label="학생 목록">
         {state.students.map(student => {
-          const placed = placedIn.get(student.id), target = pending[student.id], stuck = locked(student.id);
+          const placed = placedIn.get(student.id), target = pending[student.id];
           const team = target === OUT ? undefined : target ?? placed;
           const status = target === OUT ? `${teamName(placed!)}에서 빼기 · 저장 전`
             : target ? `${placed ? `${teamName(placed)} → ` : ""}${teamName(target)} · 저장 전`
-            : placed ? `${teamName(placed)}${stuck ? " · 동의 기록" : ""}` : "팀 없음";
+            : placed ? teamName(placed) : "팀 없음";
           return <li key={student.id}>
             <button type="button" className="setup-student-chip" style={team ? teamColor(state, team) : undefined}
               data-state={target ? "pending" : placed ? "placed" : "free"} aria-pressed={!!target}
@@ -529,16 +524,16 @@ function SlackLinks({ state, controller, disabled }: SetupProps) {
   );
 }
 
-const consentOf = (state: SetupState, teamId: string, studentId: string) => state.courseConsents.find(item => item.teamId === teamId && item.studentId === studentId);
-const hasPaper = (state: SetupState, teamId: string, studentId: string) => {
-  const consent = consentOf(state, teamId, studentId);
+const consentOf = (state: SetupState, studentId: string) => state.courseConsents.find(item => item.studentId === studentId);
+const hasPaper = (state: SetupState, studentId: string) => {
+  const consent = consentOf(state, studentId);
   return consent?.status === "granted" && consent.version === state.pilot?.consentVersion;
 };
 
-/** Consent steps of one placed student; consent and channel state come from the student's own team. */
+/** Paper consent and reconfirmation follow the course. Channel membership follows the current team. */
 function ParticipantSteps({ state, controller, disabled, team, student }: SetupProps & { team: Team; student: Student }) {
-  const paper = hasPaper(state, team.id, student.id);
-  const confirmed = paper && !!consentOf(state, team.id, student.id)?.studentConfirmedAt;
+  const paper = hasPaper(state, student.id);
+  const confirmed = paper && !!consentOf(state, student.id)?.studentConfirmedAt;
   const inChannel = !!state.courseMemberships.find(item => item.teamId === team.id)?.members.find(item => item.studentId === student.id)?.inChannel;
   return <>
     <div className="setup-participant-status">
@@ -548,7 +543,7 @@ function ParticipantSteps({ state, controller, disabled, team, student }: SetupP
     </div>
     <div className="setup-participant-work">
       {!paper ? <p className="field-help">동의서 받음 처리를 기다립니다.</p>
-      : !confirmed ? <ConsentInvitation teamId={team.id} studentId={student.id} studentName={student.displayName} disabled={disabled} />
+      : !confirmed ? <ConsentInvitation courseId={state.courseId} studentId={student.id} studentName={student.displayName} disabled={disabled} />
       : !inChannel && !state.courseMembers.find(member => member.studentId === student.id)?.slackUserId ? <p className="field-help">채널에 초대하려면 <WorkspaceLink className="text-link" href={`${workspaceHref("setup", state)}#slack-links-title`}>수업 관리</WorkspaceLink>에서 Slack 계정을 연결하세요.</p>
       : !inChannel ? <Button variant="secondary" disabled={disabled} onClick={() => void controller.mutate(`teams/${team.id}/invite`, inviteTeamResponseSchema, { studentId: student.id }, "POST", result => result.status === "manual_invite_required" ? "자동 초대가 불가능합니다. Slack 관리자가 해당 학생을 직접 초대하고 새로고침하세요." : result.status === "already_member" ? "이미 채널에 참여한 학생입니다." : "초대했습니다. 새로고침해 채널 참여를 확인하세요.")}>공식 채널 초대</Button>
       : <p className="form-notice">모든 단계를 마쳤습니다.</p>}
@@ -558,8 +553,8 @@ function ParticipantSteps({ state, controller, disabled, team, student }: SetupP
 
 /** The three steps as boxes, each with how many placed students finished it; the first unfinished one is marked. */
 function ConsentSteps({ state, placed }: { state: SetupState; placed: { team: Team; student: Student }[] }) {
-  const paper = placed.filter(({ team, student }) => hasPaper(state, team.id, student.id));
-  const confirmed = paper.filter(({ team, student }) => !!consentOf(state, team.id, student.id)?.studentConfirmedAt);
+  const paper = placed.filter(({ student }) => hasPaper(state, student.id));
+  const confirmed = paper.filter(({ student }) => !!consentOf(state, student.id)?.studentConfirmedAt);
   const joined = placed.filter(({ team, student }) => !!state.courseMemberships.find(item => item.teamId === team.id)?.members.find(item => item.studentId === student.id)?.inChannel);
   const steps = [
     { title: "종이 동의 기록", help: "받은 동의서를 아래에서 한 번에 기록", done: paper.length },
@@ -586,8 +581,8 @@ function ConsentList({ state, controller, disabled, current }: SetupProps & { cu
     .filter(student => state.courseMembers.some(member => member.studentId === student.id && member.teamId === team.id))
     .map(student => ({ team, student })));
   const unplaced = state.students.filter(student => !state.courseMembers.some(member => member.studentId === student.id)).length;
-  const waiting = placed.filter(({ team, student }) => !hasPaper(state, team.id, student.id));
-  const record = () => void controller.recordConsents(waiting.map(({ team, student }) => ({ teamId: team.id, studentId: student.id }))).then(() => setConfirming(false));
+  const waiting = placed.filter(({ student }) => !hasPaper(state, student.id));
+  const record = () => void controller.recordConsents(waiting.map(({ student }) => student.id)).then(() => setConfirming(false));
   return (
     <section className={taskClass(current)} aria-current={current ? "step" : undefined} aria-labelledby="participants-title">
       <h2 id="participants-title" tabIndex={-1}>학생 <span className="setup-count">{placed.length}명</span></h2>
@@ -604,7 +599,7 @@ function ConsentList({ state, controller, disabled, current }: SetupProps & { cu
             {!state.pilot?.policyApproved && <p className="field-help">수업 관리에서 승인된 동의서 버전을 먼저 저장하세요.</p>}
             <Button disabled={disabled || !state.pilot?.policyApproved} onClick={() => setConfirming(true)}>동의서 받음 일괄 처리 ({waiting.length}명)</Button>
           </div>)}
-      {unplaced > 0 && <p className="field-help">팀에 배치되지 않은 학생 {unplaced}명은 <WorkspaceLink className="text-link" href={`${workspaceHref("setup", state)}#students-title`}>수업 관리</WorkspaceLink>에서 배치한 뒤 동의를 기록할 수 있습니다.</p>}
+      {unplaced > 0 && <p className="field-help">팀에 배치되지 않은 학생 {unplaced}명은 <WorkspaceLink className="text-link" href={`${workspaceHref("setup", state)}#students-title`}>수업 관리</WorkspaceLink>에서 배치할 수 있습니다. 기존 동의와 재확인은 유지됩니다.</p>}
       {!state.students.length && !state.busy && <p>아직 학생이 없습니다. <WorkspaceLink className="text-link" href={`${workspaceHref("setup", state)}#students-title`}>수업 관리</WorkspaceLink>에서 학생을 추가하세요.</p>}
       <ul className="setup-roster">
         {placed.map(({ team, student }) => <li key={student.id} className="setup-roster-row">
@@ -649,9 +644,9 @@ function Participants({ state, controller, disabled, now }: SetupProps & { now: 
   const unfinished = state.students.some(student => {
     const member = state.courseMembers.find(item => item.studentId === student.id);
     if (!member) return false;
-    const consent = consentOf(state, member.teamId, student.id);
+    const consent = consentOf(state, student.id);
     const inChannel = state.courseMemberships.find(item => item.teamId === member.teamId)?.members.find(item => item.studentId === student.id)?.inChannel;
-    return !hasPaper(state, member.teamId, student.id) || !consent?.studentConfirmedAt || !inChannel;
+    return !hasPaper(state, student.id) || !consent?.studentConfirmedAt || !inChannel;
   });
   const current = state.busy ? "" : unfinished ? "consent" : team && state.collection?.collectionStatus !== "active" ? "activate" : "";
   useArrival(current);

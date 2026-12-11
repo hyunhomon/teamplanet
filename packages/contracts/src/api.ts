@@ -76,7 +76,7 @@ export const setConsentSchema = z.strictObject({
   evidenceRef: z.string().trim().min(1).max(100).optional(),
 });
 export const consentSchema = z.strictObject({
-  teamId: teamIdSchema, studentId: studentIdSchema, status: consentStatusSchema,
+  courseId: courseIdSchema, teamId: teamIdSchema.nullable(), studentId: studentIdSchema, status: consentStatusSchema,
   version: versionSchema, recordedAt: dateTimeSchema,
   // #8: when the student re-confirmed this grant through their QR link; null until then.
   studentConfirmedAt: dateTimeSchema.nullable().optional(),
@@ -92,7 +92,7 @@ export const consentTokenSchema = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
 export const consentConfirmationIssueResponseSchema = z.strictObject({ confirmationUrl: z.url(), expiresAt: dateTimeSchema });
 export const consentConfirmationLookupSchema = z.strictObject({ token: consentTokenSchema });
 export const consentConfirmationLookupResponseSchema = z.strictObject({
-  courseName: nameSchema, teamName: nameSchema, studentDisplayName: nameSchema, version: versionSchema,
+  courseName: nameSchema, teamName: nameSchema.nullable(), studentDisplayName: nameSchema, version: versionSchema,
   professorEmail: emailSchema,
   expiresAt: dateTimeSchema, confirmedAt: dateTimeSchema.nullable(),
 });

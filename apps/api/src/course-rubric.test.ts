@@ -78,7 +78,8 @@ test("updating settings does not overwrite existing run/assessment data or conse
   const cookie = await login();
   db.sqlite.run("INSERT INTO analysis_runs (id, team_id, from_ts, to_ts, status, created_by, stage_metadata_json) VALUES ('legacy-run', 'legacy-team', 'a', 'b', 'finalized', ?, '{\"selectedCompetencies\":[\"clarity\"]}')", [professors[0]!.id]);
   db.sqlite.run(`INSERT INTO assessments VALUES ('legacy-assessment', 'legacy-run', 'legacy-student', 'clarity', 'insufficient_evidence', 'synthetic assessment', '[]', '[]', '["synthetic limitation"]', 1, 'low', '{"reviewed":true}')`);
-  db.sqlite.run("INSERT INTO consents VALUES ('legacy-team', 'legacy-student', 'granted', 'synthetic-policy', 0)");
+  db.sqlite.run("INSERT INTO students VALUES ('legacy-student', ?, '합성 학생', 0)", [courses[0]!.id]);
+  db.sqlite.run("INSERT INTO consents (course_id, student_id, status, version, recorded_at) VALUES (?, 'legacy-student', 'granted', 'synthetic-policy', 0)", [courses[0]!.id]);
   const before = ["assessments", "analysis_runs", "consent_history"].map(table => db.sqlite.query(`SELECT * FROM ${table}`).all());
   await call(target(), "PUT", selection, cookie);
   now += 1000;
@@ -87,7 +88,7 @@ test("updating settings does not overwrite existing run/assessment data or conse
   expect(count()).toBe(1);
   expect(courseRubricResponseSchema.parse(await (await call(target(), "GET", undefined, cookie)).json()).selection).toEqual(next);
   expect(["assessments", "analysis_runs", "consent_history"].map(table => db.sqlite.query(`SELECT * FROM ${table}`).all())).toEqual(before);
-  db.sqlite.run("UPDATE consents SET status = 'withdrawn', recorded_at = 1 WHERE team_id = 'legacy-team'");
+  db.sqlite.run("UPDATE consents SET status = 'withdrawn', recorded_at = 1 WHERE student_id = 'legacy-student'");
   expect((db.sqlite.query("SELECT count(*) AS n FROM consent_history").get() as { n: number }).n).toBe(2);
   expect(db.sqlite.query("SELECT * FROM sqlite_master WHERE type='trigger' AND name LIKE 'consents_%'").all().length).toBeGreaterThan(0);
 });

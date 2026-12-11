@@ -162,10 +162,12 @@ export function teamRoutes(now: () => number, send: SlackFetch) {
       return notFound(context);
     }
     const used = team.collection_status !== "inactive" || await db.prepare(`SELECT 1 WHERE
-      EXISTS (SELECT 1 FROM team_members WHERE team_id = ?1) OR EXISTS (SELECT 1 FROM consents WHERE team_id = ?1)
+      EXISTS (SELECT 1 FROM team_members WHERE team_id = ?1)
       OR EXISTS (SELECT 1 FROM consent_history WHERE team_id = ?1) OR EXISTS (SELECT 1 FROM consent_confirmations WHERE team_id = ?1)
+      OR EXISTS (SELECT 1 FROM inquiries WHERE team_id = ?1) OR EXISTS (SELECT 1 FROM inquiry_tickets WHERE team_id = ?1)
+      OR EXISTS (SELECT 1 FROM inquiry_effects WHERE team_id = ?1)
       OR EXISTS (SELECT 1 FROM collection_windows WHERE team_id = ?1)`).bind(teamId).first();
-    if (used) return apiError(context, "CONFLICT", "학생이 배정됐거나 동의·수집 기록이 있는 팀은 지울 수 없습니다.");
+    if (used) return apiError(context, "CONFLICT", "학생이 배정됐거나 동의·문의·수집 기록이 있는 팀은 지울 수 없습니다.");
     await db.batch([
       // team_data_init made this version row with the team; an unused team's row has nothing to keep.
       db.prepare("DELETE FROM team_data_versions WHERE team_id = ?").bind(teamId),
@@ -227,17 +229,7 @@ export function teamRoutes(now: () => number, send: SlackFetch) {
     // A student is in one team per course, so placing a student of another team moves it (teams change mid-project).
     const from = await db.prepare("SELECT team_id FROM team_members WHERE student_id = ? AND course_id = ? AND team_id <> ?")
       .bind(studentId, team.course_id, teamId).first<{ team_id: string }>();
-    // The consent moves with the student: per ADR-0002 it belongs to the course, not the team. An UPDATE, not a
-    // DELETE: the audit trigger records the grant under the new team, and the old team's collected messages stay
-    // (a deleted consent row counts as a withdrawal and erases them). The confirmation of the current grant follows
-    // it, so the student need not re-confirm. ponytail: consent rows are keyed by team until the normalization issue.
-    const move = from ? [
-      db.prepare("UPDATE consents SET team_id = ?1 WHERE team_id = ?2 AND student_id = ?3").bind(teamId, from.team_id, studentId),
-      db.prepare(`UPDATE consent_confirmations SET team_id = ?1, consent_history_id = (SELECT MAX(id) FROM consent_history WHERE team_id = ?1 AND student_id = ?3)
-        WHERE team_id = ?2 AND student_id = ?3 AND consent_history_id = (SELECT MAX(id) FROM consent_history WHERE team_id = ?2 AND student_id = ?3)
-          AND EXISTS (SELECT 1 FROM consents WHERE team_id = ?1 AND student_id = ?3)`).bind(teamId, from.team_id, studentId),
-      db.prepare("DELETE FROM team_members WHERE team_id = ? AND student_id = ?").bind(from.team_id, studentId),
-    ] : [];
+    const move = from ? [db.prepare("DELETE FROM team_members WHERE team_id = ? AND student_id = ?").bind(from.team_id, studentId)] : [];
     try {
       await db.batch([
         ...link,
@@ -257,10 +249,7 @@ export function teamRoutes(now: () => number, send: SlackFetch) {
     return context.json({ teamId, studentId, courseId: team.course_id, workspaceId, slackUserId: mapped?.slack_user_id ?? null } satisfies TeamMember, 200);
   });
 
-  /**
-   * Takes a student out of a team placed by mistake (to move one, PUT it into the new team). Only while nothing hangs on the placement:
-   * the team never collected, and this student has no consent, QR or inquiry record in it.
-   */
+  // Unassigning changes membership only. Course consent, QR and historical references remain.
   routes.delete("/teams/:teamId/members/:studentId", async context => {
     const path = teamStudentParamsSchema.safeParse({ teamId: context.req.param("teamId"), studentId: context.req.param("studentId") });
     if (!path.success) return apiError(context, "VALIDATION_ERROR", "요청 형식을 확인하세요.");
@@ -272,19 +261,10 @@ export function teamRoutes(now: () => number, send: SlackFetch) {
       await audit(context, { action: "team.member_remove", targetType: "student", targetId: studentId, result: "denied" }, now).run();
       return notFound(context);
     }
-    // The same check guards the DELETE itself, so a record written in between still keeps the placement.
-    const recorded = `(SELECT collection_status FROM teams WHERE id = ?1) <> 'inactive'
-      OR EXISTS (SELECT 1 FROM collection_windows WHERE team_id = ?1)
-      OR EXISTS (SELECT 1 FROM consents WHERE team_id = ?1 AND student_id = ?2) OR EXISTS (SELECT 1 FROM consent_history WHERE team_id = ?1 AND student_id = ?2)
-      OR EXISTS (SELECT 1 FROM consent_confirmations WHERE team_id = ?1 AND student_id = ?2) OR EXISTS (SELECT 1 FROM inquiries WHERE team_id = ?1 AND student_id = ?2)
-      OR EXISTS (SELECT 1 FROM inquiry_tickets WHERE team_id = ?1 AND student_id = ?2) OR EXISTS (SELECT 1 FROM inquiry_effects WHERE team_id = ?1 AND student_id = ?2)`;
-    const [removed] = await db.batch([
-      db.prepare(`DELETE FROM team_members WHERE team_id = ?1 AND student_id = ?2 AND NOT (${recorded})`).bind(teamId, studentId),
+    await db.batch([
+      db.prepare("DELETE FROM team_members WHERE team_id = ? AND student_id = ?").bind(teamId, studentId),
+      audit(context, { action: "team.member_remove", targetType: "student", targetId: studentId, result: "succeeded" }, now),
     ]);
-    if (!removed!.meta.changes && await db.prepare("SELECT 1 FROM team_members WHERE team_id = ? AND student_id = ?").bind(teamId, studentId).first()) {
-      return apiError(context, "CONFLICT", "동의·수집 기록이 있는 학생은 팀에서 뺄 수 없습니다.");
-    }
-    await audit(context, { action: "team.member_remove", targetType: "student", targetId: studentId, result: "succeeded" }, now).run();
     return context.json({ teamId, studentId, removed: true } satisfies RemoveTeamMemberResponse, 200);
   });
 

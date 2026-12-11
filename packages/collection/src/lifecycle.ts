@@ -67,6 +67,24 @@ export async function requestErasure(db: D1Database, teamId: string, reason: "re
   ]);
   return db.prepare("SELECT * FROM data_erasure_jobs WHERE team_id = ?").bind(teamId).first();
 }
+// Course grants are shared across teams. Keep them until the last team is purged.
+const noUnpurgedTeams = `NOT EXISTS (
+  SELECT 1 FROM teams t LEFT JOIN team_data_versions v ON v.team_id = t.id
+  WHERE t.course_id = c.id AND v.purged_at IS NULL)`;
+
+function purgeCourseConsents(db: D1Database, courses: string, ...args: (string | number)[]) {
+  return [
+    db.prepare(`DELETE FROM audit_events WHERE target_type = 'student'
+      AND target_id IN (SELECT id FROM students WHERE course_id IN (${courses}))`).bind(...args),
+    db.prepare(`DELETE FROM consent_confirmations WHERE course_id IN (${courses})
+      OR consent_history_id IN (SELECT id FROM consent_history WHERE course_id IN (${courses}))`).bind(...args, ...args),
+    db.prepare(`DELETE FROM consents WHERE course_id IN (${courses})`).bind(...args),
+    db.prepare(`DELETE FROM consent_evidence WHERE history_id IN
+      (SELECT id FROM consent_history WHERE course_id IN (${courses}))`).bind(...args),
+    db.prepare(`DELETE FROM consent_history WHERE course_id IN (${courses})`).bind(...args),
+  ];
+}
+
 /** Purge batches are transactional; a failed attempt retains blocked status and a fixed failure code. */
 export async function purgeTeam(db: D1Database, teamId: string, now: number) {
   const job = await db.prepare(`UPDATE data_erasure_jobs SET status = 'processing', attempts = attempts + 1, next_attempt_at = ?
@@ -86,18 +104,20 @@ export async function purgeTeam(db: D1Database, teamId: string, now: number) {
     writes.push(db.prepare(`DELETE FROM queue_jobs WHERE job_key IN (${jobKeys})`).bind(...jobArgs));
     // Remove related audit records before referenced evidence/run rows disappear.
     writes.push(db.prepare(`DELETE FROM audit_events WHERE target_id = ? OR target_id IN (${runIds})
-      OR target_id IN (SELECT id FROM evidence_events WHERE run_id IN (${runIds}))
-      OR target_id IN (SELECT own.student_id FROM team_members own WHERE own.team_id = ?
-        AND NOT EXISTS (SELECT 1 FROM team_members other JOIN team_data_versions v ON v.team_id = other.team_id
-          WHERE other.student_id = own.student_id AND other.team_id <> own.team_id AND v.purged_at IS NULL))`)
-      .bind(teamId, teamId, teamId, teamId));
+      OR target_id IN (SELECT id FROM evidence_events WHERE run_id IN (${runIds}))`)
+      .bind(teamId, teamId, teamId));
     for (const table of ["professor_finalizations", "analysis_outputs", "analysis_calls", "analysis_stage_results", "analysis_chunks", "analysis_sources", "analysis_specs", "assessments", "evidence_events", "run_data_validity"]) writes.push(db.prepare(`DELETE FROM ${table} WHERE run_id IN (${runIds})`).bind(teamId));
     writes.push(db.prepare("DELETE FROM analysis_runs WHERE team_id = ?").bind(teamId));
     for (const table of ["image_refs", "message_refs", "messages", "slack_event_refs", "collection_coverage", "data_invalidations"]) writes.push(db.prepare(`DELETE FROM ${table} WHERE team_id = ?`).bind(teamId));
-    writes.push(db.prepare("DELETE FROM consent_evidence WHERE history_id IN (SELECT id FROM consent_history WHERE team_id = ?)").bind(teamId));
-    for (const table of ["consent_confirmations", "consents", "consent_history", "collection_windows"]) writes.push(db.prepare(`DELETE FROM ${table} WHERE team_id = ?`).bind(teamId));
+    writes.push(db.prepare(`DELETE FROM consent_confirmations WHERE (course_id IS NULL AND team_id = ?)
+      OR consent_history_id IN (SELECT id FROM consent_history WHERE course_id IS NULL AND team_id = ?)`).bind(teamId, teamId));
+    writes.push(db.prepare("DELETE FROM consent_evidence WHERE history_id IN (SELECT id FROM consent_history WHERE course_id IS NULL AND team_id = ?)").bind(teamId));
+    writes.push(db.prepare("DELETE FROM consent_history WHERE course_id IS NULL AND team_id = ?").bind(teamId));
+    for (const table of ["legacy_team_consents", "collection_windows"]) writes.push(db.prepare(`DELETE FROM ${table} WHERE team_id = ?`).bind(teamId));
     writes.push(db.prepare("DELETE FROM data_invalidations WHERE team_id = ?").bind(teamId));
     writes.push(db.prepare("UPDATE team_data_versions SET purged_at = ?, reason = 'purged', updated_at = ? WHERE team_id = ?").bind(now, now, teamId));
+    writes.push(...purgeCourseConsents(db, `SELECT c.id FROM courses c
+      WHERE c.id = (SELECT course_id FROM teams WHERE id = ?) AND ${noUnpurgedTeams}`, teamId));
     writes.push(db.prepare("UPDATE data_erasure_jobs SET status = 'completed', completed_at = ?, error_code = NULL WHERE team_id = ?").bind(now, teamId));
     await db.batch(writes);
     return true;
@@ -114,6 +134,9 @@ export async function sweepDataRetention(db: D1Database, now: number) {
   for (const team of results) await requestErasure(db, team.id, "retention", now);
   const due = await db.prepare("SELECT team_id FROM data_erasure_jobs WHERE status <> 'completed' AND attempts < 5 AND next_attempt_at <= ? LIMIT 50").bind(now).all<{ team_id: string }>();
   const settled = await Promise.allSettled(due.results.map(job => purgeTeam(db, job.team_id, now)));
+  // A course can have consent records before any teams exist.
+  await db.batch(purgeCourseConsents(db, `SELECT c.id FROM courses c
+    WHERE c.ends_at IS NOT NULL AND ${retentionDeadlineSql("c")} <= ? AND ${noUnpurgedTeams}`, now));
   // Receipts are not an exception to course-history retention. Keep only the team configuration's irreversible blocked/purged flag.
   await db.prepare(`DELETE FROM data_erasure_jobs WHERE status = 'completed' AND team_id IN (SELECT t.id FROM teams t JOIN courses c ON c.id = t.course_id
     WHERE c.ends_at IS NOT NULL AND ${retentionDeadlineSql("c")} <= ?)`).bind(now).run();
