@@ -351,6 +351,27 @@ test("moving a consented student carries the consent and its confirmation; the o
   expect(q.query("SELECT content_hash, deleted_at FROM message_refs").get()).toEqual({ content_hash: "h1", deleted_at: null });
   // Taking a consented student out of every team stays refused: the consent needs a team until consent is per course.
   expect(await errorOf(await call(`/teams/${other.id}/members/${student.id}`, cookie, { method: "DELETE" }))).toEqual({ status: 409, code: "CONFLICT" });
+  // A withdrawal in the new team also erases what the old team collected from the student.
+  q.run("UPDATE consents SET status = 'withdrawn', recorded_at = 3 WHERE team_id = ?", [other.id]);
+  expect(q.query("SELECT user_id, content_hash FROM message_refs").get()).toEqual({ user_id: null, content_hash: null });
+});
+
+test("two concurrent moves of one student leave it in exactly one team", async () => {
+  const cookie = await login(profA!.email);
+  const { team, student } = await teamWithStudent(cookie);
+  const b = teamSchema.parse(await (await designate(cookie, { channelId: "CSYNTHCH02", name: "2조" })).json());
+  const c = teamSchema.parse(await (await designate(cookie, { channelId: "CSYNTHCH03", name: "3조" })).json());
+  expect((await setMember(cookie, team.id, student.id)).status).toBe(200);
+  // Both requests read the student's old team before either writes: hold each batch until both are ready.
+  const batch = database.db.batch, held: (() => void)[] = [];
+  database.db.batch = (async (statements: Parameters<typeof batch>[0]) => {
+    await new Promise<void>(go => { held.push(go); if (held.length === 2) held.forEach(release => release()); });
+    return batch(statements);
+  }) as typeof batch;
+  const move = (to: string) => call(`/teams/${to}/members/${student.id}`, cookie, { method: "PUT", body: { workspaceId: WORKSPACE.id } });
+  const results = await Promise.all([move(b.id), move(c.id)]);
+  expect(results.map(r => r.status).sort()).toEqual([200, 409]);
+  expect(count("team_members")).toBe(1);
 });
 
 test("only an unused team of one's own course can be deleted; a team with a student stays, and the delete is audited", async () => {

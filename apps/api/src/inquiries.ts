@@ -112,11 +112,15 @@ export function inquiryRoutes(now: () => number) {
       THEN '1' ELSE 'inquiry_expired' END)`).bind(row.id, at, at),
       db.prepare("INSERT INTO inquiry_effects VALUES (?, ?, ?, ?, ?)").bind(row.id, row.team_id, row.student_id, input.data.kind, at)];
     if (input.data.kind === "withdrawal") {
+      // The student may have moved since asking: withdraw the consent in the team it sits in now (else its current
+      // team), not in the inquiry's team. The consent_data_update trigger also erases the earlier teams' messages.
+      const current = "COALESCE((SELECT team_id FROM consents WHERE student_id = ?2), (SELECT team_id FROM team_members WHERE student_id = ?2), ?1)";
+      const target = (await db.prepare(`SELECT ${current} AS id`).bind(row.team_id, row.student_id).first<{ id: string }>())!.id;
       writes.push(db.prepare(`INSERT INTO consents (team_id, student_id, status, version, recorded_at)
-        SELECT ?, ?, 'withdrawn', c.consent_version, ? FROM courses c WHERE c.id = ? AND c.consent_version IS NOT NULL
+        SELECT ${current}, ?2, 'withdrawn', c.consent_version, ?3 FROM courses c WHERE c.id = ?4 AND c.consent_version IS NOT NULL
         ON CONFLICT(team_id, student_id) DO UPDATE SET status = 'withdrawn', recorded_at = excluded.recorded_at WHERE consents.status <> 'withdrawn'`)
         .bind(row.team_id, row.student_id, at, row.course_id),
-        ...pauseTeam(db, row.team_id, "consent_changed", at));
+        ...pauseTeam(db, target, "consent_changed", at));
     } else writes.push(invalidateTeam(db, row.team_id, "inquiry_correction", at));
     writes.push(db.prepare("INSERT INTO audit_events (actor_professor_id, action, target_type, target_id, result, recorded_at) VALUES (?, ?, 'student', ?, 'succeeded', ?)")
       .bind(c.get("professor").id, `inquiry.${input.data.kind}`, row.student_id, at));

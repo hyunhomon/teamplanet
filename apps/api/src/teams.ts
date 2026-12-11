@@ -242,11 +242,14 @@ export function teamRoutes(now: () => number, send: SlackFetch) {
       await db.batch([
         ...link,
         ...move,
-        db.prepare("INSERT INTO team_members (team_id, student_id, course_id, workspace_id) VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING")
+        // Only a repeat of this placement is a no-op; a student already in another team of the course (a concurrent
+        // move read the same old team) violates team_members_course_student_unique and rolls the batch back.
+        db.prepare("INSERT INTO team_members (team_id, student_id, course_id, workspace_id) VALUES (?, ?, ?, ?) ON CONFLICT (team_id, student_id) DO NOTHING")
           .bind(teamId, studentId, team.course_id, workspaceId),
         audit(context, { action: "team.member_set", targetType: "student", targetId: studentId, result: "succeeded" }, now),
       ]);
     } catch (error) {
+      if (isUniqueViolation(error) && String(error).includes("team_members")) return apiError(context, "CONFLICT", "학생의 팀이 그사이 바뀌었습니다. 다시 조회하세요.");
       if (isUniqueViolation(error)) return apiError(context, "CONFLICT", "이 Slack 계정은 수업의 다른 학생에 연결되어 있습니다.");
       throw error;
     }
@@ -306,6 +309,7 @@ export function teamRoutes(now: () => number, send: SlackFetch) {
     try {
       await db.batch([...link, audit(context, { action: "student.slack_link", targetType: "student", targetId: studentId.data, result: "succeeded" }, now)]);
     } catch (error) {
+      if (isUniqueViolation(error) && String(error).includes("team_members")) return apiError(context, "CONFLICT", "학생의 팀이 그사이 바뀌었습니다. 다시 조회하세요.");
       if (isUniqueViolation(error)) return apiError(context, "CONFLICT", "이 Slack 계정은 수업의 다른 학생에 연결되어 있습니다.");
       throw error;
     }

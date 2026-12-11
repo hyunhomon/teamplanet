@@ -88,6 +88,17 @@ test("actual withdrawal is separate and body-free; expiry cannot undo it", async
   expect((f.sqlite.query("SELECT status FROM consents").get() as any).status).toBe("withdrawn");
   expect(f.sqlite.query("SELECT * FROM consent_history").all()).toHaveLength(2);
 });
+test("a withdrawal asked before a team move withdraws the consent where it is now and erases both teams' messages", async () => {
+  await setting(1); const row = inquirySchema.parse(await (await submit()).json());
+  const moved = fixtures.teams[1]!.id, q = f.sqlite;
+  q.run("INSERT INTO teams (id, course_id, workspace_id, channel_id, name, collection_status) VALUES (?, ?, ?, 'CSYNTHIMG2', '합성 2팀', 'active')", [moved, f.course.id, f.workspace.id]);
+  q.run("UPDATE consents SET team_id = ? WHERE team_id = ?", [moved, f.teamId]); // as PUT /teams/:moved/members does
+  q.run("UPDATE team_members SET team_id = ? WHERE team_id = ?", [moved, f.teamId]);
+  expect((await call(`/inquiries/${row.id}/action`, { kind: "withdrawal" })).status).toBe(200);
+  expect(q.query("SELECT team_id, status FROM consents").all()).toEqual([{ team_id: moved, status: "withdrawn" }]);
+  expect(q.query("SELECT user_id, content_hash FROM message_refs WHERE team_id = ?").get(f.teamId)).toEqual({ user_id: null, content_hash: null });
+});
+
 test("answer racing expiry cannot update or resurrect a removed row; stored evaluations survive cleanup", async () => {
   await setting(1); const row = inquirySchema.parse(await (await submit()).json());
   f.sqlite.run("INSERT INTO analysis_runs VALUES ('legacy_evaluation', ?, 'a', 'b', 'finalized', NULL, ?)", [f.teamId, f.professor.id]);

@@ -136,7 +136,7 @@ OTP 요청은 이메일 허용 여부를 열거할 수 없도록 동일한 성�
 | GET `/teams` | body 없음 | 200 / `teamListResponseSchema`: `{teams: Team[]}` |
 | GET `/teams/:teamId` | body 없음 | 200 / `teamSchema` |
 | DELETE `/teams/:teamId` | body 없음 | 200 / `deleteTeamResponseSchema`. 학생 배정·동의·동의 이력·재확인 링크·수집 기간이 하나라도 있거나 비활성이 아니면 409. Slack 채널은 그대로 둔다 |
-| PUT `/teams/:teamId/members/:studentId` | `setTeamMemberSchema`: `{workspaceId, slackUserId?}` | 200 / `teamMemberSchema`. `slackUserId`가 없으면 Slack 연결 없이 배치만 하고, 응답의 `slackUserId`는 연결된 계정이나 `null`이다. 학생이 같은 수업의 다른 팀에 있으면 옮긴다: 그 팀의 동의와 현재 grant의 QR 재확인을 새 팀으로 UPDATE하고(이력은 트리거가 새 팀 행으로 추가, 이전 팀 수집 메시지는 유지), 이전 팀 배치를 지운다. 수업 단위 동의로의 정규화는 #88 |
+| PUT `/teams/:teamId/members/:studentId` | `setTeamMemberSchema`: `{workspaceId, slackUserId?}` | 200 / `teamMemberSchema`. `slackUserId`가 없으면 Slack 연결 없이 배치만 하고, 응답의 `slackUserId`는 연결된 계정이나 `null`이다. 학생이 같은 수업의 다른 팀에 있으면 옮긴다: 그 팀의 동의와 현재 grant의 QR 재확인을 새 팀으로 UPDATE하고(이력은 트리거가 새 팀 행으로 추가, 이전 팀 수집 메시지는 유지), 이전 팀 배치를 지운다. 학생은 수업당 한 팀이다(`team_members_course_student_unique`): 동시에 다른 팀으로 옮기면 하나만 성공하고 나머지는 409 `CONFLICT`. 수업 단위 동의로의 정규화는 #88 |
 | DELETE `/teams/:teamId/members/:studentId` | body 없음 | 200 / `removeTeamMemberResponseSchema`: `{teamId, studentId, removed: true}`. 팀이 수집한 적이 있거나(활성·수집 기간) 그 학생에게 이 팀의 동의·동의 이력·QR 재확인·문의 기록이 있으면 409. 이미 빠졌으면 그대로 200. 옮기기는 빼기 후 배치 |
 | PUT `/students/:studentId/slack` | `linkStudentSlackSchema`: `{workspaceId, slackUserId}` | 200 / `studentSlackLinkSchema`: `{studentId, workspaceId, slackUserId}`. 팀 배치와 따로 학생의 Slack 계정을 연결한다 |
 | GET `/teams/:teamId/members` | body 없음 | 200 / `teamMemberListResponseSchema`: `{members: TeamMember[]}` |
