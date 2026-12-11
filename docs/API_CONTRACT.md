@@ -163,7 +163,7 @@ OTP 요청은 이메일 허용 여부를 열거할 수 없도록 동일한 성�
 | Method / Path | 요청 schema | 성공 status / 응답 schema |
 |---|---|---|
 | GET/PUT `/courses/:courseId/pilot` | PUT `coursePilotSchema`: `{consentVersion, endsAt}` | 200 / `coursePilotResponseSchema` |
-| PUT `/teams/:teamId/consents/:studentId` | `setConsentSchema`: `{status, version, evidenceRef?}` | 200 / `consentSchema` |
+| PUT `/teams/:teamId/consents/:studentId` | `setConsentSchema`: `{status, version, evidenceRef?}` | 200 / `consentSchema`. 철회는 같은 수업에서 학생의 현재 팀에 적용되며, 응답의 `teamId`는 철회가 기록된 팀이다 |
 | GET `/teams/:teamId/consents` | body 없음 | 200 / `consentListResponseSchema`: `{consents: Consent[]}` |
 | POST `/teams/:teamId/consents/:studentId/confirmation` | body 없음 | 201 / `consentConfirmationIssueResponseSchema`: `{confirmationUrl, expiresAt}` |
 | POST `/consent-confirmations/lookup` (학생, 세션 없음) | `consentConfirmationLookupSchema`: `{token}` | 200 / `consentConfirmationLookupResponseSchema` |
@@ -174,7 +174,7 @@ OTP 요청은 이메일 허용 여부를 열거할 수 없도록 동일한 성�
 
 `Consent`는 `{teamId, studentId, status, version, recordedAt}`다. 상태는 `pending | granted | declined | withdrawn`이다. 외부 변경 요청은 `granted | declined | withdrawn`만 허용하며 pending으로 덮어쓸 수 없다. 기록이 없는 학생은 미동의로 취급한다. `recordedAt`은 서버 시각이며 클라이언트 주입은 400이다. 응답은 저장된 최신 상태다. 행위자/증빙 참조는 #3/#8 감사 기록에서 연결하며 본문 상태만으로 학생의 동의를 증명하지 않는다.
 
-서버는 교수 소유권, 학생 매핑/멤버십, 승인된 동의서 버전과 증빙을 검증한다. `consents` upsert의 기존 INSERT/UPDATE 트리거가 `consent_history`를 쓴다. 철회는 DELETE가 아닌 상태 갱신이며 이력을 수정하지 않는다. 이력은 `recorded_at`, 동률이면 `id` 순서다.
+서버는 교수 소유권, 학생 매핑/멤버십, 승인된 동의서 버전과 증빙을 검증한다. `consents` upsert의 INSERT/UPDATE 트리거가 `consent_history`에 이력을 추가한다. 팀 이동 뒤 철회를 처리하면 현재 팀의 수집을 중지하고 이전 팀에서 수집한 해당 학생의 참조도 무효화한다. 이력은 `recorded_at`, 동률이면 `id` 순서다.
 
 활성화는 `{}`만 받으며 `consentApproved:true` 같은 우회 플래그를 거부한다. #5 운영 정책 승인, 모든 실제 참가자의 유효한 동의, bot/채널 권한과 멤버십을 서버에서 확인한다. 실패는 `POLICY_NOT_APPROVED`, `CONSENT_REQUIRED`, `CHANNEL_MEMBERSHIP_REQUIRED`/409 또는 `SLACK_UNAVAILABLE`/503이다. fixture의 `synthetic-policy-v1`은 승인 정책이 아니며 수집을 허용하지 않는다.
 

@@ -309,7 +309,6 @@ export function teamRoutes(now: () => number, send: SlackFetch) {
     try {
       await db.batch([...link, audit(context, { action: "student.slack_link", targetType: "student", targetId: studentId.data, result: "succeeded" }, now)]);
     } catch (error) {
-      if (isUniqueViolation(error) && String(error).includes("team_members")) return apiError(context, "CONFLICT", "학생의 팀이 그사이 바뀌었습니다. 다시 조회하세요.");
       if (isUniqueViolation(error)) return apiError(context, "CONFLICT", "이 Slack 계정은 수업의 다른 학생에 연결되어 있습니다.");
       throw error;
     }

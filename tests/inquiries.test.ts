@@ -88,15 +88,25 @@ test("actual withdrawal is separate and body-free; expiry cannot undo it", async
   expect((f.sqlite.query("SELECT status FROM consents").get() as any).status).toBe("withdrawn");
   expect(f.sqlite.query("SELECT * FROM consent_history").all()).toHaveLength(2);
 });
-test("a withdrawal asked before a team move withdraws the consent where it is now and erases both teams' messages", async () => {
+test("a team move immediately before the inquiry withdrawal batch stops the current team and clears earlier references", async () => {
   await setting(1); const row = inquirySchema.parse(await (await submit()).json());
   const moved = fixtures.teams[1]!.id, q = f.sqlite;
   q.run("INSERT INTO teams (id, course_id, workspace_id, channel_id, name, collection_status) VALUES (?, ?, ?, 'CSYNTHIMG2', '합성 2팀', 'active')", [moved, f.course.id, f.workspace.id]);
-  q.run("UPDATE consents SET team_id = ? WHERE team_id = ?", [moved, f.teamId]); // as PUT /teams/:moved/members does
-  q.run("UPDATE team_members SET team_id = ? WHERE team_id = ?", [moved, f.teamId]);
+  q.run("INSERT INTO collection_windows (team_id, started_at) VALUES (?, ?)", [moved, clock - 1]);
+  const batch = f.db.batch;
+  f.db.batch = (async (statements: Parameters<typeof batch>[0]) => {
+    q.transaction(() => {
+      q.run("UPDATE consents SET team_id = ? WHERE team_id = ?", [moved, f.teamId]);
+      q.run("UPDATE team_members SET team_id = ? WHERE team_id = ?", [moved, f.teamId]);
+    })();
+    return batch(statements);
+  }) as typeof batch;
   expect((await call(`/inquiries/${row.id}/action`, { kind: "withdrawal" })).status).toBe(200);
   expect(q.query("SELECT team_id, status FROM consents").all()).toEqual([{ team_id: moved, status: "withdrawn" }]);
   expect(q.query("SELECT user_id, content_hash FROM message_refs WHERE team_id = ?").get(f.teamId)).toEqual({ user_id: null, content_hash: null });
+  expect(q.query("SELECT collection_status FROM teams WHERE id = ?").get(moved)).toEqual({ collection_status: "paused" });
+  expect(q.query("SELECT ended_at, end_reason FROM collection_windows WHERE team_id = ?").get(moved))
+    .toEqual({ ended_at: clock, end_reason: "consent_changed" });
 });
 
 test("answer racing expiry cannot update or resurrect a removed row; stored evaluations survive cleanup", async () => {

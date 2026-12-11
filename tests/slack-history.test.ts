@@ -218,7 +218,7 @@ test("a page that says it has more but gives no cursor is retried, never swept o
   expect(retried).toHaveLength(2);
 });
 
-test("consent withdrawn or the team paused after the gate check rolls the page back", async () => {
+test("invalid consent and a withdrawal that pauses the team both roll the page back", async () => {
   channel = [msg(START + 1000)];
   const batch = database.db.batch.bind(database.db);
   let race: (() => void) | undefined;
@@ -228,20 +228,17 @@ test("consent withdrawn or the team paused after the gate check rolls the page b
   }) as typeof database.db.batch;
 
   // A participant's consent goes away: the page rolls back, and since every participant must consent (#8) the run fails.
-  race = () => database.sqlite.run("UPDATE consents SET status = 'withdrawn'");
+  race = () => database.sqlite.run("UPDATE consents SET status = 'declined'");
   expect(await run()).toBe(true);
   expect(refs()).toEqual([]);
   expect(coverage()).toMatchObject({ status: "failed", reason: "consent_missing", merged: 0 });
 
-  // The whole team stops: the page rolls back and the coverage fails instead of completing.
+  // Withdrawal pauses the whole team in the database before the page can finish.
   database.sqlite.run("UPDATE consents SET status = 'granted'");
   // A new grant needs its own student confirmation (#8): point the synthetic one at the new history row.
   database.sqlite.run("UPDATE consent_confirmations SET consent_history_id = (SELECT MAX(id) FROM consent_history)");
   const requestId = "00000000-0000-4000-8000-0000000000c5";
-  race = () => {
-    database.sqlite.run("UPDATE consents SET status = 'withdrawn'");
-    database.sqlite.run("UPDATE teams SET collection_status = 'paused'");
-  };
+  race = () => database.sqlite.run("UPDATE consents SET status = 'withdrawn'");
   expect(await run(START, START + 5 * HOUR, requestId)).toBe(true);
   expect(refs()).toEqual([]);
   expect(coverage(requestId)).toMatchObject({ status: "failed", reason: "team_inactive", merged: 0 });
