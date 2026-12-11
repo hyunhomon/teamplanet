@@ -9,15 +9,17 @@ import { WorkspaceLink } from "./WorkspaceLink";
 export const workspacePages = {
   overview: { label: "홈", title: "교수 워크스페이스" },
   setup: { label: "수업 관리", title: "수업 관리" },
+  students: { label: "학생 관리", title: "학생 관리" },
   participants: { label: "학생 동의", title: "학생 동의" },
   analysis: { label: "팀 분석", title: "팀 분석" },
   inquiries: { label: "학생 문의", title: "학생 문의" },
 } as const;
 
-const menu = ["overview", "setup", "participants", "analysis", "inquiries"] as const;
+const menu = ["overview", "setup", "students", "participants", "analysis", "inquiries"] as const;
 const menuIcons = {
   overview: "m3 10 9-7 9 7v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM9 21v-7h6v7",
   setup: "M3 6h18M3 12h18M3 18h18M8 4v4m8 2v4m-6 2v4",
+  students: "M9 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0ZM1 21v-2a4 4 0 0 1 4-4h0a4 4 0 0 1 4 4v2M17 8a3 3 0 1 1-6 0 3 3 0 0 1 6 0ZM13 21v-2a4 4 0 0 1 4-4h2a4 4 0 0 1 4 4v2",
   participants: "M13 6a4 4 0 1 1-8 0 4 4 0 0 1 8 0ZM3 21v-3a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v3m2-9 2 2 4-4",
   analysis: "M3 3v18h18M7 15l4-5 4 3 6-7",
   inquiries: "M5 4h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9l-5 3v-3a2 2 0 0 1-1-2V6a2 2 0 0 1 2-2ZM7 9h10M7 13h7",

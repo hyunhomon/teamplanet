@@ -86,6 +86,9 @@ function purgeCourseConsents(db: D1Database, courses: string, ...args: (string |
     db.prepare(`INSERT INTO consent_document_deletions (object_key, requested_at)
       SELECT object_key, unixepoch('subsec') * 1000 FROM consent_documents WHERE course_id IN (${courses}) ON CONFLICT DO NOTHING`).bind(...args),
     db.prepare(`DELETE FROM consent_documents WHERE course_id IN (${courses})`).bind(...args),
+    // #72: matching answers go with the course's consent data.
+    db.prepare(`DELETE FROM avoid_requests WHERE course_id IN (${courses})`).bind(...args),
+    db.prepare(`DELETE FROM personality_profiles WHERE course_id IN (${courses})`).bind(...args),
   ];
 }
 

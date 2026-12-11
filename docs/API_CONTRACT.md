@@ -172,7 +172,12 @@ OTP 요청은 이메일 허용 여부를 열거할 수 없도록 동일한 성�
 | POST `/join` | 코드 `registrationInputSchema` | 201 `joinResponseSchema`: `{courseName, inquiryUrl}`. `inquiryUrl`은 학생 개인 문의 링크(`/inquiries#<token>`, 해시만 저장, 교수 확정 뒤에만 열림, #94). 등록 대기에만 쓴다. 수업당 대기 300건을 넘으면 409 |
 | GET `/courses/:courseId/registrations` | 소유 교수 | `{registrations}`. 각 행에 서버 1차 검사 `warnings`(학번·메일 중복 제출, 이미 등록된 학번·메일·이름, 명단에 없음, 명단에 같은 이름 여럿)와 합칠 명단 학생 `rosterStudentId` |
 | POST `/courses/:courseId/registrations/confirm` | 소유 교수 `{ids}` | `{confirmed, discarded}`. 학번 없는 같은 이름의 명단 학생이 하나면 그 학생에 채우고, 아니면 새 학생을 만든다. 수업 안 학번이 겹치면 409(`students_course_number_unique`) |
-| POST `/courses/:courseId/registrations/discard` | 소유 교수 `{ids}` | `{confirmed, discarded}` |
+| POST `/courses/:courseId/registrations/discard` | 소유 교수 `{ids}` | `{confirmed, discarded}` (성격 검사·회피 요청도 함께 삭제) |
+| POST `/join/roster` | 공개 `{code}` | `{students: [{id, displayName}]}` — #72 회피 학생 선택용 |
+| POST `/join/profile` | 공개 `{code, access, answers[20] (1~5), avoid: studentId[] ≤ 2}` | `{scores}`. `access`는 `/join`이 준 개인 링크 토큰. 다른 수업 학생·없는 토큰 404, 본인(확정 전에는 같은 이름의 명단 학생) 400. 다시 내면 바뀐다 |
+| POST `/courses/:courseId/matching` | 소유 교수 `{seed?}` | `matchingResultSchema` — #73 제안. 같은 입력·시드면 같은 결과 |
+| POST `/courses/:courseId/matching/evaluate` | 소유 교수 `{assignments}` | `matchingResultSchema` (`seed: null`) — 교수가 고친 배치의 팀별 충돌 |
+| POST `/courses/:courseId/matching/approve` | 소유 교수 `{assignments}` | `{placed}`. 모든 학생을 한 번씩 담아야 하고(아니면 409), 충돌이 1건이라도 있으면 409. 수업의 팀 배치를 한 트랜잭션으로 바꾸고 `team.matching_approve` 감사 |
 
 경고는 확정을 막지 않는다. 화면은 경고가 있는 행을 체크 해제한 채 보여 준다. 학생 행에는 `studentNumber`, `department`, `grade`, `slackEmail`(QR로 등록한 학생만, 나머지는 null)이 붙는다. 감사: `course.join_code_issue`, `course.join_code_close`, `student.registration_confirm`, `student.registration_discard`.
 

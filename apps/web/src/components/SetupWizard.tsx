@@ -11,6 +11,7 @@ import {
   normalizeName, defaultTeamName, teamsToRegister, readStudentCsv, studentLine, type TeamRow, type setupLocation, type Schema, type SetupState,
 } from "../lib/setup";
 import CourseRegistration from "./CourseRegistration";
+import TeamMatching from "./TeamMatching";
 import ConsentDocuments from "./ConsentDocuments";
 import ProfessorInquiries from "./ProfessorInquiries";
 import { WorkspaceLink } from "./WorkspaceLink";
@@ -18,7 +19,7 @@ import { SlackConnectionBadge } from "./SlackConnectionBadge";
 import { CoursePeriod } from "./CoursePeriod";
 import { CollectionBadge } from "./CollectionBadge";
 
-type SetupView = "setup" | "participants" | "inquiries";
+type SetupView = "setup" | "students" | "participants" | "inquiries";
 type SetupProps = { state: SetupState; controller: SetupController; disabled: boolean };
 /** The section holding the next thing to do gets a purple outline. */
 const taskClass = (current: boolean, extra = "") => ["setup-task", extra, current && "setup-task-current"].filter(Boolean).join(" ");
@@ -297,7 +298,6 @@ function CourseSettings({ state, controller, disabled }: SetupProps) {
     { key: "slack", label: "Slack 연결", done: connected },
     { key: "period", label: "수업 기간", done: !!state.pilot?.policyApproved && !!state.pilot.startsAt && !!state.pilot.endsAt },
     { key: "teams", label: "팀 등록", done: state.teams.length > 0 },
-    { key: "students", label: "학생 팀 배치", done: state.students.length > 0 && state.students.every(student => state.courseMembers.some(member => member.studentId === student.id)) },
     { key: "rubric", label: "분석 역량", done: !!state.rubric?.selection },
   ];
   const ready = steps.every(step => step.done);
@@ -326,16 +326,12 @@ function CourseSettings({ state, controller, disabled }: SetupProps) {
           <CoursePeriod key={state.courseId} courseId={state.courseId} pilot={state.pilot} controller={controller} disabled={disabled} />
         </section>
         <TeamSettings key={state.courseId} state={state} controller={controller} disabled={disabled} current={current === "teams"} />
-        <StudentSettings key={`students-${state.courseId}`} state={state} controller={controller} disabled={disabled} current={current === "students"} />
-        <SlackLinks key={`slack-${state.courseId}`} state={state} controller={controller} disabled={disabled} />
         <RubricSettings key={`rubric-${state.courseId}`} state={state} controller={controller} disabled={disabled} current={current === "rubric"} />
         <section className={taskClass(current === "next", "setup-next-step")} aria-current={current === "next" ? "step" : undefined} aria-labelledby="next-step-title">
-          <h2 id="next-step-title">다음 단계: 학생 동의</h2>
-          <ol className="setup-steps">
-            {steps.map(step => <li key={step.label} data-done={step.done}><span aria-hidden="true">{step.done ? "✓" : "·"}</span>{step.label}<span className="sr-only">{step.done ? " 완료" : " 필요"}</span></li>)}
-          </ol>
+          <h2 id="next-step-title">다음 단계: 학생 관리</h2>
+          <StepList steps={steps} />
           {ready && <p>수업 준비가 끝났습니다.</p>}
-          <WorkspaceLink className={`button ${ready ? "primary" : "secondary"}`} href={workspaceHref("participants", { courseId: state.courseId, teamId: state.teams[0]?.id })}>학생 동의로 이동</WorkspaceLink>
+          <WorkspaceLink className={`button ${ready ? "primary" : "secondary"}`} href={workspaceHref("students", { courseId: state.courseId })}>학생 관리로 이동</WorkspaceLink>
         </section>
       </>}
 
@@ -345,6 +341,35 @@ function CourseSettings({ state, controller, disabled }: SetupProps) {
       </details>
     </>
   );
+}
+
+function StepList({ steps }: { steps: { label: string; done: boolean }[] }) {
+  return <ol className="setup-steps">
+    {steps.map(step => <li key={step.label} data-done={step.done}><span aria-hidden="true">{step.done ? "✓" : "·"}</span>{step.label}<span className="sr-only">{step.done ? " 완료" : " 필요"}</span></li>)}
+  </ol>;
+}
+
+/** #96: roster, QR registration, matching, placement and Slack accounts: the student work of the first weeks. */
+function StudentManagement({ state, controller, disabled }: SetupProps) {
+  const placed = (id: string) => state.courseMembers.some(member => member.studentId === id);
+  const steps = [
+    { key: "students", label: "학생 등록과 팀 배치", done: state.students.length > 0 && state.students.every(student => placed(student.id)) },
+    { key: "slack", label: "Slack 계정 연결", done: state.courseMembers.length > 0 && state.courseMembers.every(member => member.slackUserId) },
+  ];
+  const ready = steps.every(step => step.done);
+  const current = state.busy ? "" : steps[0]!.done ? "next" : "students";
+  useArrival(current);
+  return <>
+    <StudentSettings state={state} controller={controller} disabled={disabled} current={current === "students"} />
+    {state.teams.length > 0 && state.students.length > 0 && <TeamMatching courseId={state.courseId}
+      teams={state.teams} students={state.students} disabled={disabled} onApproved={() => void controller.refresh()} />}
+    <SlackLinks state={state} controller={controller} disabled={disabled} />
+    <section className={taskClass(current === "next", "setup-next-step")} aria-current={current === "next" ? "step" : undefined} aria-labelledby="students-next-title">
+      <h2 id="students-next-title">다음 단계: 학생 동의</h2>
+      <StepList steps={steps} />
+      <WorkspaceLink className={`button ${ready ? "primary" : "secondary"}`} href={workspaceHref("participants", { courseId: state.courseId, teamId: state.teams[0]?.id })}>학생 동의로 이동</WorkspaceLink>
+    </section>
+  </>;
 }
 
 async function readCsv(file: File) {
@@ -543,7 +568,7 @@ function ParticipantSteps({ state, controller, disabled, team, student }: SetupP
     </div>
     <div className="setup-participant-work">
       {!paper ? <p className="field-help">동의서 PDF를 기다립니다.</p>
-      : !inChannel && !state.courseMembers.find(member => member.studentId === student.id)?.slackUserId ? <p className="field-help">채널에 초대하려면 <WorkspaceLink className="text-link" href={`${workspaceHref("setup", state)}#slack-links-title`}>수업 관리</WorkspaceLink>에서 Slack 계정을 연결하세요.</p>
+      : !inChannel && !state.courseMembers.find(member => member.studentId === student.id)?.slackUserId ? <p className="field-help">채널에 초대하려면 <WorkspaceLink className="text-link" href={`${workspaceHref("students", state)}#slack-links-title`}>학생 관리</WorkspaceLink>에서 Slack 계정을 연결하세요.</p>
       : !inChannel ? <Button variant="secondary" disabled={disabled} onClick={() => void controller.mutate(`teams/${team.id}/invite`, inviteTeamResponseSchema, { studentId: student.id }, "POST", result => result.status === "manual_invite_required" ? "자동 초대가 불가능합니다. Slack 관리자가 해당 학생을 직접 초대하고 새로고침하세요." : result.status === "already_member" ? "이미 채널에 참여한 학생입니다." : "초대했습니다. 새로고침해 채널 참여를 확인하세요.")}>공식 채널 초대</Button>
       : <p className="form-notice">모든 단계를 마쳤습니다.</p>}
     </div>
@@ -583,8 +608,8 @@ function ConsentList({ state, controller, disabled, current }: SetupProps & { cu
       <ConsentSteps state={state} placed={placed} />
       <ConsentDocuments courseId={state.courseId} students={state.students.filter(student => !hasPaper(state, student.id))}
         ready={!!state.pilot?.policyApproved} disabled={disabled} onUploaded={() => void controller.refresh()} />
-      {unplaced > 0 && <p><WorkspaceLink className="text-link" href={`${workspaceHref("setup", state)}#students-title`}>팀에 배치되지 않은 학생 {unplaced}명</WorkspaceLink></p>}
-      {!state.students.length && !state.busy && <p>아직 학생이 없습니다. <WorkspaceLink className="text-link" href={`${workspaceHref("setup", state)}#students-title`}>수업 관리</WorkspaceLink>에서 학생을 추가하세요.</p>}
+      {unplaced > 0 && <p><WorkspaceLink className="text-link" href={`${workspaceHref("students", state)}#students-title`}>팀에 배치되지 않은 학생 {unplaced}명</WorkspaceLink></p>}
+      {!state.students.length && !state.busy && <p>아직 학생이 없습니다. <WorkspaceLink className="text-link" href={`${workspaceHref("students", state)}#students-title`}>학생 관리</WorkspaceLink>에서 학생을 추가하세요.</p>}
       <ul className="setup-roster">
         {placed.map(({ team, student }) => <li key={student.id} className="setup-roster-row">
           <div className="setup-roster-head">
@@ -706,6 +731,7 @@ export default function SetupWizard({ view, initialSelection, hash, onSignedOut,
         <CourseCreateForm controller={controller} disabled={disabled} />
       </section>}
       {view === "setup" && <CourseSettings state={state} controller={controller} disabled={disabled} />}
+      {view === "students" && ownedCourse && <StudentManagement key={courseId} state={state} controller={controller} disabled={disabled} />}
       {view === "participants" && ownedCourse && <Participants key={courseId} state={state} controller={controller} disabled={disabled} now={now} />}
       {view === "inquiries" && ownedCourse && <ProfessorInquiries key={courseId} courseId={courseId} />}
       {view !== "setup" && !ownedCourse && !state.busy && !state.error && (

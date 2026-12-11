@@ -227,11 +227,12 @@ test("workspace menu preserves validated selection and restores older setup and 
   expect(setupLocation("").view).toBe("overview");
   expect(setupLocation(`?course=${courseId}`).view).toBe("setup");
   expect(setupLocation(`?view=analysis&team=${teamId}&run=${runId}`)).toMatchObject({ view: "analysis", runId, teamId });
-  for (const view of ["overview", "setup", "participants", "inquiries"] as const) {
+  for (const view of ["overview", "setup", "students", "participants", "inquiries"] as const) {
     const href = workspaceHref(view, { courseId, teamId, runId });
     expect(setupLocation(href.slice("/workspace".length))).toMatchObject({ view, courseId, teamId, runId: "" });
   }
   expect(workspaceFragment("#activate-title")).toBe("#activate-title");
+  expect(workspaceFragment("#slack-links-title")).toBe("#slack-links-title");
   expect(workspaceFragment("#unrecognized-token")).toBe("");
 });
 

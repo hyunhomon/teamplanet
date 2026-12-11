@@ -177,3 +177,28 @@
 /* #93 student self-registration */
 .student-join-form { display: grid; gap: 1rem; max-inline-size: 28rem; }
 .student-join-course { font-weight: 700; margin: 0; }
+
+/* #72 personality test: one card per item, a five-step scale that wraps on phones. */
+.personality-form { display: grid; gap: 1rem; max-inline-size: 36rem; margin-block-start: 1.5rem; }
+.personality-items { display: grid; gap: .75rem; margin: 0; padding: 0; list-style: none; counter-reset: item; }
+.personality-items > li { counter-increment: item; }
+.personality-item { margin: 0; padding: .75rem 1rem; border: 1px solid var(--tp-line); border-radius: var(--tp-radius); }
+.personality-item legend { padding: 0; font-weight: 600; }
+.personality-item legend::before { content: counter(item) ". "; color: var(--tp-muted); }
+.personality-scale { display: flex; flex-wrap: wrap; gap: .375rem; margin-block-start: .5rem; }
+.personality-scale label { position: relative; }
+.personality-scale input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
+.personality-scale span {
+  display: inline-flex; align-items: center; min-height: 2.25rem; padding: 0 .75rem; border: 1px solid var(--tp-input-line);
+  border-radius: 999px; font-size: .875rem; cursor: pointer;
+}
+.personality-scale input:checked + span { border-color: var(--tp-primary-solid); background: var(--tp-primary-solid); color: var(--tp-on-primary, #fff); font-weight: 700; }
+.personality-scale input:focus-visible + span { outline: 2px solid var(--tp-primary-solid); outline-offset: 2px; }
+.personality-avoid { display: grid; gap: .5rem; margin: 0; padding: .75rem 1rem; border: 1px solid var(--tp-line); border-radius: var(--tp-radius); }
+.personality-avoid legend { padding: 0; font-weight: 600; }
+.personality-avoid-option { display: flex; align-items: center; gap: .5rem; min-height: 2rem; }
+.personality-result { margin-block-start: 1.5rem; max-inline-size: 28rem; }
+.personality-result dl { display: grid; gap: .5rem; margin: 0; }
+.personality-result dl > div { display: grid; grid-template-columns: 4rem 1fr; align-items: center; gap: .75rem; }
+.personality-result dd { display: flex; align-items: center; gap: .5rem; margin: 0; }
+.personality-result meter { flex: 1; block-size: .75rem; }

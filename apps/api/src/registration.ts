@@ -1,6 +1,6 @@
 import { Hono, type Context } from "hono";
 import {
-  courseParamsSchema, joinLookupSchema, registrationIdsSchema, registrationInputSchema,
+  courseParamsSchema, joinLookupSchema, joinProfileInputSchema, registrationIdsSchema, registrationInputSchema, scorePersonality,
   type Registration, type RegistrationWarning,
 } from "@teamplanet/contracts";
 import { iso, randomToken, sha256 } from "./auth";
@@ -73,6 +73,44 @@ export function registrationRoutes(now: () => number) {
       .bind(`registration_${crypto.randomUUID()}`, course.id, studentNumber, name, department, grade, slackEmail, now(), await sha256(access), course.id, MAX_PENDING).run();
     if (!inserted.meta.changes) return apiError(context, "CONFLICT", "등록 대기 인원이 너무 많습니다. 교수에게 알려 주세요.");
     return context.json({ courseName: course.name, inquiryUrl: new URL(`/inquiries#${access}`, context.req.url).toString() }, 201);
+  });
+
+  // #72: the roster a student picks "rather not be with" from. Names only; the course QR is the credential.
+  routes.post("/join/roster", async context => {
+    const input = await parseBody(context, joinLookupSchema);
+    if (input.error) return input.error;
+    const course = await openCourse(context, input.data.code);
+    if (!course) return notFound(context);
+    const { results } = await context.env.DB.prepare("SELECT id, display_name FROM students WHERE course_id = ? ORDER BY display_name, id")
+      .bind(course.id).all<{ id: string; display_name: string }>();
+    return context.json({ students: results.map(row => ({ id: row.id, displayName: row.display_name })) }, 200);
+  });
+  // #72: the personal link from /join proves who answers, before or after the professor confirms them. Resubmitting replaces.
+  routes.post("/join/profile", async context => {
+    const input = await parseBody(context, joinProfileInputSchema);
+    if (input.error) return input.error;
+    const db = context.env.DB;
+    const course = await openCourse(context, input.data.code);
+    if (!course) return notFound(context);
+    const hash = await sha256(input.data.access);
+    const self = await db.prepare(`SELECT NULL AS id, name FROM student_registrations WHERE access_hash = ?1 AND course_id = ?2
+      UNION ALL SELECT id, display_name AS name FROM students WHERE access_hash = ?1 AND course_id = ?2 LIMIT 1`).bind(hash, course.id).first<{ id: string | null; name: string }>();
+    if (!self) return notFound(context);
+    const { results: targets } = await db.prepare("SELECT id, display_name FROM students WHERE course_id = ? AND id IN (SELECT value FROM json_each(?))")
+      .bind(course.id, JSON.stringify(input.data.avoid)).all<{ id: string; display_name: string }>();
+    if (targets.length !== input.data.avoid.length) return notFound(context);
+    // Before confirmation the student is only a name; the roster entry of that name is who they would merge into.
+    if (targets.some(t => t.id === self.id || t.display_name === self.name)) return apiError(context, "VALIDATION_ERROR", "본인은 고를 수 없습니다.");
+    const scores = scorePersonality(input.data.answers);
+    await db.batch([
+      db.prepare(`INSERT INTO personality_profiles (access_hash, course_id, extraversion, agreeableness, conscientiousness, neuroticism, openness, submitted_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (access_hash) DO UPDATE SET extraversion = excluded.extraversion, agreeableness = excluded.agreeableness,
+        conscientiousness = excluded.conscientiousness, neuroticism = excluded.neuroticism, openness = excluded.openness, submitted_at = excluded.submitted_at`)
+        .bind(hash, course.id, scores.extraversion, scores.agreeableness, scores.conscientiousness, scores.neuroticism, scores.openness, now()),
+      db.prepare("DELETE FROM avoid_requests WHERE access_hash = ?").bind(hash),
+      ...targets.map(t => db.prepare("INSERT INTO avoid_requests (access_hash, course_id, student_id) VALUES (?, ?, ?)").bind(hash, course.id, t.id)),
+    ]);
+    return context.json({ scores }, 200);
   });
 
   // Professor: issue (or reissue, voiding the old QR), close, and check the course QR.
@@ -151,10 +189,13 @@ export function registrationRoutes(now: () => number) {
     if (input.error) return input.error;
     const db = context.env.DB;
     const results = await db.batch([
+      // A discarded submission takes its test answers and avoid requests (cascade) with it.
+      ...input.data.ids.map(id => db.prepare(`DELETE FROM personality_profiles WHERE access_hash =
+        (SELECT access_hash FROM student_registrations WHERE id = ? AND course_id = ?)`).bind(id, courseId)),
       ...input.data.ids.map(id => db.prepare("DELETE FROM student_registrations WHERE id = ? AND course_id = ?").bind(id, courseId)),
       audit(context, { action: "student.registration_discard", targetType: "course", targetId: courseId, result: "succeeded" }, now),
     ]);
-    return context.json({ confirmed: 0, discarded: results.slice(0, -1).reduce((n, r) => n + r.meta.changes, 0) }, 200);
+    return context.json({ confirmed: 0, discarded: results.slice(input.data.ids.length, -1).reduce((n, r) => n + r.meta.changes, 0) }, 200);
   });
 
   return routes;

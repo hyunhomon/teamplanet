@@ -11,9 +11,9 @@ import {
 
 export type Schema<T> = { safeParse(data: unknown): { success: true; data: T } | { success: false } };
 
-const workspaceViews = ["overview", "setup", "participants", "analysis", "inquiries"] as const;
+const workspaceViews = ["overview", "setup", "students", "participants", "analysis", "inquiries"] as const;
 export type WorkspaceView = typeof workspaceViews[number];
-const workspaceAnchors = new Set(["#main-content", "#slack-setup-title", "#course-setup-title", "#team-setup-title", "#rubric-title", "#students-title", "#participants-title", "#activate-title", "#prof-inquiries-title"]);
+const workspaceAnchors = new Set(["#main-content", "#slack-setup-title", "#course-setup-title", "#team-setup-title", "#rubric-title", "#students-title", "#matching-title", "#slack-links-title", "#participants-title", "#activate-title", "#prof-inquiries-title"]);
 
 export function workspaceFragment(hash: string) {
   return workspaceAnchors.has(hash) ? hash : "";
@@ -108,9 +108,9 @@ export class SetupController {
   private withSlackUsers: boolean;
   private participants: boolean;
   constructor(private signedOut: () => void, private fetcher: (...args: Parameters<typeof fetch>) => ReturnType<typeof fetch> = fetch,
-    selection = { courseId: "", teamId: "" }, private clock = Date.now, view: "setup" | "participants" | "inquiries" | boolean = false) {
+    selection = { courseId: "", teamId: "" }, private clock = Date.now, view: "setup" | "students" | "participants" | "inquiries" | boolean = false) {
     // Slack names are needed wherever students are placed (course management) or consented (participants).
-    this.withSlackUsers = view === true || view === "setup" || view === "participants";
+    this.withSlackUsers = view === true || view === "students" || view === "participants";
     this.participants = view === true || view === "participants";
     this.state = { busy: false, error: "", notice: "", retryAt: 0, connection: null, courses: [], teams: [], ...selection, ...detail };
   }

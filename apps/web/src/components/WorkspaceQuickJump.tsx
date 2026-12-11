@@ -6,8 +6,9 @@ import { useWorkspaceNavigation } from "./WorkspaceLink";
 
 const destinations = [
   { view: "overview", label: "홈", description: "운영 현황과 다음 할 일" },
-  { view: "setup", label: "수업 관리", description: "수업·팀·학생 등록과 팀 배치, Slack 연결" },
-  { view: "participants", label: "학생 동의", description: "학생 등록과 개인 QR 동의 확인" },
+  { view: "setup", label: "수업 관리", description: "Slack 연결, 수업 기간, 팀 등록, 분석 역량" },
+  { view: "students", label: "학생 관리", description: "QR 등록, 팀 매칭·배치, Slack 계정 연결" },
+  { view: "participants", label: "학생 동의", description: "동의서 PDF, 채널 참여, 수집 상태" },
   { view: "analysis", label: "팀 분석", description: "분석 실행과 결과·원문 근거 검토" },
   { view: "inquiries", label: "학생 문의", description: "문의 기한 설정과 답변" },
 ] as const;
