@@ -37,7 +37,7 @@ export default function AnalysisDashboard({ professorId, initialSelection, onSig
   }, [controller]);
   const waiting = Math.max(0, Math.ceil((state.retryAt - now) / 1000)), disabled = state.busy || waiting > 0;
   const team = state.teams.find(t => t.team.id === state.teamId), run = state.run;
-  const selectedCourseId = team?.team.courseId;
+  const selectedCourseId = team?.team.courseId ?? initialSelection.courseId;
   useEffect(() => {
     if (state.stale || state.busy) return;
     replaceSelection(workspaceHref("analysis", { courseId: selectedCourseId, teamId: state.teamId, runId: state.run?.id }));
@@ -80,19 +80,21 @@ export default function AnalysisDashboard({ professorId, initialSelection, onSig
         <div><dt>이미지 참조 / 제약</dt><dd>{preview.coverage.imageReferences} / {preview.coverage.imageLimitations}</dd></div><div><dt>기간 밖 시작 스레드 / 제외</dt><dd>{preview.coverage.threadRootsOutsidePeriod} / {preview.coverage.excluded}</dd></div></dl>
       <p>실행에 적용할 서버 선택: {preview.selection?.selectedCompetencies.map(k => competencyLabels[k]).join(" · ") ?? "미설정"}</p>
       {preview.reasons.length > 0 && <ul className="analysis-blocks">{preview.reasons.map(r => <li key={r}>{blockLabels[r]}</li>)}</ul>}
-      {preview.reasons.length > 0 && preview.reasons.every(r => ["COVERAGE_INCOMPLETE", "NO_DATA"].includes(r)) && <button className="button secondary"
-        disabled={disabled || !!state.history && ["pending", "running", "retry"].includes(state.history.status)} onClick={() => void controller.collectHistory()}>기간 대화 확인</button>}
+      {preview.reasons.length > 0 && preview.reasons.every(r => ["COVERAGE_INCOMPLETE", "NO_DATA"].includes(r)) && <div className="analysis-preview-actions"><button className="button secondary"
+        disabled={disabled || !!state.history && ["pending", "running", "retry"].includes(state.history.status)} onClick={() => void controller.collectHistory()}>기간 대화 확인</button></div>}
       {state.history && <p role="status">수집 확인: {state.history.status === "completed" ? "완료" : state.history.status === "dead" ? "중단" : "진행 중"} · {state.history.coverage === "complete" ? "전체 기간 확인" : "전체 기간 확인 전"}</p>}
-      <ul className="field-help">{preview.coverage.limitations.map(l => <li key={l}>{limitationLabels[l] ?? "수집 과정에서 추가 제약이 기록됐습니다. 실행 후 교수 검토에서 한계를 확인하세요."}</li>)}</ul>
+      {preview.coverage.limitations.length > 0 && <ul className="field-help">{preview.coverage.limitations.map(l => <li key={l}>{limitationLabels[l] ?? "수집 과정에서 추가 제약이 기록됐습니다. 실행 후 교수 검토에서 한계를 확인하세요."}</li>)}</ul>}
     </div>}
   </section>;
   return <div className="analysis-dashboard">
-    <div className="analysis-toolbar">
-      {state.teams.length > 0 && <label className="analysis-team-label">수업 / 팀
-        <select value={state.teamId} disabled={disabled} onChange={event => void controller.selectTeam(event.target.value)}>
-          <option value="" disabled>팀 선택</option>
-          {state.teams.map(t => <option key={t.team.id} value={t.team.id}>{t.courseName} / {t.team.name}</option>)}
-        </select>
+    <div className="workspace-tools">
+      {state.teams.length > 0 && <label className="setup-choice workspace-tools-field">수업 / 팀
+        <span className="workspace-select">
+          <select value={state.teamId} disabled={disabled} onChange={event => void controller.selectTeam(event.target.value)}>
+            <option value="" disabled>수업 / 팀 선택</option>
+            {state.teams.map(t => <option key={t.team.id} value={t.team.id}>{t.courseName} / {t.team.name}</option>)}
+          </select>
+        </span>
       </label>}
       <Button variant="secondary" disabled={disabled} onClick={() => void controller.load()}>{state.busy ? "확인 중…" : "새로고침"}</Button>
     </div>
@@ -107,6 +109,7 @@ export default function AnalysisDashboard({ professorId, initialSelection, onSig
       <p>수업 관리에서 팀과 공식 Slack 채널을 등록하면 분석할 팀을 선택할 수 있습니다.</p>
       <WorkspaceLink className="button secondary" href={workspaceHref("setup")}>수업 관리로 이동</WorkspaceLink>
     </section>}
+    {!team && state.teams.length > 0 && !state.busy && !state.error && <p className="analysis-empty">분석할 수업과 팀을 선택해 주세요.</p>}
     {state.teams.length > 0 && <>
       {run && <section className="analysis-section" aria-labelledby="run-title">
         <header className="analysis-section-heading"><h2 id="run-title">분석 버전 {run.version}</h2>

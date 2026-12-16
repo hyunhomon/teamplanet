@@ -115,7 +115,7 @@ export function WorkspaceFrame({ view, href, logout, children }: WorkspaceFrameP
         </footer>
       </aside>
       <main ref={main} className="workspace-main" id="main-content" tabIndex={-1} aria-labelledby="workspace-title">
-        <div className="workspace-content">
+        <div className="workspace-content" data-view={view}>
           {view !== "overview" && <header className="workspace-heading"><h1 id="workspace-title" tabIndex={-1}>{workspacePages[view].title}</h1></header>}
           {children}
         </div>

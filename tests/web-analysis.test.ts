@@ -72,6 +72,23 @@ test("duplicate clicks, refresh and explicit new version preserve one idempotenc
   expect(h.calls.filter(c => c.path === "analysis-runs")[1]!.body.idempotencyKey).not.toBe(body.idempotencyKey);
 });
 
+test("unscoped analysis waits for a choice even if a previous run can be recovered", async () => {
+  const h = harness();
+  await h.controller.load();
+  h.controller.setRange(range);
+  await h.controller.preview();
+  await h.controller.create();
+  const fresh = h.make({ teamId: "", runId: "" });
+  const initialCalls = h.calls.length;
+  await fresh.load();
+  expect(h.calls.slice(initialCalls).map(call => call.path)).toEqual(["analysis-dashboard"]);
+  expect(fresh.getSnapshot()).toMatchObject({ teamId: "", run: null, saved: { runId: h.state.run.id } });
+  await fresh.create(true);
+  expect(fresh.getSnapshot().run?.id).toBe(h.state.run.id);
+  await fresh.selectTeam(teamId);
+  expect(fresh.getSnapshot().run?.id).toBe(h.state.run.id);
+});
+
 test("manual refresh reads the selected run again and cancellation updates its history row", async () => {
   const h = harness(); await h.controller.load(); await h.controller.selectRun(h.state.run.id);
   h.state.run.status = "review"; await h.controller.load(); expect(h.controller.getSnapshot().run?.status).toBe("review");

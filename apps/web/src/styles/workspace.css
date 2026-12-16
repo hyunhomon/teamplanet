@@ -5,9 +5,17 @@
 }
 
 .workspace-layout {
+  --tp-control: 2.875rem;
   --workspace-header-height: 4.5rem;
+  --workspace-panel-heading: clamp(1.25rem, 2vw, 1.5rem);
+  --tp-radius: .875rem;
+  --tp-panel-radius: 1.5rem;
   min-height: 100dvh;
   min-width: 0;
+}
+
+:root:has(.workspace-layout) {
+  scrollbar-color: var(--tp-primary-solid) var(--tp-canvas);
 }
 
 .workspace-toolbar {
@@ -30,6 +38,12 @@
   min-width: 0;
   align-items: center;
   gap: .375rem;
+}
+
+.workspace-toolbar-actions .ds-button {
+  min-block-size: 2.75rem;
+  padding-inline: .75rem;
+  font-size: .875rem;
 }
 
 .workspace-menu-toggle, .workspace-mobile-brand {
@@ -96,15 +110,88 @@
   overflow-wrap: anywhere;
 }
 
-.workspace-account .ds-button { justify-self: start; font-size: .9375rem; }
+.workspace-account > .ds-button { inline-size: 100%; font-size: 1rem; }
 
 .workspace-main { grid-area: main; min-width: 0; }
 .workspace-content {
   width: 100%;
-  max-width: 74rem;
+  max-width: calc(56rem + var(--tp-gutter) * 2);
   margin-inline: auto;
-  padding: clamp(2rem, 5vw, 3.5rem) var(--tp-gutter);
+  padding: clamp(2rem, 5vw, 4rem) var(--tp-gutter);
 }
+
+.workspace-content[data-view="overview"] {
+  max-width: 70rem;
+  padding-block: clamp(1.75rem, 4.5vw, 3rem);
+}
+
+.workspace-content[data-view="analysis"] {
+  max-width: calc(68rem + var(--tp-gutter) * 2);
+}
+
+.workspace-content:is([data-view="setup"], [data-view="students"], [data-view="participants"], [data-view="inquiries"]) {
+  max-width: calc(64rem + var(--tp-gutter) * 2);
+}
+
+.workspace-content:is([data-view="setup"], [data-view="students"], [data-view="participants"], [data-view="inquiries"]) :is(.workspace-heading, .workspace-tools) {
+  margin-block-end: clamp(1rem, 2vw, 1.5rem);
+}
+
+.workspace-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: .625rem;
+  margin-block-end: clamp(1.375rem, 3vw, 2.25rem);
+}
+
+.workspace-tools-field { flex: 1 1 22rem; min-inline-size: 0; }
+
+.workspace-tools :is(select, .ds-button) {
+  min-block-size: 3.125rem;
+  font-size: clamp(1rem, 1.5vw, 1.1875rem);
+}
+
+.workspace-content:is([data-view="setup"], [data-view="students"], [data-view="analysis"], [data-view="inquiries"]) {
+  --tp-control: 2.75rem;
+  --tp-body: 1rem;
+  --tp-panel-radius: 1.25rem;
+  --workspace-card-padding: clamp(.875rem, 2vw, 1.25rem);
+  --workspace-panel-heading: clamp(1.1875rem, 2vw, 1.375rem);
+  padding-block: clamp(1.75rem, 4vw, 3.5rem);
+}
+
+.workspace-content:is([data-view="setup"], [data-view="students"], [data-view="analysis"], [data-view="inquiries"]) .workspace-tools :is(select, .ds-button) {
+  min-block-size: 2.875rem;
+  font-size: clamp(1rem, 1.4vw, 1.125rem);
+}
+
+.workspace-content:is([data-view="setup"], [data-view="students"], [data-view="analysis"], [data-view="inquiries"]) .workspace-tools select {
+  display: block;
+  padding-block: .375rem;
+}
+
+.workspace-tools .ds-button { padding-inline: clamp(.75rem, 2vw, 1.125rem); }
+
+.workspace-select { position: relative; min-inline-size: 0; }
+.workspace-tools .workspace-select select {
+  appearance: none;
+  padding-inline: clamp(.625rem, 2vw, 1.375rem) 3rem;
+}
+.workspace-select::after {
+  content: "";
+  position: absolute;
+  inset-block-start: 50%;
+  inset-inline-end: 1.125rem;
+  inline-size: .75rem;
+  block-size: .75rem;
+  border: solid var(--tp-ink);
+  border-width: 0 2.5px 2.5px 0;
+  translate: 0 -72%;
+  rotate: 45deg;
+  pointer-events: none;
+}
+.workspace-select:has(select:disabled)::after { border-color: var(--tp-muted); }
 
 .workspace-heading {
   min-width: 0;
@@ -113,12 +200,16 @@
 
 .workspace-heading h1 {
   color: var(--tp-ink);
-  font-size: clamp(1.875rem, 5vw, 2.625rem);
+  font-size: clamp(1.875rem, 5vw, 2.875rem);
   font-weight: 790;
   line-height: 1.25;
   letter-spacing: -.055em;
   word-break: keep-all;
   overflow-wrap: anywhere;
+}
+
+.workspace-content[data-view="overview"] .workspace-heading h1 {
+  font-size: clamp(1.875rem, 5vw, 2.5rem);
 }
 
 .workspace-heading p {
@@ -162,7 +253,7 @@
     grid-template-areas: "sidebar toolbar" "sidebar main";
   }
 
-  .workspace-toolbar { justify-content: flex-end; }
+  .workspace-toolbar { justify-content: flex-end; padding-inline-end: .875rem; }
   .workspace-toolbar-leading { display: none; }
   .workspace-sidebar[data-expanded] {
     position: sticky;

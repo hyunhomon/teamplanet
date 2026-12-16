@@ -142,7 +142,7 @@ export class SetupController {
       this.request("slack/connection", slackConnectionSchema, signal),
       this.request("courses", courseListResponseSchema, signal), this.request("teams", teamListResponseSchema, signal),
     ]);
-    const courseId = courseList.courses.some(c => c.id === this.state.courseId) ? this.state.courseId : courseList.courses[0]?.id ?? "";
+    const courseId = courseList.courses.some(c => c.id === this.state.courseId) ? this.state.courseId : "";
     const teams = teamList.teams.filter(t => t.courseId === courseId);
     const teamId = teams.some(t => t.id === this.state.teamId) ? this.state.teamId : teams[0]?.id ?? "";
     const common = { ...detail, connection, courses: courseList.courses, teams, courseId, teamId };
