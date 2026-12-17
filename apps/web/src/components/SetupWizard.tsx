@@ -151,7 +151,7 @@ function CustomCompetencyForm({ onAdd, onCancel }: { onAdd(item: CustomDraft): v
     onAdd(parsed.data);
   }
   return <div className="custom-competency-form" role="group" aria-label="새 역량">
-    <input value={label} maxLength={30} autoFocus aria-label="역량 이름" placeholder="역량 이름 (예: 갈등 상황의 조율)"
+    <input value={label} maxLength={30} autoFocus aria-label="역량 이름" placeholder="역량 이름"
       onChange={event => { setLabel(event.target.value); setError(""); }}
       onKeyDown={event => { if (event.key === "Enter") { event.preventDefault(); add(); } else if (event.key === "Escape") onCancel(); }} />
     <Button variant="ghost" onClick={onCancel}>취소</Button><Button variant="secondary" onClick={add}>추가</Button>
