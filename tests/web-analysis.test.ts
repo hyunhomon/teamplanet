@@ -149,3 +149,11 @@ test("an explicit team or run link takes precedence over a different team's save
     expect(controller.getSnapshot().saved?.request.teamId).toBe(teamId);
   }
 });
+test("choosing another course clears the team and its run until a team is clicked", async () => {
+  const h = harness(); await h.controller.load(); await h.controller.selectRun(h.state.run.id);
+  expect(h.controller.getSnapshot()).toMatchObject({ teamId, run: { id: h.state.run.id } });
+  h.controller.clearTeam();
+  expect(h.controller.getSnapshot()).toMatchObject({ teamId: "", run: null, runs: [], range: null, preview: null });
+  await h.controller.selectTeam(teamId);
+  expect(h.controller.getSnapshot().teamId).toBe(teamId);
+});

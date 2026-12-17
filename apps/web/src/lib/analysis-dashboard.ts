@@ -113,6 +113,11 @@ export class DashboardController {
     if (this.state.busy || this.state.teamId === teamId || !teamIdSchema.safeParse(teamId).success || !this.state.teams.some(t => t.team.id === teamId)) return;
     this.initialRunId = ""; this.update({ teamId, preview: null, run: null, runs: [], range: null, history: null }); return this.load();
   }
+  /** Choosing another course leaves no team picked until the professor clicks one. */
+  clearTeam() {
+    if (this.state.busy || !this.state.teamId) return;
+    this.initialRunId = ""; this.update({ teamId: "", preview: null, run: null, runs: [], nextBefore: null, range: null, history: null, error: "" });
+  }
   setRange(range: Range) {
     if (this.state.busy) return;
     this.update({ range, preview: null, error: "", history: null });

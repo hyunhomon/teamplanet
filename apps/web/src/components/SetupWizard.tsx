@@ -191,7 +191,8 @@ function TeamSettings({ state, controller, disabled, current }: SetupProps & { c
       <Button disabled={!connected || disabled} onClick={() => { setRows([{ name: "", channel: "" }]); setError(""); setOpen(true); }}>팀 추가</Button>
     </div>
     {!connected && <p>팀을 등록하려면 먼저 Slack을 연결하세요.</p>}
-    {selected ? <div className="qa-split">
+    {/* The detail pane keeps the height of the largest team, so switching teams never moves the page. */}
+    {selected ? <div className="qa-split team-split" style={{ "--team-rows": Math.max(1, ...state.teams.map(team => state.courseMembers.filter(member => member.teamId === team.id).length)) } as CSSProperties}>
       <ul className="qa-list qa-frame" aria-label="팀 목록">
         {state.teams.map(team => <li key={team.id}>
           <button type="button" className="qa-list-button" aria-pressed={team.id === selected.id} onClick={() => setSelectedId(team.id)}>
@@ -200,14 +201,14 @@ function TeamSettings({ state, controller, disabled, current }: SetupProps & { c
           </button>
         </li>)}
       </ul>
-      <div className="qa-frame qa-pane">
+      <div className="qa-frame qa-pane team-pane">
         <div className="qa-heading">
           <h3>{selected.name} <CollectionBadge status={selected.collectionStatus} /></h3>
           <Button variant="secondary" disabled={disabled} onClick={() => setDeleteId(selected.id)}>팀 삭제</Button>
         </div>
         <p>Slack 채널 <a className="text-link" href={`https://app.slack.com/archives/${selected.channelId}`} target="_blank" rel="noreferrer">Slack에서 열기 ↗</a></p>
         <h3>팀원 {members.length}명</h3>
-        {members.length > 0 ? <ul className="qa-list">{members.map(member => <li key={member.studentId} className="qa-item">
+        {members.length > 0 ? <ul className="qa-list team-members">{members.map(member => <li key={member.studentId} className="qa-item">
           <strong>{students.get(member.studentId)?.displayName ?? "이름 확인 필요"}</strong>
           {!member.slackUserId && <Badge tone="warning">Slack 미연결</Badge>}
           <label className="qa-end"><span className="sr-only">{students.get(member.studentId)?.displayName} 팀 이동</span>
@@ -216,7 +217,7 @@ function TeamSettings({ state, controller, disabled, current }: SetupProps & { c
               {state.teams.map(team => <option key={team.id} value={team.id}>{team.id === selected.id ? "다른 팀으로 이동" : team.name}</option>)}
             </select>
           </label>
-        </li>)}</ul> : <p>배치된 학생이 없습니다.</p>}
+        </li>)}</ul> : <p className="team-members">배치된 학생이 없습니다.</p>}
       </div>
     </div> : <p>아직 등록된 팀이 없습니다.</p>}
     <Dialog open={!!selected && deleteId === selected.id} onClose={() => { if (!state.busy) setDeleteId(""); }} className="setup-dialog">

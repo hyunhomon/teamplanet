@@ -279,8 +279,12 @@ export async function runBrowserJourney({browser,base,db,provider,dir,restart}:{
   // The period is chosen automatically from activation to a minute ago, so move the page clock past the synthetic message.
   await page.evaluate(at=>{Date.now=()=>at;},provider.state.now);
   await openWorkspace('팀 분석');
-  const analysisPicker=page.getByRole('combobox',{name:'수업 / 팀',exact:true});
-  if(await analysisPicker.inputValue()!==team.id) await analysisPicker.selectOption(team.id);
+  // 수업 > 팀: the course is chosen in a select, then the team is a button (a course with one team picks it).
+  const analysisCourse=page.getByRole('combobox',{name:'수업',exact:true});
+  if(await analysisCourse.inputValue()!==team.course_id) await analysisCourse.selectOption(team.course_id);
+  const teamChoice=page.getByRole('group',{name:'팀',exact:true}).getByRole('button',{name:new RegExp(`^${team.name}`)});
+  await teamChoice.waitFor();
+  if(await teamChoice.getAttribute('aria-pressed')!=='true') await teamChoice.click();
   await page.getByRole('button',{name:'기간 대화 확인',exact:true}).click();
   await wait('history coverage',async()=>Boolean(await db.prepare("SELECT 1 FROM collection_coverage WHERE team_id=? AND status='complete'").bind(team.id).first()));
   await page.getByRole('button',{name:'분석 실행',exact:true}).click();await wait('A/B/C Queue',async()=>Boolean(await db.prepare("SELECT 1 FROM analysis_runs WHERE team_id=? AND status='awaiting_professor'").bind(team.id).first()));

@@ -252,3 +252,31 @@
   .workspace-sidebar-brand img { width: 9rem; }
   .workspace-nav ul { grid-template-columns: 1fr; }
 }
+
+/* 팀 분석: 수업을 고른 뒤 그 수업의 팀을 버튼으로 누른다. 선택은 채운 칩, 마우스 올림은 테두리만 바뀐다. */
+.analysis-team-picker {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .5rem;
+  margin-block: calc(-1 * clamp(.25rem, 1vw, .75rem)) clamp(1rem, 2vw, 1.5rem);
+}
+.analysis-team-picker > p { margin: 0; color: var(--tp-muted); }
+.analysis-team-choice {
+  display: inline-flex;
+  align-items: baseline;
+  gap: .375rem;
+  min-block-size: 2.5rem;
+  padding: .375rem .875rem;
+  border: 1.5px solid var(--tp-line);
+  border-radius: 999px;
+  background: var(--tp-surface);
+  color: var(--tp-ink);
+  font: inherit;
+  cursor: pointer;
+}
+.analysis-team-choice span { color: var(--tp-muted); font-size: .875rem; }
+.analysis-team-choice:hover:not(:disabled) { border-color: var(--tp-primary); }
+.analysis-team-choice[aria-pressed="true"] { border-color: var(--tp-primary); background: var(--tp-primary); color: var(--tp-on-primary, #fff); }
+.analysis-team-choice[aria-pressed="true"] span { color: inherit; opacity: .85; }
+.analysis-team-choice:disabled { cursor: default; opacity: .6; }

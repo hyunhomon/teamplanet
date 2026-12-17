@@ -37,7 +37,33 @@ export default function AnalysisDashboard({ professorId, initialSelection, onSig
   }, [controller]);
   const waiting = Math.max(0, Math.ceil((state.retryAt - now) / 1000)), disabled = state.busy || waiting > 0;
   const team = state.teams.find(t => t.team.id === state.teamId), run = state.run;
-  const selectedCourseId = team?.team.courseId ?? initialSelection.courseId;
+  // 수업 > 팀: the course is chosen first, then one of its teams.
+  const courses = [...new Map(state.teams.map(t => [t.team.courseId, t.courseName])).entries()];
+  const [chosenCourse, setChosenCourse] = useState(initialSelection.courseId ?? "");
+  const selectedCourseId = team?.team.courseId ?? (courses.some(([id]) => id === chosenCourse) ? chosenCourse : courses.length === 1 ? courses[0]![0] : "");
+  const courseTeams = state.teams.filter(t => t.team.courseId === selectedCourseId);
+  // Clicking a team shows its latest run, the same as choosing it in 실행 이력, once the dashboard is idle
+  // (the team's own checks run first). A saved, unconfirmed request keeps its recovery path instead.
+  const openLatestFor = useRef("");
+  function openTeam(teamId: string) {
+    openLatestFor.current = teamId;
+    return controller.selectTeam(teamId);
+  }
+  useEffect(() => {
+    if (!openLatestFor.current || state.busy || state.stale) return;
+    if (openLatestFor.current !== state.teamId || state.run || state.saved || state.error) { if (state.run || state.saved || state.error) openLatestFor.current = ""; return; }
+    const latest = state.runs[0];
+    if (!latest) return;
+    openLatestFor.current = "";
+    void controller.selectRun(latest.id);
+  }, [state.busy, state.stale, state.teamId, state.run, state.saved, state.error, state.runs, controller]);
+  function chooseCourse(courseId: string) {
+    setChosenCourse(courseId);
+    if (team?.team.courseId === courseId) return;
+    controller.clearTeam();
+    const only = state.teams.filter(t => t.team.courseId === courseId);
+    if (only.length === 1) void openTeam(only[0]!.team.id);
+  }
   useEffect(() => {
     if (state.stale || state.busy) return;
     replaceSelection(workspaceHref("analysis", { courseId: selectedCourseId, teamId: state.teamId, runId: state.run?.id }));
@@ -88,16 +114,23 @@ export default function AnalysisDashboard({ professorId, initialSelection, onSig
   </section>;
   return <div className="analysis-dashboard">
     <div className="workspace-tools">
-      <label className="setup-choice workspace-tools-field">수업 / 팀
+      <label className="setup-choice workspace-tools-field">수업
         <span className="workspace-select">
-          <select value={state.teamId} disabled={disabled || !state.teams.length} onChange={event => void controller.selectTeam(event.target.value)}>
-            <option value="" disabled>수업 / 팀 선택</option>
-            {state.teams.map(t => <option key={t.team.id} value={t.team.id}>{t.courseName} / {t.team.name}</option>)}
+          <select value={selectedCourseId} disabled={disabled || !state.teams.length} onChange={event => chooseCourse(event.target.value)}>
+            <option value="" disabled>수업 선택</option>
+            {courses.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
           </select>
         </span>
       </label>
       <Button variant="secondary" disabled={disabled} onClick={() => void controller.load()}>새로고침</Button>
     </div>
+    {selectedCourseId && <div className="analysis-team-picker" role="group" aria-label="팀">
+      {courseTeams.map(t => <button key={t.team.id} type="button" className="analysis-team-choice" aria-pressed={t.team.id === state.teamId}
+        disabled={disabled && t.team.id !== state.teamId} onClick={() => void openTeam(t.team.id)}>
+        <strong>{t.team.name}</strong><span>{t.members}명</span>
+      </button>)}
+      {!courseTeams.length && <p>이 수업에는 아직 팀이 없습니다.</p>}
+    </div>}
     {waiting > 0 && <p role="status">{waiting}초 후 다시 확인할 수 있습니다.</p>}
     {state.error && <p className="form-error" role="alert">{state.error}</p>}
     {state.stale && state.run && <p className="form-error">아래 진행은 마지막으로 확인한 상태입니다. 최신 상태를 다시 확인하세요.</p>}
@@ -109,7 +142,7 @@ export default function AnalysisDashboard({ professorId, initialSelection, onSig
       <p>수업 관리에서 팀과 공식 Slack 채널을 등록하면 분석할 팀을 선택할 수 있습니다.</p>
       <WorkspaceLink className="button secondary" href={workspaceHref("setup")}>수업 관리로 이동</WorkspaceLink>
     </section>}
-    {!team && state.teams.length > 0 && !state.busy && !state.error && <p className="analysis-empty">분석할 수업과 팀을 선택해 주세요.</p>}
+    {!team && state.teams.length > 0 && !state.busy && !state.error && <p className="analysis-empty">{selectedCourseId ? "분석할 팀을 눌러 주세요." : "분석할 수업을 먼저 골라 주세요."}</p>}
     {state.teams.length > 0 && <>
       {run && <section className="analysis-section" aria-labelledby="run-title">
         <header className="analysis-section-heading"><h2 id="run-title">분석 버전 {run.version}</h2>
@@ -138,7 +171,7 @@ export default function AnalysisDashboard({ professorId, initialSelection, onSig
       </section>}
       {run && ["awaiting_professor", "finalized"].includes(run.status) && <ResultViewer key={run.id} runId={run.id} onSignedOut={onSignedOut} onFinalized={() => void controller.poll()} />}
       {periodSection}
-      <section className="analysis-section" aria-labelledby="history-title"><h2 id="history-title">실행 이력</h2>
+      {team && <section className="analysis-section" aria-labelledby="history-title"><h2 id="history-title">실행 이력</h2>
         {!state.runs.length && <p>이 팀의 분석 실행이 아직 없습니다.</p>}
         {state.runs.length > 0 && <ul className="analysis-history">{state.runs.map(r => {
           const current = r.id === run?.id;
@@ -151,7 +184,7 @@ export default function AnalysisDashboard({ professorId, initialSelection, onSig
           </li>;
         })}</ul>}
         {state.nextBefore && <button className="button secondary" disabled={disabled} onClick={() => void controller.more()}>이전 실행 더 보기</button>}
-      </section>
+      </section>}
     </>}
   </div>;
 }
