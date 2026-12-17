@@ -44,8 +44,15 @@ export default function AnalysisDashboard({ professorId, initialSelection, onSig
   const courseTeams = state.teams.filter(t => t.team.courseId === selectedCourseId);
   // Clicking a team shows its latest run, the same as choosing it in 실행 이력, once the dashboard is idle
   // (the team's own checks run first). A saved, unconfirmed request keeps its recovery path instead.
-  const openLatestFor = useRef("");
+  // A link with a team but no run opens that team's latest run too.
+  const openLatestFor = useRef(initialSelection.runId ? "" : initialSelection.teamId ?? "");
   function openTeam(teamId: string) {
+    const current = controller.getSnapshot();
+    // Clicking the team already shown changes nothing in state, so open its latest run here.
+    if (current.teamId === teamId) {
+      if (!current.run && !current.saved && current.runs[0]) return controller.selectRun(current.runs[0].id);
+      return;
+    }
     openLatestFor.current = teamId;
     return controller.selectTeam(teamId);
   }
