@@ -82,6 +82,11 @@ export async function runBrowserJourney({browser,base,db,provider,dir,restart}:{
   await connectWorkspace('합성 워크스페이스');
   const createCourse=page.getByRole('form',{name:'수업 만들기',exact:true});await createCourse.getByLabel('수업 이름',{exact:true}).fill('합성 E2E 수업');await createCourse.getByRole('button',{name:'만들기',exact:true}).click();
   const period=page.getByRole('form',{name:'수업 기간',exact:true});
+  await period.getByText('시작일을 고르세요',{exact:true}).waitFor();
+  await period.getByRole('button',{name:/^다음 학기/}).click();
+  await period.getByText(/\(\d+일\)/).waitFor();
+  await period.getByRole('button',{name:'직접 선택',exact:true}).click();
+  await period.getByText('시작일을 고르세요',{exact:true}).waitFor();
   // Two-month calendar: click the first day, then the last (moving months as needed). The course runs 0시 to 24시 (23:59) Seoul time.
   const startDay=seoulMinute(new Date(provider.state.origin-86400000).toISOString()).slice(0,10),endDay=seoulMinute(new Date(provider.state.origin+60*86400000).toISOString()).slice(0,10);
   const startsAt=new Date(`${startDay}T00:00:00+09:00`).toISOString(),endsAt=new Date(`${endDay}T23:59:00+09:00`).toISOString();
@@ -128,7 +133,7 @@ export async function runBrowserJourney({browser,base,db,provider,dir,restart}:{
   const menu=page.getByRole('navigation',{name:'워크스페이스 메뉴'});
   const openMenu=page.getByRole('button',{name:'워크스페이스 메뉴 열기',exact:true});
   const closeMenu=page.getByRole('button',{name:'워크스페이스 메뉴 닫기',exact:true});
-  const participants=menu.getByRole('link',{name:'학생 동의',exact:true});
+  const participants=menu.getByRole('link',{name:'학생 관리',exact:true});
   await openMenu.waitFor();
   await menu.waitFor({state:'hidden'});
   assert.equal(await openMenu.getAttribute('aria-expanded'),'false');
@@ -144,9 +149,10 @@ export async function runBrowserJourney({browser,base,db,provider,dir,restart}:{
   assert.ok(await openMenu.evaluate(button=>document.activeElement===button),'Escape must return focus to the menu button');
   await openMenu.press('Enter');
   await participants.click();
-  await page.getByRole('heading',{name:'학생 동의',exact:true,level:1}).waitFor();
+  await page.getByRole('heading',{name:'학생 관리',exact:true,level:1}).waitFor();
   await menu.waitFor({state:'hidden'});
   await wait('scoped team',async()=>new URL(page.url()).searchParams.get('team')===team.id);
+  await page.locator('#student-consent-section > summary').click();
   await page.locator('.qa-collection summary').click();
   await page.getByRole('heading',{name:/^수집 상태/}).waitFor();
   await assertNoPageOverflow();
@@ -169,20 +175,21 @@ export async function runBrowserJourney({browser,base,db,provider,dir,restart}:{
   await page.getByRole('heading',{name:'팀 분석',exact:true,level:1}).waitFor();
   assert.equal(new URL(page.url()).searchParams.get('team'),team.id);
   assert.equal(await page.evaluate(()=>performance.timeOrigin),workspaceDocument,'Quick jump must keep the current document');
-  await openWorkspace('학생 동의');
+  await openWorkspace('학생 관리');
   assert.equal(await page.evaluate(()=>performance.timeOrigin),workspaceDocument,'Workspace menu must keep the current document');
   await page.goBack();
   await page.getByRole('heading',{name:'팀 분석',exact:true,level:1}).waitFor();
   assert.equal(new URL(page.url()).searchParams.get('course'),course.id);
   assert.equal(new URL(page.url()).searchParams.get('team'),team.id);
   await page.goForward();
-  await page.getByRole('heading',{name:'학생 동의',exact:true,level:1}).waitFor();
+  await page.getByRole('heading',{name:'학생 관리',exact:true,level:1}).waitFor();
   assert.equal(new URL(page.url()).searchParams.get('team'),team.id);
   assert.equal(await page.evaluate(()=>performance.timeOrigin),workspaceDocument,'History navigation must keep the current document');
   console.log('PASS workspace quick jump and browser Back/Forward preserve the selected scope without a document reload');
 
   // #96: students are added and placed in 학생 관리; the add panel is open because the course has no students yet.
   await openWorkspace('학생 관리');
+  await page.getByRole('button',{name:'학생 이름으로 추가',exact:true}).click();
   const addStudents=page.getByRole('form',{name:'학생 추가',exact:true});await addStudents.getByLabel('학생 이름',{exact:true}).fill('합성 E2E 학생');await addStudents.getByRole('button',{name:'추가',exact:true}).click();
   await page.getByRole('group',{name:'배치할 팀',exact:true}).getByRole('button',{name:/^합성 E2E 팀/}).click();
   await page.getByRole('button',{name:'합성 E2E 학생',exact:true}).click();await page.getByRole('button',{name:'저장 (1명)',exact:true}).click();
@@ -207,6 +214,7 @@ export async function runBrowserJourney({browser,base,db,provider,dir,restart}:{
   const studentPage=await anonymous.newPage();
   await page.getByRole('button',{name:'QR 띄우기',exact:true}).click();
   const joinUrl=await page.getByRole('img',{name:'수업 참여 QR',exact:true}).locator('xpath=..').getByRole('link').getAttribute('href');assert.ok(joinUrl);
+  await page.getByRole('button',{name:'팝업 닫기',exact:true}).click();
   await studentPage.goto(joinUrl);
   await studentPage.getByLabel('학번',{exact:true}).fill('20269999');await studentPage.getByLabel('이름',{exact:true}).fill('합성 E2E 학생');
   await studentPage.getByLabel('학과',{exact:true}).fill('합성학과');await studentPage.getByLabel('학년',{exact:true}).selectOption('3');
@@ -233,7 +241,10 @@ export async function runBrowserJourney({browser,base,db,provider,dir,restart}:{
   await slackLinks.waitFor({state:'detached'});
   assert.equal((await db.prepare('SELECT slack_user_id FROM student_slack_mappings WHERE student_id=?').bind(student.id).first<any>())?.slack_user_id,identity.user,'Slack name auto-mapping');
   // #94: the signed forms go up as one PDF; every student still without consent starts checked.
-  await openWorkspace('학생 동의');
+  await openWorkspace('학생 관리');
+  const consentSection = page.locator('#student-consent-section');
+  await consentSection.waitFor();
+  if (await consentSection.getAttribute('open') === null) await consentSection.locator(':scope > summary').click();
   await page.getByRole('button',{name:'동의서 PDF 등록',exact:true}).click();
   await page.getByLabel('동의서 PDF',{exact:true}).setInputFiles({name:'합성 동의서.pdf',mimeType:'application/pdf',buffer:Buffer.from('%PDF-1.7\n%synthetic e2e consent form\n%%EOF')});
   await page.getByRole('button',{name:'동의서 올리기 (1명)',exact:true}).click();await page.getByText('1명의 동의를 기록했습니다.',{exact:true}).waitFor();

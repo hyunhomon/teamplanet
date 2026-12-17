@@ -2,7 +2,7 @@ import { useEffect, useState, type SubmitEvent } from "react";
 import { consentFormVersion, coursePilotResponseSchema, coursePilotSchema, type CoursePilotResponse } from "@teamplanet/contracts";
 import { seoulDateTime, seoulInput } from "../lib/analysis-dashboard";
 import type { SetupController } from "../lib/setup";
-import { addDays, DateRangeCalendar, shortDate, TimeSelect } from "./DateRangeCalendar";
+import { DateRangeCalendar, shortDate, TimeSelect } from "./DateRangeCalendar";
 import { Button } from "./ui";
 
 export function CoursePeriod({ pilot, courseId, controller, disabled }: {
@@ -17,9 +17,19 @@ export function CoursePeriod({ pilot, courseId, controller, disabled }: {
   const start = saved?.startsAt ? seoulInput(saved.startsAt) : "";
   const end = saved?.endsAt ? seoulInput(saved.endsAt) : "";
   const today = seoulInput(new Date().toISOString()).slice(0, 10);
-  // An empty period starts today and runs about one semester (15 weeks).
-  // Times default to 0시 and 24시 (23:59).
-  const [range, setRange] = useState(() => ({ start: start.slice(0, 10) || today, end: end.slice(0, 10) || addDays(today, 104) }));
+  const [range, setRange] = useState(() => ({ start: start.slice(0, 10), end: end.slice(0, 10) }));
+  const [calendarVersion, setCalendarVersion] = useState(0);
+  const year = Number(today.slice(0, 4));
+  const month = Number(today.slice(5, 7));
+  const first = month <= 6;
+  const semester = first ? { start: `${year}-03-01`, end: `${year}-06-30` } : { start: `${year}-09-01`, end: `${year}-12-31` };
+  const next = first ? { start: `${year}-09-01`, end: `${year}-12-31` } : { start: `${year + 1}-03-01`, end: `${year + 1}-06-30` };
+  function selectPeriod(period: typeof range) {
+    setRange(period);
+    setTimes({ start: "00:00", end: "23:59" });
+    setCalendarVersion(version => version + 1);
+    setError("");
+  }
   const [times, setTimes] = useState(() => ({ start: start.slice(11) || "00:00", end: end.slice(11) || "23:59" }));
   useEffect(() => { if (pilot) setSaved(pilot); }, [pilot]);
   // Copied during render, not in an effect, so the remounted calendar already opens on the saved months.
@@ -58,15 +68,19 @@ export function CoursePeriod({ pilot, courseId, controller, disabled }: {
     <h3 id="course-period-title">수업 기간</h3>
     <form className="setup-edit" aria-labelledby="course-period-title" onSubmit={save}>
       <fieldset disabled={disabled}>
-        {/* Remounted when the saved period changes, so it opens on the saved months. */}
-        <DateRangeCalendar key={`${start}|${end}`} start={range.start} end={range.end} today={today}
+        <div className="qa-inline" role="group" aria-label="수업 기간 추천">
+          <Button variant="secondary" onClick={() => selectPeriod(semester)}>이번 학기 · {first ? "3–6월" : "9–12월"}</Button>
+          <Button variant="secondary" onClick={() => selectPeriod(next)}>다음 학기 · {first ? "9–12월" : "3–6월"}</Button>
+          <Button variant="secondary" onClick={() => selectPeriod({ start: "", end: "" })}>직접 선택</Button>
+        </div>
+        <DateRangeCalendar key={`${start}|${end}|${calendarVersion}`} start={range.start} end={range.end} today={today}
           disabled={disabled} onChange={(from, to) => setRange({ start: from, end: to })} />
-        <div className="period-times">
+        {range.start && range.end && <div className="period-times">
           <TimeSelect label={`시작 시간${range.start ? ` · ${shortDate(range.start)}` : ""}`} value={times.start} disabled={disabled}
             onChange={value => setTimes(current => ({ ...current, start: value }))} />
           <TimeSelect label={`종료 시간${range.end ? ` · ${shortDate(range.end)}` : ""}`} value={times.end} end disabled={disabled}
             onChange={value => setTimes(current => ({ ...current, end: value }))} />
-        </div>
+        </div>}
         <div className="setup-actions"><Button type="submit">저장</Button></div>
       </fieldset>
       {error && <p role="alert" className="form-error">{error}</p>}

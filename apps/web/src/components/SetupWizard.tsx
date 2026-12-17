@@ -110,7 +110,7 @@ function ScopeControls({ state, controller, disabled, view }: SetupProps & { vie
           </select>
         </span>
       </label>
-      {view === "setup" && <AddCourseButton controller={controller} disabled={disabled} />}
+      {view === "setup" && state.courses.length > 0 && <AddCourseButton controller={controller} disabled={disabled} />}
     </div>
   );
 }
@@ -271,31 +271,21 @@ function TeamSettings({ state, controller, disabled, current }: SetupProps & { c
 
 /** Students of the course: add them (a toggle, open while the course has none), then place them into teams. */
 function StudentSettings({ state, controller, disabled, current }: SetupProps & { current: boolean }) {
-  // connection is null until the first load finishes, so an unloaded course does not count as empty.
-  const empty = !state.busy && !state.error && !!state.connection && state.students.length === 0;
-  const [open, setOpen] = useState(false), [deleting, setDeleting] = useState(false);
-  const panel = useRef<HTMLDivElement>(null);
+  const [deleting, setDeleting] = useState(false);
   useEffect(() => { if (!state.students.length) setDeleting(false); }, [state.students.length]);
-  // No students yet: open the add form, and once teams exist (so they can be placed) put the cursor in it.
-  const focus = empty && state.teams.length > 0;
-  useEffect(() => { if (empty) setOpen(true); }, [empty]);
-  useEffect(() => {
-    if (focus) requestAnimationFrame(() => panel.current?.querySelector("textarea")?.focus());
-  }, [focus]);
   return (
     <section className={taskClass(current)} aria-current={current ? "step" : undefined} aria-labelledby="students-title">
       <div className="setup-task-heading">
         <h2 id="students-title" tabIndex={-1}>학생 <span className="setup-count">{state.students.length}명</span></h2>
         <div className="setup-task-tools">
-          <Button aria-expanded={open} aria-controls="student-add-panel" onClick={() => { setOpen(value => !value); setDeleting(false); }}>학생 추가</Button>
           <Button variant="secondary" className={deleting ? "setup-delete-mode" : undefined} aria-pressed={deleting} disabled={!state.students.length}
-            onClick={() => { setDeleting(value => !value); setOpen(false); }}>{deleting ? "삭제 완료" : "학생 삭제"}</Button>
+            onClick={() => setDeleting(value => !value)}>{deleting ? "삭제 완료" : "학생 삭제"}</Button>
         </div>
       </div>
-      <div id="student-add-panel" ref={panel} hidden={!open}>
+      {!deleting && <div className="student-registration-options">
+        <CourseRegistration courseId={state.courseId} disabled={disabled} onConfirmed={() => void controller.refresh()} />
         <StudentImport state={state} controller={controller} disabled={disabled} />
-      </div>
-      <CourseRegistration courseId={state.courseId} disabled={disabled} onConfirmed={() => void controller.refresh()} />
+      </div>}
       {state.students.length > 0 && <StudentPlacement state={state} controller={controller} disabled={disabled} deleting={deleting} />}
     </section>
   );
@@ -388,7 +378,10 @@ function StudentManagement({ state, controller, disabled }: SetupProps) {
     <StudentSettings state={state} controller={controller} disabled={disabled} current={false} />
     {state.teams.length > 0 && state.students.length > 0 && <TeamMatching courseId={state.courseId}
       teams={state.teams} students={state.students} disabled={disabled} onApproved={() => void controller.refresh()} />}
-    {ready && <WorkspaceLink className="button secondary" href={workspaceHref("participants", { courseId: state.courseId })}>학생 동의로 이동</WorkspaceLink>}
+    {ready && <a className="text-link" href="#student-consent-section" onClick={() => {
+      const section = document.querySelector<HTMLDetailsElement>("#student-consent-section");
+      if (section) section.open = true;
+    }}>학생 동의로 이동</a>}
   </>;
 }
 
@@ -402,6 +395,7 @@ function StudentImport({ state, controller, disabled }: SetupProps) {
   const [text, setText] = useState("");
   const [error, setError] = useState("");
   const [loaded, setLoaded] = useState("");
+  const [manual, setManual] = useState(false);
   const picker = useRef<HTMLInputElement>(null);
   async function load(event: ChangeEvent<HTMLInputElement>) {
     const input = event.currentTarget, file = input.files?.[0];
@@ -424,18 +418,22 @@ function StudentImport({ state, controller, disabled }: SetupProps) {
     void controller.importStudents(rows).then(() => { if (!controller.getSnapshot().error) { setText(""); setLoaded(""); } });
   }
   return (
-    <form className="setup-edit" onSubmit={submit} aria-label="학생 추가">
-      <fieldset disabled={disabled}>
-        <TextareaField label="학생 이름" rows={5} value={text} onChange={event => setText(event.target.value)} placeholder={"홍길동\n김하늘, 2팀"} />
-        {loaded && <p className="form-notice" role="status">{loaded}</p>}
-        <input ref={picker} type="file" accept=".csv,text/csv" hidden onChange={event => void load(event)} />
-        <div className="setup-actions">
-          <Button variant="secondary" onClick={() => picker.current?.click()}>CSV 불러오기</Button>
-          <Button type="submit">추가</Button>
-        </div>
-      </fieldset>
+    <div className="student-import">
+      <input ref={picker} type="file" accept=".csv,text/csv" hidden onChange={event => void load(event).catch(() => setError("CSV를 읽지 못했습니다."))} />
+      <div className="qa-inline">
+        <Button disabled={disabled} onClick={() => picker.current?.click()}>CSV 불러오기</Button>
+        <Button variant="ghost" aria-expanded={manual || !!loaded} aria-controls="student-manual-input"
+          onClick={() => { setManual(value => !value); if (loaded) setLoaded(""); }}>학생 이름으로 추가</Button>
+      </div>
+      <form id="student-manual-input" hidden={!manual && !loaded} className="setup-edit" onSubmit={submit} aria-label="학생 추가">
+        <fieldset disabled={disabled}>
+          <TextareaField label="학생 이름" rows={2} value={text} onChange={event => setText(event.target.value)} placeholder={"홍길동\n김하늘, 2팀"} />
+          {loaded && <p className="form-notice" role="status">{loaded}</p>}
+          <div className="setup-actions"><Button type="submit">추가</Button></div>
+        </fieldset>
+      </form>
       {error && <p role="alert" className="form-error">{error}</p>}
-    </form>
+    </div>
   );
 }
 
@@ -781,7 +779,7 @@ export default function SetupWizard({ view, initialSelection, hash, onSignedOut,
     return () => channel.close();
   }, [view, initialSelection.outcome, controller]);
   useEffect(() => {
-    replaceSelection(workspaceHref(view, { courseId, teamId: view === "participants" ? teamId : undefined, outcome: initialSelection.outcome }));
+    replaceSelection(workspaceHref(view, { courseId, teamId: view === "participants" || view === "students" ? teamId : undefined, outcome: initialSelection.outcome }));
   }, [view, courseId, teamId, initialSelection.outcome, replaceSelection]);
   useEffect(() => {
     if (!hash || visitedHash.current === hash || state.busy) return;
@@ -791,6 +789,8 @@ export default function SetupWizard({ view, initialSelection, hash, onSignedOut,
         const disclosure = target.querySelector("details");
         if (disclosure) disclosure.open = true;
       }
+      const group = target.closest<HTMLDetailsElement>(".student-section");
+      if (group) group.open = true;
       target.focus();
       target.scrollIntoView({ block: "start" });
       visitedHash.current = hash;
@@ -799,14 +799,14 @@ export default function SetupWizard({ view, initialSelection, hash, onSignedOut,
 
   return (
     <div className="setup-view" aria-busy={state.busy}>
-      <div className="workspace-tools">
-        <ScopeControls state={state} controller={controller} disabled={disabled} view={view} />
+      {(state.courses.length > 0 || view !== "setup" && view !== "inquiries" && !!state.connection) && <div className="workspace-tools">
+        {state.courses.length > 0 && <ScopeControls state={state} controller={controller} disabled={disabled} view={view} />}
         {view !== "inquiries" && (
           <Button variant="secondary" disabled={disabled} onClick={() => void controller.refresh()}>
             {waiting ? `${waiting}초 후 새로고침` : "새로고침"}
           </Button>
         )}
-      </div>
+      </div>}
       <p className="setup-feedback" role="status">{state.notice}</p>
       {view === "setup" && initialSelection.outcome && <p className="form-notice" role="status">{oauthMessages[initialSelection.outcome]}</p>}
       {state.error && <p role="alert" className="form-error">{state.error}</p>}
@@ -815,8 +815,16 @@ export default function SetupWizard({ view, initialSelection, hash, onSignedOut,
         <CourseCreateForm controller={controller} disabled={disabled} />
       </section>}
       {view === "setup" && state.connection && <CourseSettings state={state} controller={controller} disabled={disabled} />}
-      {view === "students" && ownedCourse && <StudentManagement key={courseId} state={state} controller={controller} disabled={disabled} />}
-      {view === "participants" && ownedCourse && <Participants key={courseId} state={state} controller={controller} disabled={disabled} now={now} />}
+      {(view === "students" || view === "participants") && ownedCourse && <div className="student-management-groups" key={courseId}>
+        <details className="setup-task qa-disclosure student-section" open={view === "students"}>
+          <summary>학생 등록 및 팀 배치 <Badge tone="neutral">{state.students.length}명</Badge></summary>
+          <div className="qa-pane"><StudentManagement state={state} controller={controller} disabled={disabled} /></div>
+        </details>
+        <details className="setup-task qa-disclosure student-section" id="student-consent-section" open={view === "participants"}>
+          <summary>학생 동의 및 팀별 수집</summary>
+          <div className="qa-pane"><Participants state={state} controller={controller} disabled={disabled} now={now} /></div>
+        </details>
+      </div>}
       {view === "inquiries" && ownedCourse && <ProfessorInquiries key={courseId} courseId={courseId} />}
       {!ownedCourse && state.courses.length > 0 && !state.busy && !state.error && (
         <section className="setup-task setup-selection-hint"><h2>어떤 수업을 관리할까요?</h2><p>위에서 수업을 선택하면 이 화면의 작업을 시작할 수 있습니다.</p></section>

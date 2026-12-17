@@ -1,3 +1,4 @@
+import { Dialog, DialogBackdrop, DialogPanel, DialogTitle } from "@headlessui/react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import qrcode from "qrcode-generator";
 import {
@@ -17,6 +18,7 @@ type Schema<T> = { safeParse(value: unknown): { success: true; data: T } | { suc
  * flagged rows start unchecked and nothing becomes a student until "확정".
  */
 export default function CourseRegistration({ courseId, disabled, onConfirmed }: { courseId: string; disabled: boolean; onConfirmed: () => void }) {
+  const [showQr, setShowQr] = useState(false);
   const [open, setOpen] = useState(false), [qr, setQr] = useState<{ url: string; image: string } | null>(null);
   const [pending, setPending] = useState<Registration[]>([]), [checked, setChecked] = useState<Set<string>>(new Set());
   const [error, setError] = useState(""), [notice, setNotice] = useState(""), [busy, setBusy] = useState(false);
@@ -63,6 +65,7 @@ export default function CourseRegistration({ courseId, disabled, onConfirmed }: 
     const code = qrcode(0, "M"); code.addData(issued.joinUrl); code.make();
     setQr({ url: issued.joinUrl, image: `data:image/svg+xml;charset=utf-8,${encodeURIComponent(code.createSvgTag(6, 16))}` });
     setOpen(true);
+    setShowQr(true);
   });
   const close = () => run(async () => { await request("join-code", joinCodeStatusSchema, "DELETE"); setQr(null); setOpen(false); });
   const decide = (kind: "confirm" | "discard", ids: string[]) => run(async () => {
@@ -80,13 +83,21 @@ export default function CourseRegistration({ courseId, disabled, onConfirmed }: 
 
   return <div className="registration">
     <div className="registration-actions">
-      <Button disabled={disabled || busy} onClick={() => void show()}>{qr ? "QR 다시 만들기" : open ? "QR 다시 띄우기" : "QR 띄우기"}</Button>
+      <Button disabled={disabled || busy} onClick={() => qr ? setShowQr(true) : void show()}>{open ? "QR 다시 띄우기" : "QR 띄우기"}</Button>
       {open && <Button variant="secondary" disabled={disabled || busy} onClick={() => void close()}>QR 닫기</Button>}
     </div>
-    {qr && <figure className="registration-qr">
-      <img width="320" height="320" src={qr.image} alt="수업 참여 QR" />
-      <figcaption><a href={qr.url} target="_blank" rel="noreferrer noopener">{qr.url.replace(/#.*/, "")}</a></figcaption>
-    </figure>}
+    <Dialog open={showQr && !!qr} onClose={setShowQr} className="setup-dialog">
+      <DialogBackdrop className="setup-dialog-backdrop registration-qr-backdrop" />
+      <div className="setup-dialog-position"><DialogPanel className="setup-dialog-panel registration-qr-panel">
+        <div className="qa-heading"><DialogTitle as="h2">학생 등록 QR</DialogTitle>
+          <Button variant="secondary" onClick={() => setShowQr(false)}>팝업 닫기</Button>
+        </div>
+        {qr && <figure className="registration-qr">
+          <img width="640" height="640" src={qr.image} alt="수업 참여 QR" />
+          <figcaption><a className="text-link" href={qr.url} target="_blank" rel="noreferrer noopener">학생 등록 링크 열기 ↗</a></figcaption>
+        </figure>}
+      </DialogPanel></div>
+    </Dialog>
     {error && <p role="alert" className="form-error">{error}</p>}
     {notice && <p role="status">{notice}</p>}
     {pending.length > 0 && <div className="registration-pending">

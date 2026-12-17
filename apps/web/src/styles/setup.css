@@ -807,3 +807,14 @@ button.setup-team-toggle { display: flex; flex-wrap: wrap; gap: var(--team-row-g
 
 .qa-next-task { align-items: center; border-color: var(--tp-primary); }
 .qa-next-task p { margin-block: .25rem 0; }
+
+.registration-qr-backdrop { background: rgb(18 12 35 / 72%); backdrop-filter: blur(7px); }
+.registration-qr-panel.setup-dialog-panel { width: min(94vw, 48rem); }
+.registration-qr-panel .registration-qr { justify-items: center; }
+.registration-qr-panel .registration-qr img { inline-size: min(100%, 62vh, 37rem); }
+.student-registration-options { display: grid; gap: .5rem; margin-block: .5rem 1rem; }
+.student-registration-options .registration { margin: 0; }
+.student-import textarea { min-height: 4rem; }
+.student-section { padding: 0; }
+.student-section > .qa-pane > .setup-task:last-child { margin-block-end: 0; }
+#student-manual-input[hidden] { display: none; }

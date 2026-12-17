@@ -111,7 +111,7 @@ export class SetupController {
     selection = { courseId: "", teamId: "" }, private clock = Date.now, view: "setup" | "students" | "participants" | "inquiries" | boolean = false) {
     // Slack names are needed wherever students are placed (course management) or consented (participants).
     this.withSlackUsers = view === true || view === "students" || view === "participants";
-    this.participants = view === true || view === "participants";
+    this.participants = view === true || view === "participants" || view === "students";
     this.state = { busy: false, error: "", notice: "", retryAt: 0, connection: null, courses: [], teams: [], ...selection, ...detail };
   }
   getSnapshot = () => this.state;
