@@ -133,8 +133,12 @@ function CourseScheduleEditor({ state, controller, disabled }: SetupProps) {
         course => `수업 시간을 ${scheduleText(course.schedule)}(으)로 저장했습니다.`);
     }}>
       <fieldset disabled={disabled}>
-        <CourseScheduleFields value={draft} error={error} onChange={next => { setDraft(next); setError(""); }} />
-        <Button type="submit" variant="secondary" disabled={!changed}>요일·시간 저장</Button>
+        <CourseScheduleFields value={draft} error={error} onChange={next => { setDraft(next); setError(""); }}>
+          {changed && <div className="course-schedule-save">
+            <Button type="submit">저장</Button>
+            <Button type="button" variant="ghost" onClick={() => { setDraft(scheduleDraft(saved)); setError(""); }}>되돌리기</Button>
+          </div>}
+        </CourseScheduleFields>
       </fieldset>
     </form>
   );

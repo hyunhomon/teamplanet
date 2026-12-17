@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { readScheduleDraft, scheduleText, scheduleTimes, toggleDay, withStartTime } from "../apps/web/src/lib/course-schedule";
+import { durationText, readScheduleDraft, scheduleText, scheduleTimes, toggleDay, withStartTime } from "../apps/web/src/lib/course-schedule";
 
 // #101: the form offers only what the API accepts and keeps "no day picked" as unset.
 test("selectable times run 09:00–22:00 in 30-minute steps", () => {
@@ -31,4 +31,10 @@ test("moving the start past the end pushes the end along, never past 22:00", () 
   expect(withStartTime(draft, "10:00")).toEqual({ ...draft, startTime: "10:00" });
   expect(withStartTime(draft, "15:00")).toEqual({ ...draft, startTime: "15:00", endTime: "16:30" });
   expect(withStartTime(draft, "21:30")).toEqual({ ...draft, startTime: "21:30", endTime: "22:00" });
+});
+
+test("class length reads in hours and minutes", () => {
+  expect(durationText(30)).toBe("30분");
+  expect(durationText(90)).toBe("1시간 30분");
+  expect(durationText(180)).toBe("3시간");
 });

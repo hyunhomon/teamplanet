@@ -36,3 +36,9 @@ export function withStartTime(draft: ScheduleDraft, startTime: string): Schedule
   if (clockMinutes(draft.endTime) > start) return { ...draft, startTime };
   return { ...draft, startTime, endTime: clock(Math.min(start + 90, clockMinutes(courseScheduleWindow.last))) };
 }
+
+/** "1시간 30분", "2시간", "30분". */
+export function durationText(minutes: number) {
+  const hours = Math.floor(minutes / 60), rest = minutes % 60;
+  return [hours ? `${hours}시간` : "", rest ? `${rest}분` : ""].filter(Boolean).join(" ");
+}
