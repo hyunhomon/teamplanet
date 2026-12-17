@@ -3,7 +3,7 @@ import { Dialog, DialogBackdrop, DialogPanel, DialogTitle } from "@headlessui/re
 import { Badge, Button, Input, TextField, TextareaField } from "./ui";
 import {
   createTeamSchema, teamMemberSchema, setConsentSchema, consentSchema, inviteTeamResponseSchema, activateTeamResponseSchema,
-  collectionStatusResponseSchema, competencyLabels, competencyKeys, rubricSelectionSchema, courseRubricResponseSchema,
+  collectionStatusResponseSchema, competencyLabels, competencyKeys, rubricSelectionSchema, courseRubricResponseSchema, courseSchema,
   type SlackUser, type Student, type Team,
 } from "@teamplanet/contracts";
 import {
@@ -15,6 +15,8 @@ import TeamMatching from "./TeamMatching";
 import ConsentDocuments from "./ConsentDocuments";
 import ProfessorInquiries from "./ProfessorInquiries";
 import { WorkspaceLink } from "./WorkspaceLink";
+import CourseScheduleFields from "./CourseScheduleFields";
+import { emptyScheduleDraft, readScheduleDraft, scheduleDraft, scheduleText } from "../lib/course-schedule";
 import { SlackConnectionBadge } from "./SlackConnectionBadge";
 import { CoursePeriod } from "./CoursePeriod";
 import { CollectionBadge } from "./CollectionBadge";
@@ -92,15 +94,47 @@ function SetupForm<T>({ title, fields, schema, submit, disabled, primary = false
 
 function CourseCreateForm({ controller, disabled, onCreated }: { controller: SetupController; disabled: boolean; onCreated?(): void }) {
   const [name, setName] = useState("");
+  const [schedule, setSchedule] = useState(emptyScheduleDraft);
+  const [scheduleError, setScheduleError] = useState("");
   return (
     <form className="setup-edit" aria-label="수업 만들기" onSubmit={event => {
       event.preventDefault();
       if (!name.trim()) return;
-      void controller.createCourse(name.trim()).then(() => { if (!controller.getSnapshot().error) { setName(""); onCreated?.(); } });
+      const read = readScheduleDraft(schedule);
+      if ("error" in read) { setScheduleError(read.error); return; }
+      setScheduleError("");
+      void controller.createCourse(name.trim(), read.schedule).then(() => {
+        if (!controller.getSnapshot().error) { setName(""); setSchedule(emptyScheduleDraft()); onCreated?.(); }
+      });
     }}>
       <fieldset disabled={disabled}>
         <TextField label="수업 이름" required maxLength={200} value={name} onChange={event => setName(event.target.value)} />
+        <CourseScheduleFields value={schedule} error={scheduleError} onChange={next => { setSchedule(next); setScheduleError(""); }} />
         <Button type="submit">만들기</Button>
+      </fieldset>
+    </form>
+  );
+}
+
+/** #101: check and change the weekly slot of the selected course; clearing every day removes it. */
+function CourseScheduleEditor({ state, controller, disabled }: SetupProps) {
+  const saved = state.courses.find(course => course.id === state.courseId)?.schedule ?? null;
+  const [draft, setDraft] = useState(() => scheduleDraft(saved));
+  const [error, setError] = useState("");
+  useEffect(() => setDraft(scheduleDraft(saved)), [saved]);
+  const changed = JSON.stringify(readScheduleDraft(draft)) !== JSON.stringify({ schedule: saved });
+  return (
+    <form className="setup-edit course-schedule-edit" aria-label="수업 요일과 시간" onSubmit={event => {
+      event.preventDefault();
+      const read = readScheduleDraft(draft);
+      if ("error" in read) { setError(read.error); return; }
+      setError("");
+      void controller.mutate(`courses/${state.courseId}/schedule`, courseSchema, { schedule: read.schedule }, "PUT",
+        course => `수업 시간을 ${scheduleText(course.schedule)}(으)로 저장했습니다.`);
+    }}>
+      <fieldset disabled={disabled}>
+        <CourseScheduleFields value={draft} error={error} onChange={next => { setDraft(next); setError(""); }} />
+        <Button type="submit" variant="secondary" disabled={!changed}>요일·시간 저장</Button>
       </fieldset>
     </form>
   );
@@ -323,6 +357,7 @@ function CourseSettings({ state, controller, disabled }: SetupProps) {
       {state.courseId && <>
         <section className={taskClass(current === "period")} aria-current={current === "period" ? "step" : undefined} aria-labelledby="course-setup-title">
           <h2 id="course-setup-title" tabIndex={-1}>수업 기간과 동의서</h2>
+          <CourseScheduleEditor key={`schedule-${state.courseId}`} state={state} controller={controller} disabled={disabled} />
           <CoursePeriod key={state.courseId} courseId={state.courseId} pilot={state.pilot} controller={controller} disabled={disabled} />
         </section>
         <TeamSettings key={state.courseId} state={state} controller={controller} disabled={disabled} current={current === "teams"} />

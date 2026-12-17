@@ -707,3 +707,22 @@ button.setup-team-row { display: flex; flex-wrap: wrap; }
 .matching-team-head > .ds-button { margin-inline-start: auto; }
 .matching-notes { display: flex; flex-wrap: wrap; gap: .25rem .75rem; margin: 0; padding: 0; list-style: none; color: var(--tp-muted); font-size: .8125rem; }
 .matching-team[data-conflict="true"] .matching-notes > li:first-child { color: var(--tp-danger); font-weight: 600; }
+
+/* #101 weekly slot: weekday toggles and a start–end pair. */
+.course-schedule { display: grid; gap: .5rem; min-inline-size: 0; margin: 0; padding: 0; border: 0; }
+.course-schedule legend { margin-block-end: .25rem; padding: 0; font-weight: 700; }
+.course-schedule-optional { color: var(--tp-muted); font-weight: 500; }
+.course-schedule-days { display: flex; flex-wrap: wrap; gap: .375rem; }
+.course-schedule-day {
+  inline-size: 2.5rem; block-size: 2.5rem; border: 1px solid var(--tp-line); border-radius: 999px;
+  background: var(--tp-surface); color: var(--tp-ink); font-weight: 600; cursor: pointer;
+}
+.course-schedule-day[aria-pressed="true"] { border-color: var(--tp-primary-solid); background: var(--tp-primary-solid); color: var(--tp-on-primary); }
+.course-schedule-day:disabled { cursor: not-allowed; opacity: .45; }
+.course-schedule-times { display: flex; align-items: center; gap: .5rem; }
+.course-schedule-times select {
+  min-block-size: 2.5rem; padding: .375rem .75rem; border: 1px solid var(--tp-input-line, var(--tp-line));
+  border-radius: var(--tp-radius); background: var(--tp-surface); color: var(--tp-ink); font-size: .9375rem;
+}
+.course-schedule-times select:disabled { color: var(--tp-faint); }
+.course-schedule-edit { margin-block-end: .5rem; }

@@ -14,6 +14,19 @@ export const courses = sqliteTable("courses", {
   consentVersion: text("consent_version"), endsAt: integer("ends_at", { mode: "timestamp_ms" }),
 });
 
+// #101: one weekly meeting slot in Korea time. days is a bitmask (mon=1 … sun=64); minutes count from midnight.
+export const courseSchedules = sqliteTable("course_schedules", {
+  courseId: text("course_id").primaryKey().references(() => courses.id, { onDelete: "cascade" }),
+  days: integer("days").notNull(),
+  startMinute: integer("start_minute").notNull(),
+  endMinute: integer("end_minute").notNull(),
+  updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
+}, table => [
+  check("course_schedule_days", sql`${table.days} BETWEEN 1 AND 127`),
+  check("course_schedule_window", sql`${table.startMinute} >= 540 AND ${table.endMinute} <= 1320 AND ${table.startMinute} < ${table.endMinute}
+    AND ${table.startMinute} % 30 = 0 AND ${table.endMinute} % 30 = 0`),
+]);
+
 // #9: current course settings only. #16 must snapshot them into each new run.
 export const courseRubricSettings = sqliteTable("course_rubric_settings", {
   courseId: text("course_id").primaryKey().references(() => courses.id),
