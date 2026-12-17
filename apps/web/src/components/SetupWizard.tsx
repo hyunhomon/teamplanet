@@ -137,26 +137,25 @@ function ScopeControls({ state, controller, disabled, view }: SetupProps & { vie
   );
 }
 
-type CustomDraft = { key: string; label: string; description: string };
+type CustomDraft = { key: string; label: string };
 const savedCustom = (state: SetupState): CustomDraft[] => state.rubric?.selection?.customCompetencies ?? [];
 const savedFixed = (state: SetupState) => (state.rubric?.selection?.selectedCompetencies ?? []).filter(key => !key.startsWith("custom_"));
 
-/** #105: "+ 역량 만들기" opens a small card for a name and the behavior to look for. */
+/** #105: "+ 역량 만들기" turns into one row: the name, 취소 and 추가 (Enter adds, Esc cancels). */
 function CustomCompetencyForm({ onAdd, onCancel }: { onAdd(item: CustomDraft): void; onCancel(): void }) {
   const [label, setLabel] = useState("");
-  const [description, setDescription] = useState("");
   const [error, setError] = useState("");
   function add() {
-    const parsed = customCompetencySchema.safeParse({ key: `custom_${crypto.randomUUID().replaceAll("-", "").slice(0, 8)}`, label, description });
-    if (!parsed.success) { setError(label.trim() ? "어떤 행동을 볼지 적어 주세요." : "역량 이름을 적어 주세요."); return; }
+    const parsed = customCompetencySchema.safeParse({ key: `custom_${crypto.randomUUID().replaceAll("-", "").slice(0, 8)}`, label });
+    if (!parsed.success) { setError("역량 이름을 적어 주세요."); return; }
     onAdd(parsed.data);
   }
   return <div className="custom-competency-form" role="group" aria-label="새 역량">
-    <label>역량 이름<input value={label} maxLength={30} autoFocus placeholder="예: 갈등 상황에서의 중재" onChange={event => setLabel(event.target.value)} /></label>
-    <label>살펴볼 행동<textarea value={description} maxLength={300} rows={3} placeholder="예: 의견이 부딪칠 때 쟁점을 정리하고 양쪽이 받아들일 안을 제시하는지 살펴봅니다."
-      onChange={event => setDescription(event.target.value)} /></label>
+    <input value={label} maxLength={30} autoFocus aria-label="역량 이름" placeholder="역량 이름 (예: 갈등 상황의 조율)"
+      onChange={event => { setLabel(event.target.value); setError(""); }}
+      onKeyDown={event => { if (event.key === "Enter") { event.preventDefault(); add(); } else if (event.key === "Escape") onCancel(); }} />
+    <Button variant="ghost" onClick={onCancel}>취소</Button><Button variant="secondary" onClick={add}>추가</Button>
     {error && <p className="form-error" role="alert">{error}</p>}
-    <div className="custom-competency-actions"><Button variant="ghost" onClick={onCancel}>취소</Button><Button variant="secondary" onClick={add}>추가</Button></div>
   </div>;
 }
 
@@ -198,7 +197,7 @@ function RubricSettings({ state, controller, disabled, current }: SetupProps & {
         ))}
         {custom.map(item => (
           <div className="setup-check custom-competency" key={item.key}>
-            <span><strong>{item.label} <small>직접 만든 역량</small></strong><span>{item.description}</span></span>
+            <span><strong>{item.label}</strong><span>직접 만든 역량</span></span>
             <button type="button" className="custom-competency-remove" aria-label={`${item.label} 지우기`}
               onClick={() => setCustom(current => current.filter(other => other.key !== item.key))}>×</button>
           </div>

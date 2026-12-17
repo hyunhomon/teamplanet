@@ -14,11 +14,10 @@ export const competencyLabels = {
 // The stored array is limited to 1~4 items by a DB CHECK (0011), so fixed and custom competencies share four slots.
 export const MAX_SELECTED_COMPETENCIES = 4;
 export const MAX_CUSTOM_COMPETENCIES = 4;
-/** #105: a competency the professor wrote. The description tells the model which behavior to look for. */
+/** #105: a competency the professor named. The name alone tells the model what to look for. */
 export const customCompetencySchema = z.strictObject({
   key: customCompetencyKeySchema,
   label: z.string().trim().min(1).max(30),
-  description: z.string().trim().min(1).max(300),
 });
 export type CustomCompetency = z.infer<typeof customCompetencySchema>;
 

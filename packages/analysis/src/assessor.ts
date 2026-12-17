@@ -59,9 +59,8 @@ function correctionRequest(input: AssessmentInput, review: unknown) {
 function modelMessages(input: AssessmentInput) {
   const cited = citedIds(input);
   const data = JSON.stringify({ version: input.version, runId: input.runId, selection: input.selection,
-    // #105: a professor-made competency carries its own description; fixed ones are defined by the system prompt.
-    rubric: input.selection.selectedCompetencies.map(key => ({ key, label: competencyLabel(key, input.selection),
-      ...(key.startsWith("custom_") ? { description: input.selection.customCompetencies?.find(item => item.key === key)?.description } : {}) })), students: input.students, period: input.period,
+    // #105: a professor-made competency is defined by its name; fixed ones are defined by the system prompt.
+    rubric: input.selection.selectedCompetencies.map(key => ({ key, label: competencyLabel(key, input.selection) })), students: input.students, period: input.period,
     limitations: input.limitations, correction: input.correction, evidence: input.evidence, candidates: candidates(input),
     // Only cited messages: uncited chatter (message volume) cannot move an assessment. Image bytes stay with A's verified events.
     sources: input.parts.filter(p => cited.has(p.messageId)).map(({ images, ...p }) => p) });

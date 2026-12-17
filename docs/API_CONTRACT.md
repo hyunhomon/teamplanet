@@ -4,7 +4,7 @@
 
 `GET /v1/courses/:courseId/rubric`은 `{courseId, selection, updatedAt}`를 반환한다. 설정 전에는 `selection`과 `updatedAt` 모두 null이며 네 역량을 자동 선택하지 않는다. `PUT` 요청은 기존 `rubricSelectionSchema`의 `{rubricVersion:"communication-v1", selectedCompetencies:[...]}`이고, 명시적인 1~4개·중복 없음·알려진 역량만 허용한다. 성공 응답은 `courseRubricResponseSchema`다.
 
-#105: 선택적 `customCompetencies:[{key:"custom_xxxxxxxx", label(1~30자), description(1~300자)}]`(최대 4개)를 함께 보낼 수 있다. 정의된 사용자 역량 key는 모두 `selectedCompetencies`에 있어야 하고 그 반대도 같다. 선택 합계는 기존과 같이 1~4개다(`selected_competencies_json` CHECK). 저장은 기존 `selected_competencies_json` 배열에 고정 key는 문자열, 사용자 역량은 정의 객체로 선택 순서대로 넣으므로 migration이 없다. 기존 문자열 배열 행은 그대로 읽힌다(`parseStoredRubricSelection`). 학생 리포트 카드에는 표시용 `label`이 추가된다.
+#105: 선택적 `customCompetencies:[{key:"custom_xxxxxxxx", label(1~30자)}]`(최대 4개)를 함께 보낼 수 있다. 정의된 사용자 역량 key는 모두 `selectedCompetencies`에 있어야 하고 그 반대도 같다. 선택 합계는 기존과 같이 1~4개다(`selected_competencies_json` CHECK). 저장은 기존 `selected_competencies_json` 배열에 고정 key는 문자열, 사용자 역량은 정의 객체로 선택 순서대로 넣으므로 migration이 없다. 기존 문자열 배열 행은 그대로 읽힌다(`parseStoredRubricSelection`). 학생 리포트 카드에는 표시용 `label`이 추가된다.
 
 교수 세션·동일 Origin·수업 소유권 검사를 적용한다. 다른 교수의 수업과 없는 수업은 같은 404다. 저장과 `course.rubric_set` 감사 기록을 원자적 batch로 처리하고, 거부된 읽기/쓰기도 대상 ID와 행위자만 감사한다. 설정은 migration `0011_course_rubric_settings.sql`의 별도 테이블에 보관하며 기존 동의 이력·원문·run/평가/교수 확정본을 수정하지 않는다. 저장값이 손상되면 자동 기본값을 만들지 않고 오류로 처리한다.
 

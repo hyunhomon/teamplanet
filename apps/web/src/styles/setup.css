@@ -729,13 +729,14 @@ button.setup-team-row { display: flex; flex-wrap: wrap; }
 .custom-competency-add span span { color: var(--tp-muted); font-size: .9375rem; }
 .custom-competency-add:hover:not(:disabled) { border-color: var(--tp-primary); background: var(--tp-soft); }
 .custom-competency-add:focus-visible, .custom-competency-remove:focus-visible { outline: 2px solid var(--tp-primary-solid); outline-offset: 2px; }
-.custom-competency-form { display: grid; gap: .75rem; padding: .875rem; border: 2px solid var(--tp-primary); border-radius: var(--tp-radius); background: var(--tp-surface); }
-.custom-competency-form label { display: grid; gap: .375rem; color: var(--tp-muted); font-size: .875rem; font-weight: 600; }
-.custom-competency-form :is(input, textarea) {
-  padding: .625rem .75rem; border: 1.5px solid var(--tp-input-line); border-radius: var(--tp-radius); background: var(--tp-surface);
-  color: var(--tp-ink); font: inherit; font-size: 1rem; font-weight: 400; resize: vertical;
+.custom-competency-form {
+  display: flex; flex-wrap: wrap; align-items: center; align-content: center; gap: .5rem; padding: .5rem;
+  border: 2px solid var(--tp-primary); border-radius: var(--tp-radius); background: var(--tp-surface);
 }
-.custom-competency-form :is(input, textarea):focus-visible { outline: 2px solid var(--tp-primary-solid); outline-offset: 1px; }
-.custom-competency-form .form-error { margin: 0; }
-.custom-competency-actions { display: flex; justify-content: flex-end; gap: .5rem; }
+.custom-competency-form input {
+  flex: 1 1 10rem; min-inline-size: 0; min-block-size: 2.75rem; padding: .5rem .75rem; border: 1.5px solid var(--tp-input-line);
+  border-radius: var(--tp-radius); background: var(--tp-surface); color: var(--tp-ink); font: inherit; font-size: 1rem;
+}
+.custom-competency-form input:focus-visible { outline: 2px solid var(--tp-primary-solid); outline-offset: 1px; }
+.custom-competency-form .form-error { flex-basis: 100%; margin: 0; }
 .custom-competency-full { align-self: center; margin: 0; padding: .625rem .75rem; color: var(--tp-muted); font-size: .9375rem; }

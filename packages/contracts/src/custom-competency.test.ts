@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { assessmentSetSchema, competencyLabel, parseStoredRubricSelection, rubricSelectionSchema, storedRubricSelection, type RubricSelection } from "./index";
 
-const mediation = { key: "custom_0a1b2c3d", label: "갈등 중재", description: "의견이 부딪칠 때 쟁점을 정리하고 받아들일 안을 제시하는지 살펴봅니다." };
+const mediation = { key: "custom_0a1b2c3d", label: "갈등 중재" };
 const selection: RubricSelection = { rubricVersion: "communication-v1", selectedCompetencies: ["clarity", mediation.key], customCompetencies: [mediation] };
 
 test("a professor-made competency is selected together with its definition", () => {
@@ -18,7 +18,8 @@ test("custom keys must be defined, selected, unique, well-formed and within limi
   reject({ ...selection, customCompetencies: [mediation, mediation], selectedCompetencies: ["clarity", mediation.key, mediation.key] });
   reject({ ...selection, selectedCompetencies: ["clarity", "custom_X"], customCompetencies: [{ ...mediation, key: "custom_X" }] });
   reject({ ...selection, customCompetencies: [{ ...mediation, label: " " }] });
-  reject({ ...selection, customCompetencies: [{ ...mediation, description: "가".repeat(301) }] });
+  reject({ ...selection, customCompetencies: [{ ...mediation, label: "가".repeat(31) }] });
+  reject({ ...selection, customCompetencies: [{ ...mediation, description: "설명은 받지 않는다" }] });
   const five = Array.from({ length: 5 }, (_, i) => ({ ...mediation, key: `custom_0000000${i}` }));
   reject({ rubricVersion: "communication-v1", selectedCompetencies: five.map(item => item.key), customCompetencies: five });
   // Four slots in total (DB CHECK): four fixed plus one custom is too many, three plus one fits.

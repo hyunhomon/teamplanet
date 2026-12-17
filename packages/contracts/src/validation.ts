@@ -3,7 +3,7 @@ import { competencyKeys } from "./keys";
 import { dateTimeSchema, studentIdSchema, teamIdSchema } from "./api";
 
 // Validates only the existing assessment contract; stage output schemas belong to #16.
-/** #105: a professor-made competency has a generated key; its name and description live in the rubric selection. */
+/** #105: a professor-made competency has a generated key; its name lives in the rubric selection. */
 export const customCompetencyKeySchema = z.string().regex(/^custom_[0-9a-z]{8}$/);
 export const competencyKeySchema = z.union([z.enum(competencyKeys), customCompetencyKeySchema]);
 const evidenceIdSchema = z.string().regex(/^evidence_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
