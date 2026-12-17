@@ -5,7 +5,7 @@ import {
   coursePilotResponseSchema, teamMembershipSchema, collectionStatusResponseSchema, courseRubricResponseSchema,
   runIdSchema, slackUserListResponseSchema, studentSchema, teamSchema, courseSchema, teamMemberSchema, createStudentSchema,
   consentSchema, deleteStudentResponseSchema, deleteTeamResponseSchema, removeTeamMemberResponseSchema, studentSlackLinkSchema,
-  type SlackConnection, type SlackUser, type Course, type Team, type Student, type TeamMember,
+  type SlackConnection, type SlackUser, type Course, type CourseSchedule, type Team, type Student, type TeamMember,
   type Consent, type CoursePilotResponse, type TeamMembership, type CollectionStatusResponse, type CourseRubricResponse,
 } from "@teamplanet/contracts";
 
@@ -228,9 +228,9 @@ export class SetupController {
     });
   }
   /** Creates a course and selects it, so its settings open right away. */
-  createCourse(name: string) {
+  createCourse(name: string, schedule: CourseSchedule | null = null) {
     return this.perform(async signal => {
-      const course = await this.request("courses", courseSchema, signal, "POST", { name });
+      const course = await this.request("courses", courseSchema, signal, "POST", { name, schedule });
       this.update({ courseId: course.id, teamId: "" });
       return `${course.name} 수업을 만들었습니다. 이어서 수업 기간과 팀을 설정하세요.`;
     });

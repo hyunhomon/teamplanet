@@ -707,3 +707,55 @@ button.setup-team-row { display: flex; flex-wrap: wrap; }
 .matching-team-head > .ds-button { margin-inline-start: auto; }
 .matching-notes { display: flex; flex-wrap: wrap; gap: .25rem .75rem; margin: 0; padding: 0; list-style: none; color: var(--tp-muted); font-size: .8125rem; }
 .matching-team[data-conflict="true"] .matching-notes > li:first-child { color: var(--tp-danger); font-weight: 600; }
+
+/* #101 weekly slot: weekday chips, a start–end pair and (in the editor) save, on one line when it fits. */
+.course-schedule { display: grid; gap: .5rem; min-inline-size: 0; margin: 0; padding: 0; border: 0; }
+.course-schedule legend { margin-block-end: .5rem; padding: 0; font-weight: 700; }
+.course-schedule-optional { color: var(--tp-muted); font-weight: 500; }
+.course-schedule-row { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem 1.25rem; }
+.course-schedule-days { display: inline-flex; padding: .1875rem; border-radius: 999px; background: var(--tp-raised); gap: .125rem; }
+.course-schedule-day {
+  inline-size: 2.375rem; block-size: 2.375rem; border: 0; border-radius: 999px;
+  background: transparent; color: var(--tp-muted); font: inherit; font-weight: 600; cursor: pointer;
+  transition: background-color .12s, color .12s;
+}
+.course-schedule-day:hover { color: var(--tp-ink); background: var(--tp-surface); }
+.course-schedule-day[aria-pressed="true"] { background: var(--tp-primary-solid); color: var(--tp-on-primary); }
+.course-schedule-day:focus-visible { outline: 2px solid var(--tp-primary-solid); outline-offset: 2px; }
+.course-schedule-range { display: inline-flex; align-items: center; gap: .375rem; }
+.course-schedule-range[data-off] { opacity: .45; }
+.course-schedule-dash { color: var(--tp-muted); }
+.course-schedule-length {
+  margin-inline-start: .375rem; padding: .25rem .625rem; border-radius: 999px;
+  background: var(--tp-soft); color: var(--tp-primary); font-size: .875rem; font-weight: 600; white-space: nowrap;
+}
+.course-schedule-save { display: inline-flex; gap: .25rem; }
+.course-schedule .field-help { margin: 0; font-size: .875rem; }
+.course-schedule-edit { margin-block-end: .5rem; }
+
+.time-picker-button {
+  display: inline-flex; align-items: center; gap: .5rem; min-block-size: 2.5rem; padding: 0 .75rem 0 .875rem;
+  border: 1px solid var(--tp-line); border-radius: var(--tp-radius); background: var(--tp-surface); color: var(--tp-ink);
+  font: inherit; font-size: .9375rem; font-variant-numeric: tabular-nums; font-weight: 600; cursor: pointer;
+}
+.time-picker-button svg { color: var(--tp-muted); transition: transform .12s; }
+.time-picker-button[data-open] { border-color: var(--tp-primary-solid); }
+.time-picker-button[data-open] svg { transform: rotate(180deg); }
+.time-picker-button[data-hover]:not([data-disabled]) { border-color: var(--tp-primary-solid); }
+.time-picker-button[data-focus] { outline: 2px solid var(--tp-primary-solid); outline-offset: 2px; }
+.time-picker-button[data-disabled] { cursor: not-allowed; }
+.time-picker-options {
+  z-index: 60; display: grid; grid-template-columns: repeat(4, 4.25rem); gap: .25rem; padding: .5rem;
+  max-block-size: min(22rem, var(--anchor-max-height, 22rem)); overflow-y: auto;
+  border: 1px solid var(--tp-line); border-radius: calc(var(--tp-radius) + 2px); background: var(--tp-surface);
+  box-shadow: 0 12px 32px rgb(20 12 50 / 16%); outline: none; scrollbar-width: thin;
+}
+.time-picker-options[data-hints] { grid-template-columns: repeat(3, 5.5rem); }
+.time-picker-option {
+  display: grid; justify-items: center; gap: .0625rem; padding: .4375rem .25rem; border-radius: calc(var(--tp-radius) - 2px);
+  color: var(--tp-ink); font-size: .9375rem; font-variant-numeric: tabular-nums; cursor: pointer; user-select: none;
+}
+.time-picker-option small { color: var(--tp-muted); font-size: .6875rem; }
+.time-picker-option[data-focus] { background: var(--tp-soft); color: var(--tp-primary); }
+.time-picker-option[data-selected] { background: var(--tp-primary-solid); color: var(--tp-on-primary); font-weight: 700; }
+.time-picker-option[data-selected] small { color: inherit; opacity: .85; }
