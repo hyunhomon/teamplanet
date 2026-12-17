@@ -3,12 +3,14 @@ import { consentFormVersion, coursePilotResponseSchema, coursePilotSchema, type 
 import { seoulDateTime, seoulInput } from "../lib/analysis-dashboard";
 import type { SetupController } from "../lib/setup";
 import { DateRangeCalendar, shortDate, TimeSelect } from "./DateRangeCalendar";
-import { endAfterWeeks, MAX_WEEKS, periodWeeks, SEMESTER_WEEKS, semesterOptions, suggestedSemester } from "../lib/semester";
+import { type ClassDay, endAfterWeeks, MAX_WEEKS, periodWeeks, SEMESTER_WEEKS, semesterOptions, suggestedSemester } from "../lib/semester";
 import { Button } from "./ui";
 
-export function CoursePeriod({ pilot, courseId, controller, disabled }: {
+export function CoursePeriod({ pilot, courseId, controller, disabled, classDays = [] }: {
   pilot: CoursePilotResponse | null;
   courseId: string;
+  /** The course's saved class days: a semester then starts on the first of them from 3.2 or 9.1. */
+  classDays?: readonly ClassDay[];
   controller: SetupController;
   disabled: boolean;
 }) {
@@ -18,14 +20,22 @@ export function CoursePeriod({ pilot, courseId, controller, disabled }: {
   const start = saved?.startsAt ? seoulInput(saved.startsAt) : "";
   const end = saved?.endsAt ? seoulInput(saved.endsAt) : "";
   const today = seoulInput(new Date().toISOString()).slice(0, 10);
-  const semesters = semesterOptions(today);
-  // An unsaved period starts as a whole 16-week semester, so most professors only press 저장.
+  const semesters = semesterOptions(today, classDays);
+  // An unsaved period starts as a whole 14-week semester from the first class day, so most professors only press 저장.
   const [range, setRange] = useState(() => {
     if (start || end) return { start: start.slice(0, 10), end: end.slice(0, 10) };
-    const { start: from, end: to } = suggestedSemester(today);
+    const { start: from, end: to } = suggestedSemester(today, classDays);
     return { start: from, end: to };
   });
   const [calendarVersion, setCalendarVersion] = useState(0);
+  const dayKey = classDays.join(",");
+  // Changing the class days moves a still-unsaved suggestion to the new first class day.
+  useEffect(() => {
+    if (start || end) return;
+    const { start: from, end: to } = suggestedSemester(today, classDays);
+    setRange({ start: from, end: to });
+    setCalendarVersion(version => version + 1);
+  }, [dayKey]);
   const weeks = range.start && range.end ? periodWeeks(range.start, range.end) : 0;
   function selectPeriod(period: typeof range) {
     setRange(period);

@@ -82,10 +82,11 @@ export async function runBrowserJourney({browser,base,db,provider,dir,restart}:{
   await connectWorkspace('합성 워크스페이스');
   const createCourse=page.getByRole('form',{name:'수업 만들기',exact:true});await createCourse.getByLabel('수업 이름',{exact:true}).fill('합성 E2E 수업');await createCourse.getByRole('button',{name:'만들기',exact:true}).click();
   const period=page.getByRole('form',{name:'수업 기간',exact:true});
-  await period.getByText('시작일을 고르세요',{exact:true}).waitFor();
-  await period.getByRole('button',{name:/^다음 학기/}).click();
+  // #103: a new course starts filled with a 14-week semester; a semester card and "직접 고르기" switch it.
   await period.getByText(/\(\d+일\)/).waitFor();
-  await period.getByRole('button',{name:'직접 선택',exact:true}).click();
+  await period.getByRole('button',{name:/^\d{4}년 [12]학기/}).last().click();
+  await period.getByText(/\(9[0-9]일\)/).waitFor();
+  await period.getByRole('button',{name:/^직접 고르기/}).click();
   await period.getByText('시작일을 고르세요',{exact:true}).waitFor();
   // Two-month calendar: click the first day, then the last (moving months as needed). The course runs 0시 to 24시 (23:59) Seoul time.
   const startDay=seoulMinute(new Date(provider.state.origin-86400000).toISOString()).slice(0,10),endDay=seoulMinute(new Date(provider.state.origin+60*86400000).toISOString()).slice(0,10);
