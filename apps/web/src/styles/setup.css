@@ -735,15 +735,22 @@ button.setup-team-toggle { display: flex; flex-wrap: wrap; gap: var(--team-row-g
   text-align: start;
   cursor: pointer;
 }
-/* Hover only tints the row; the chosen row is filled and marked with a bar, so two rows never look chosen at once. */
+/* Lists of choices: hover is a light tint, the chosen row is a soft purple fill with bold purple text. No side bar. */
 .qa-list-button:hover:not([aria-pressed="true"]) { background: var(--tp-raised); }
-.qa-list-button[aria-pressed="true"], .qa-column-heading[aria-pressed="true"] {
-  color: var(--tp-primary); background: var(--tp-soft); box-shadow: inset 3px 0 0 var(--tp-primary);
-}
+.qa-list-button[aria-pressed="true"], .qa-column-heading[aria-pressed="true"] { color: var(--tp-primary); background: var(--tp-soft); }
 .qa-list-button[aria-pressed="true"] > strong { font-weight: 750; }
-/* 수업 관리 팀: every member row is one fixed height and the list reserves the largest team's rows. */
-.team-members { min-block-size: calc(var(--team-rows, 1) * 3.5rem + (var(--team-rows, 1) - 1) * 1px); }
+/*
+ * 수업 관리 팀: the team list is a padded column of rounded rows (no dividers), and both columns share one height.
+ * The member list reserves the largest team's rows, so switching teams never changes the page height.
+ */
+.qa-split.team-split { align-items: stretch; }
+.team-split > .qa-list { display: flex; flex-direction: column; gap: .25rem; padding: .375rem; }
+.team-split > .qa-list > li + li { border: 0; }
+.team-split .qa-list-button { min-height: 2.75rem; border-radius: calc(var(--tp-radius) - 4px); }
+.team-pane { display: flex; flex-direction: column; }
+.team-members { min-block-size: calc(var(--team-rows, 1) * 3.5rem); }
 .team-members > li { min-block-size: 3.5rem; box-sizing: border-box; }
+.team-members > li + li { border-block-start: 0; box-shadow: inset 0 1px 0 var(--tp-line); }
 .qa-item {
   display: flex;
   flex-wrap: wrap;
