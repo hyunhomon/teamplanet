@@ -3,8 +3,9 @@ import { useCallback, type ComponentPropsWithoutRef } from "react";
 
 function workspaceDestination(href: string) {
   const url = new URL(href, "https://teamplanet.invalid");
+  const to = url.pathname === "/login" || url.pathname === "/signup" || url.pathname === "/password-reset" ? url.pathname : "/workspace";
   return {
-    to: url.pathname === "/login" ? "/login" as const : "/workspace" as const,
+    to,
     search: Object.fromEntries(url.searchParams),
     hash: url.hash.slice(1),
   };

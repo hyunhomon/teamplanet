@@ -13,6 +13,8 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as ProfessorRouteImport } from './routes/_professor'
 import { Route as StudentRouteImport } from './routes/_student'
 import { Route as ProfessorLoginRouteImport } from './routes/_professor.login'
+import { Route as ProfessorPasswordResetRouteImport } from './routes/_professor.password-reset'
+import { Route as ProfessorSignupRouteImport } from './routes/_professor.signup'
 import { Route as ProfessorWorkspaceRouteImport } from './routes/_professor.workspace'
 import { Route as StudentInquiriesRouteImport } from './routes/_student.inquiries'
 import { Route as StudentJoinRouteImport } from './routes/_student.join'
@@ -34,6 +36,16 @@ const StudentRoute = StudentRouteImport.update({
 const ProfessorLoginRoute = ProfessorLoginRouteImport.update({
   id: '/login',
   path: '/login',
+  getParentRoute: () => ProfessorRoute,
+} as any)
+const ProfessorPasswordResetRoute = ProfessorPasswordResetRouteImport.update({
+  id: '/password-reset',
+  path: '/password-reset',
+  getParentRoute: () => ProfessorRoute,
+} as any)
+const ProfessorSignupRoute = ProfessorSignupRouteImport.update({
+  id: '/signup',
+  path: '/signup',
   getParentRoute: () => ProfessorRoute,
 } as any)
 const ProfessorWorkspaceRoute = ProfessorWorkspaceRouteImport.update({
@@ -60,6 +72,8 @@ const ReportsPrintRoute = ReportsPrintRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/login': typeof ProfessorLoginRoute
+  '/password-reset': typeof ProfessorPasswordResetRoute
+  '/signup': typeof ProfessorSignupRoute
   '/workspace': typeof ProfessorWorkspaceRoute
   '/inquiries': typeof StudentInquiriesRoute
   '/join': typeof StudentJoinRoute
@@ -68,6 +82,8 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/login': typeof ProfessorLoginRoute
+  '/password-reset': typeof ProfessorPasswordResetRoute
+  '/signup': typeof ProfessorSignupRoute
   '/workspace': typeof ProfessorWorkspaceRoute
   '/inquiries': typeof StudentInquiriesRoute
   '/join': typeof StudentJoinRoute
@@ -79,6 +95,8 @@ export interface FileRoutesById {
   '/_professor': typeof ProfessorRouteWithChildren
   '/_student': typeof StudentRouteWithChildren
   '/_professor/login': typeof ProfessorLoginRoute
+  '/_professor/password-reset': typeof ProfessorPasswordResetRoute
+  '/_professor/signup': typeof ProfessorSignupRoute
   '/_professor/workspace': typeof ProfessorWorkspaceRoute
   '/_student/inquiries': typeof StudentInquiriesRoute
   '/_student/join': typeof StudentJoinRoute
@@ -87,15 +105,32 @@ export interface FileRoutesById {
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
-    '/' | '/login' | '/workspace' | '/inquiries' | '/join' | '/reports/print'
+    | '/'
+    | '/login'
+    | '/password-reset'
+    | '/signup'
+    | '/workspace'
+    | '/inquiries'
+    | '/join'
+    | '/reports/print'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/login' | '/workspace' | '/inquiries' | '/join' | '/reports/print'
+  to:
+    | '/'
+    | '/login'
+    | '/password-reset'
+    | '/signup'
+    | '/workspace'
+    | '/inquiries'
+    | '/join'
+    | '/reports/print'
   id:
     | '__root__'
     | '/'
     | '/_professor'
     | '/_student'
     | '/_professor/login'
+    | '/_professor/password-reset'
+    | '/_professor/signup'
     | '/_professor/workspace'
     | '/_student/inquiries'
     | '/_student/join'
@@ -139,6 +174,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ProfessorLoginRouteImport
       parentRoute: typeof ProfessorRoute
     }
+    '/_professor/password-reset': {
+      id: '/_professor/password-reset'
+      path: '/password-reset'
+      fullPath: '/password-reset'
+      preLoaderRoute: typeof ProfessorPasswordResetRouteImport
+      parentRoute: typeof ProfessorRoute
+    }
+    '/_professor/signup': {
+      id: '/_professor/signup'
+      path: '/signup'
+      fullPath: '/signup'
+      preLoaderRoute: typeof ProfessorSignupRouteImport
+      parentRoute: typeof ProfessorRoute
+    }
     '/_professor/workspace': {
       id: '/_professor/workspace'
       path: '/workspace'
@@ -172,11 +221,15 @@ declare module '@tanstack/react-router' {
 
 interface ProfessorRouteChildren {
   ProfessorLoginRoute: typeof ProfessorLoginRoute
+  ProfessorPasswordResetRoute: typeof ProfessorPasswordResetRoute
+  ProfessorSignupRoute: typeof ProfessorSignupRoute
   ProfessorWorkspaceRoute: typeof ProfessorWorkspaceRoute
 }
 
 const ProfessorRouteChildren: ProfessorRouteChildren = {
   ProfessorLoginRoute: ProfessorLoginRoute,
+  ProfessorPasswordResetRoute: ProfessorPasswordResetRoute,
+  ProfessorSignupRoute: ProfessorSignupRoute,
   ProfessorWorkspaceRoute: ProfessorWorkspaceRoute,
 }
 

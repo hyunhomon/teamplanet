@@ -3,6 +3,7 @@ import { auth, failures } from "@teamplanet/contracts/fixtures";
 import { AuthController } from "../apps/web/src/lib/auth";
 
 const start = Date.parse("2026-10-26T00:00:00.000Z");
+const password = "synthetic test passphrase";
 const json = (data: unknown, status = 200, headers?: HeadersInit) => Response.json(data, { status, headers });
 
 function harness() {
@@ -47,23 +48,23 @@ describe("professor login with shared API contracts", () => {
     const h = harness();
     expect(h.controller.getSnapshot().phase).toBe("checking");
     expect(h.controller.getSnapshot().session).toBeNull();
-    await codeRequested(h);
+    await signedOut(h);
     h.reply(json(auth.session));
     let confirm!: (response: Response) => void;
     h.replies.push(() => new Promise(resolve => { confirm = resolve; }));
-    const verify = h.controller.verifyCode("123456");
+    const login = h.controller.login(auth.request.email, password);
     await new Promise(resolve => setTimeout(resolve, 0));
     expect(h.controller.getSnapshot().phase).toBe("checking");
     expect(h.controller.getSnapshot().session).toBeNull();
     confirm(json(auth.session));
-    await verify;
+    await login;
     expect(h.controller.getSnapshot().phase).toBe("authenticated");
     expect(h.controller.getSnapshot().challenge).toBeNull();
     expect(h.controller.getSnapshot().email).toBe("");
     expect(h.calls.map(call => call.url)).toEqual([
-      "/v1/auth/me", "/v1/auth/otp/request", "/v1/auth/otp/verify", "/v1/auth/me",
+      "/v1/auth/me", "/v1/auth/password/login", "/v1/auth/me",
     ]);
-    expect(JSON.parse(String(h.calls[2]!.init.body))).toEqual(auth.verify);
+    expect(JSON.parse(String(h.calls[1]!.init.body))).toEqual({ email: auth.request.email, password });
     for (const call of h.calls) {
       expect(call.init.credentials).toBe("same-origin");
       expect(call.init.cache).toBe("no-store");
@@ -78,13 +79,34 @@ describe("professor login with shared API contracts", () => {
     h.reply(json(auth.accepted, 202));
     await h.controller.requestCode("PROFESSOR-A@example.invalid");
     expect(h.controller.getSnapshot().email).toBe(auth.request.email);
-    await h.controller.verifyCode("123");
+    await h.controller.verifyCode("123", "signup");
     expect(h.calls).toHaveLength(2);
     h.reply(json(failures.invalidOtp.body, 401));
-    await h.controller.verifyCode("001234");
+    await h.controller.verifyCode("001234", "signup");
     expect(JSON.parse(String(h.calls[2]!.init.body)).code).toBe("001234");
     expect(h.controller.getSnapshot().error).toContain("올바르지 않거나");
     expect(h.controller.getSnapshot().phase).toBe("code");
+  });
+
+  test("verified signup opens a separate password step and only submits matching passwords", async () => {
+    const h = harness();
+    await codeRequested(h);
+    const setupToken = "a".repeat(43);
+    h.reply(json({ setupToken, expiresAt: new Date(start + 600_000).toISOString() }));
+    await h.controller.verifyCode(auth.verify.code, "signup");
+    expect(h.controller.getSnapshot()).toMatchObject({ phase: "password", session: null, challenge: null });
+    expect(JSON.parse(String(h.calls[2]!.init.body))).toEqual({ ...auth.verify, purpose: "signup" });
+    expect(await h.controller.savePassword(password, "different test passphrase")).toBe(false);
+    expect(h.calls).toHaveLength(3);
+    expect(h.controller.getSnapshot().error).toContain("일치하지 않습니다");
+    h.reply(json({ passwordSet: true }));
+    expect(await h.controller.savePassword(password, password)).toBe(true);
+    expect(h.calls.map(call => call.url)).toEqual([
+      "/v1/auth/me", "/v1/auth/otp/request", "/v1/auth/password/verify-code", "/v1/auth/password/setup",
+    ]);
+    expect(JSON.parse(String(h.calls[3]!.init.body))).toEqual({ setupToken, password });
+    expect(h.controller.getSnapshot()).toMatchObject({ phase: "signed_out", session: null, challenge: null });
+    expect(h.controller.getSnapshot().notice).toContain("로그인");
   });
 
   test("duplicate sends are ignored; resend and 429 use the later server deadline", async () => {
@@ -97,7 +119,7 @@ describe("professor login with shared API contracts", () => {
     await h.controller.requestCode(auth.request.email);
     expect(h.controller.getSnapshot().retryAt).toBe(start + 180_000);
     h.advance(60_000);
-    await h.controller.verifyCode("123456");
+    await h.controller.verifyCode("123456", "signup");
     await h.controller.requestCode(auth.request.email);
     expect(h.calls).toHaveLength(3);
     h.controller.changeEmail();
@@ -118,16 +140,16 @@ describe("professor login with shared API contracts", () => {
     const h = harness();
     await codeRequested(h);
     h.reply(json(failures.expiredOtp.body, 401));
-    await h.controller.verifyCode("123456");
+    await h.controller.verifyCode("123456", "signup");
     expect(h.controller.getSnapshot().expiredCode).toBe(true);
-    await h.controller.verifyCode("123456");
+    await h.controller.verifyCode("123456", "signup");
     expect(h.calls).toHaveLength(3);
     h.advance(60_000);
     h.reply(json(auth.accepted, 202));
     await h.controller.requestCode(auth.request.email);
     expect(h.controller.getSnapshot().expiredCode).toBe(false);
     h.advance(240_000);
-    await h.controller.verifyCode("123456");
+    await h.controller.verifyCode("123456", "signup");
     expect(h.calls).toHaveLength(4);
     expect(h.controller.getSnapshot().expiredCode).toBe(true);
   });
@@ -199,10 +221,10 @@ describe("professor login with shared API contracts", () => {
 
   test("missing cookie, expired session, malformed success, and unavailable API never reveal workspace", async () => {
     const h = harness();
-    await codeRequested(h);
+    await signedOut(h);
     h.reply(json(auth.session));
     h.reply(json(failures.signedOut.body, 401));
-    await h.controller.verifyCode("123456");
+    await h.controller.login(auth.request.email, password);
     expect(h.controller.getSnapshot().phase).toBe("signed_out");
     expect(h.controller.getSnapshot().notice).toContain("쿠키");
     h.advance(9 * 60 * 60 * 1000);

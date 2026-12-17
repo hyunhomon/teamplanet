@@ -175,6 +175,7 @@ fieldset { min-inline-size: 0; }
   margin: clamp(2.5rem, 8vw, 6rem) auto 4rem;
 }
 .auth-card h1 { margin-bottom: 1rem; font-size: clamp(1.75rem, 4vw, 2.5rem); font-weight: 780; line-height: 1.27; letter-spacing: -.045em; word-break: keep-all; }
+.auth-step-title { font-size: 1.125rem; font-weight: 700; }
 .auth-card p:not(:empty) { margin-block: .75rem; overflow-wrap: anywhere; }
 .auth-card .auth-description, .auth-footnote { color: var(--tp-muted); }
 .auth-card form { display: grid; gap: .5rem; margin-top: 1.75rem; }

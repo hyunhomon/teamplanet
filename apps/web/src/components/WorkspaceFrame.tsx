@@ -5,6 +5,7 @@ import { Button } from "./ui";
 import WorkspaceQuickJump from "./WorkspaceQuickJump";
 import { ThemeToggle } from "./ThemeToggle";
 import { WorkspaceLink } from "./WorkspaceLink";
+import PublicMasthead from "./PublicMasthead";
 
 export const workspacePages = {
   overview: { label: "홈", title: "교수 워크스페이스" },
@@ -124,9 +125,9 @@ export function WorkspaceFrame({ view, href, logout, children }: WorkspaceFrameP
   );
 }
 
-export function WorkspaceAuthFrame({ brand, children }: { brand: ReactNode; children: ReactNode }) {
+export function WorkspaceAuthFrame({ children }: { children: ReactNode }) {
   return <div className="workspace-auth">
-    <header className="workspace-auth-header">{brand}</header>
+    <PublicMasthead />
     <main id="main-content" tabIndex={-1}>{children}</main>
   </div>;
 }

@@ -196,24 +196,21 @@
   overflow-wrap: anywhere;
 }
 
-.workspace-auth { min-height: 100dvh; padding: 0 var(--tp-gutter) 2rem; }
-.workspace-auth-header {
-  display: flex;
-  max-width: 66rem;
-  min-height: 4.5rem;
-  align-items: center;
-  margin-inline: auto;
-}
+.workspace-auth { display: flex; flex-direction: column; min-height: 100dvh; }
+.workspace-auth > main { padding-inline: var(--tp-gutter); }
 
 .workspace-auth .auth-card {
   width: min(100%, 31rem);
-  margin: clamp(1.75rem, 8vh, 5rem) auto 2rem;
+  margin: 0 auto;
   border: 1px solid var(--tp-line);
   border-radius: var(--tp-panel-radius);
   padding: clamp(1.25rem, 4vw, 2.25rem);
   background: var(--tp-surface);
   box-shadow: 0 1.125rem 3.75rem #2d174b0d;
 }
+.workspace-auth > main:has(.auth-card) { flex: 1; display: grid; align-content: center; padding-block: 1.5rem; }
+.workspace-auth .auth-card form { margin-top: 1.25rem; }
+.workspace-auth .auth-card .auth-footnote { display: flex; flex-wrap: wrap; justify-content: center; gap: .25rem 1.5rem; margin-top: 1.25rem; }
 
 .workspace-auth .auth-card h1 {
   font-size: clamp(1.625rem, 4vw, 2.125rem);

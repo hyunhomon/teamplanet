@@ -225,7 +225,12 @@ export const authChallenges = sqliteTable("auth_challenges", {
   createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
   expiresAt: integer("expires_at", { mode: "timestamp_ms" }).notNull(),
   consumedAt: integer("consumed_at", { mode: "timestamp_ms" }),
-}, table => [index("auth_challenges_email_created").on(table.email, table.createdAt)]);
+  passwordSetupHash: text("password_setup_hash"),
+  passwordSetupPurpose: text("password_setup_purpose", { enum: ["signup", "reset"] }),
+}, table => [
+  index("auth_challenges_email_created").on(table.email, table.createdAt),
+  uniqueIndex("auth_challenges_password_setup").on(table.passwordSetupHash),
+]);
 export const authSessions = sqliteTable("auth_sessions", {
   tokenHash: text("token_hash").primaryKey(),
   professorId: text("professor_id").notNull().references(() => professors.id),
@@ -233,6 +238,15 @@ export const authSessions = sqliteTable("auth_sessions", {
   expiresAt: integer("expires_at", { mode: "timestamp_ms" }).notNull(),
   revokedAt: integer("revoked_at", { mode: "timestamp_ms" }),
 });
+export const professorPasswords = sqliteTable("professor_passwords", {
+  professorId: text("professor_id").primaryKey().references(() => professors.id, { onDelete: "cascade" }),
+  passwordHash: text("password_hash").notNull(),
+});
+export const passwordLoginAttempts = sqliteTable("password_login_attempts", {
+  emailHash: text("email_hash").primaryKey(),
+  attempts: integer("attempts").notNull(),
+  expiresAt: integer("expires_at", { mode: "timestamp_ms" }).notNull(),
+}, table => [index("password_login_attempts_expiry").on(table.expiresAt)]);
 
 /**
  * Minimal audit trail (#3): who did what to which ID, when, and the outcome.

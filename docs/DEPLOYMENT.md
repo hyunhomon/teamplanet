@@ -25,7 +25,7 @@ bun run db:migrate:local
 bun run dev
 ```
 
-로컬 교수 로그인은 실제 메일 대신 API 콘솔로 OTP를 받습니다. 아래 설정을 복사한 뒤 합성 이메일로 첫 인증을 완료하면 로컬 계정이 만들어집니다.
+로컬 교수 회원가입은 실제 메일 대신 API 콘솔로 OTP를 받습니다. 아래 설정을 복사한 뒤 합성 이메일로 인증하고 비밀번호를 설정하면 로컬 계정이 만들어집니다. 이후 로그인 화면에서 이메일과 비밀번호를 사용합니다.
 
 ```sh
 cp apps/api/.dev.vars.example apps/api/.dev.vars
