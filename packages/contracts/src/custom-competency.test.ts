@@ -21,6 +21,9 @@ test("custom keys must be defined, selected, unique, well-formed and within limi
   reject({ ...selection, customCompetencies: [{ ...mediation, description: "가".repeat(301) }] });
   const five = Array.from({ length: 5 }, (_, i) => ({ ...mediation, key: `custom_0000000${i}` }));
   reject({ rubricVersion: "communication-v1", selectedCompetencies: five.map(item => item.key), customCompetencies: five });
+  // Four slots in total (DB CHECK): four fixed plus one custom is too many, three plus one fits.
+  reject({ rubricVersion: "communication-v1", selectedCompetencies: ["clarity", "information_sharing", "feedback_alignment", "decision_execution", mediation.key], customCompetencies: [mediation] });
+  expect(rubricSelectionSchema.safeParse({ rubricVersion: "communication-v1", selectedCompetencies: ["clarity", "information_sharing", "feedback_alignment", mediation.key], customCompetencies: [mediation] }).success).toBe(true);
 });
 
 test("stored as one JSON array: fixed keys as strings, custom ones as definitions; old rows still read", () => {

@@ -11,6 +11,8 @@ export const competencyLabels = {
   decision_execution: "의사결정·실행 연결",
 } as const satisfies Record<(typeof competencyKeys)[number], string>;
 
+// The stored array is limited to 1~4 items by a DB CHECK (0011), so fixed and custom competencies share four slots.
+export const MAX_SELECTED_COMPETENCIES = 4;
 export const MAX_CUSTOM_COMPETENCIES = 4;
 /** #105: a competency the professor wrote. The description tells the model which behavior to look for. */
 export const customCompetencySchema = z.strictObject({
@@ -24,7 +26,7 @@ export type CustomCompetency = z.infer<typeof customCompetencySchema>;
 // customCompetencies is absent for selections made before #105; every defined custom competency is selected.
 export const rubricSelectionSchema = z.strictObject({
   rubricVersion: z.literal(rubricVersion),
-  selectedCompetencies: z.array(competencyKeySchema).min(1).max(competencyKeys.length + MAX_CUSTOM_COMPETENCIES)
+  selectedCompetencies: z.array(competencyKeySchema).min(1).max(MAX_SELECTED_COMPETENCIES)
     .refine(keys => new Set(keys).size === keys.length, "Duplicate competency"),
   customCompetencies: z.array(customCompetencySchema).max(MAX_CUSTOM_COMPETENCIES).optional(),
 }).superRefine((value, ctx) => {

@@ -112,6 +112,11 @@ test("#105: a professor-made competency is stored with its definition and read b
   expect(JSON.parse(stored.json)).toEqual(["clarity", custom]);
   const saved = courseRubricResponseSchema.parse(await (await call(target(), "GET", undefined, cookie)).json());
   expect(saved.selection).toEqual(body);
+  // Four slots in total: the stored array stays within the 0011 CHECK.
+  const four: RubricSelection = { ...body, selectedCompetencies: ["clarity", "information_sharing", "feedback_alignment", custom.key] };
+  expect((await call(target(), "PUT", four, cookie)).status).toBe(200);
+  expect((await call(target(), "PUT", { ...four, selectedCompetencies: [...four.selectedCompetencies, "decision_execution"] }, cookie)).status).toBe(400);
+  expect((await call(target(), "PUT", body, cookie)).status).toBe(200);
   // An undefined custom key is refused before anything is written.
   expect((await call(target(), "PUT", { ...body, customCompetencies: [] }, cookie)).status).toBe(400);
   expect(courseRubricResponseSchema.parse(await (await call(target(), "GET", undefined, cookie)).json()).selection).toEqual(body);

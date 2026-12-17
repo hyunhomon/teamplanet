@@ -3,7 +3,7 @@ import { Dialog, DialogBackdrop, DialogPanel, DialogTitle } from "@headlessui/re
 import { Badge, Button, Input, TextField, TextareaField } from "./ui";
 import {
   createTeamSchema, teamMemberSchema, setConsentSchema, consentSchema, inviteTeamResponseSchema, activateTeamResponseSchema,
-  collectionStatusResponseSchema, competencyLabels, competencyKeys, customCompetencySchema, MAX_CUSTOM_COMPETENCIES, rubricSelectionSchema, courseRubricResponseSchema,
+  collectionStatusResponseSchema, competencyLabels, competencyKeys, customCompetencySchema, MAX_SELECTED_COMPETENCIES, rubricSelectionSchema, courseRubricResponseSchema,
   type SlackUser, type Student, type Team,
 } from "@teamplanet/contracts";
 import {
@@ -171,6 +171,8 @@ function RubricSettings({ state, controller, disabled, current }: SetupProps & {
     setAdding(false);
   }, [state.rubric]);
 
+  const full = selected.length + custom.length >= MAX_SELECTED_COMPETENCIES;
+
   function save() {
     const parsed = rubricSelectionSchema.safeParse({ rubricVersion: "communication-v1",
       selectedCompetencies: [...competencyKeys.filter(key => selected.includes(key)), ...custom.map(item => item.key)],
@@ -190,7 +192,7 @@ function RubricSettings({ state, controller, disabled, current }: SetupProps & {
         <legend>분석에 사용할 역량</legend>
         {competencyKeys.map(key => (
           <label className="setup-check" key={key}>
-            <input type="checkbox" checked={selected.includes(key)} onChange={event => setSelected(current => event.target.checked ? [...current, key] : current.filter(item => item !== key))} />
+            <input type="checkbox" checked={selected.includes(key)} disabled={full && !selected.includes(key)} onChange={event => setSelected(current => event.target.checked ? [...current, key] : current.filter(item => item !== key))} />
             <span><strong>{competencyLabels[key]}</strong><span>{competencyDescriptions[key]}</span></span>
           </label>
         ))}
@@ -203,7 +205,8 @@ function RubricSettings({ state, controller, disabled, current }: SetupProps & {
         ))}
         {adding
           ? <CustomCompetencyForm onCancel={() => setAdding(false)} onAdd={item => { setCustom(current => [...current, item]); setAdding(false); }} />
-          : custom.length < MAX_CUSTOM_COMPETENCIES && <button type="button" className="custom-competency-add" onClick={() => setAdding(true)}>
+          : full ? <p className="custom-competency-full">역량은 모두 합쳐 {MAX_SELECTED_COMPETENCIES}개까지 고를 수 있어요. 새로 만들려면 하나를 빼 주세요.</p>
+          : <button type="button" className="custom-competency-add" onClick={() => setAdding(true)}>
               <span aria-hidden="true">+</span><span><strong>역량 만들기</strong><span>원하는 역량을 직접 정의해 분석에 넣어요</span></span>
             </button>}
       </fieldset>

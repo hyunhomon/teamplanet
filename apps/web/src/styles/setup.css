@@ -738,3 +738,4 @@ button.setup-team-row { display: flex; flex-wrap: wrap; }
 .custom-competency-form :is(input, textarea):focus-visible { outline: 2px solid var(--tp-primary-solid); outline-offset: 1px; }
 .custom-competency-form .form-error { margin: 0; }
 .custom-competency-actions { display: flex; justify-content: flex-end; gap: .5rem; }
+.custom-competency-full { align-self: center; margin: 0; padding: .625rem .75rem; color: var(--tp-muted); font-size: .9375rem; }
