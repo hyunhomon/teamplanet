@@ -130,7 +130,8 @@ OTP 요청은 이메일 허용 여부를 열거할 수 없도록 동일한 성�
 
 | Method / Path | 요청 schema | 성공 status / 응답 schema |
 |---|---|---|
-| POST `/courses` | `createCourseSchema`: `{name}` | 201 / `courseSchema` |
+| POST `/courses` | `createCourseSchema`: `{name, schedule?}`. `schedule`은 없거나 null이면 미설정 | 201 / `courseSchema`: `{id, professorId, name, createdAt, schedule}` |
+| PUT `/courses/:courseId/schedule` | `updateCourseScheduleSchema`: `{schedule: {days, startTime, endTime} \| null}`. null이면 지운다 | 200 / `courseSchema`. 다른 교수의 수업은 404(감사 `course.schedule_set` denied) |
 | GET `/courses` | body 없음 | 200 / `courseListResponseSchema`: `{courses: Course[]}` |
 | POST `/courses/:courseId/students` | `createStudentSchema`: `{displayName}` | 201 / `studentSchema` |
 | GET `/courses/:courseId/students` | body 없음 | 200 / `studentListResponseSchema`: `{students: Student[]}` |
@@ -349,3 +350,7 @@ Events 원문 참조 접수와 Consumer source 쓰기는 collectionWriteGuard를
 #24의 `POST /v1/analysis-history`는 `{teamId,from,to,timezone,requestId}`를 받아 기존 `slack.history` outbox를 만든다. 교수 소유권·수업/선택 설정·과거 허용 기간·현재 수집/동의 gate를 통과해야 하며 원문이나 모델 결과를 반환하지 않는다. `GET /v1/teams/:teamId/analysis-history/:requestId`는 같은 소유권 하에 `{requestId,teamId,from,to,status,coverage,errorCode}`를 반환한다. 동일 ID/범위 재전달은 같은 작업이며 다른 범위/팀의 ID 재사용은409다. 새 팀도 이 경로로 coverage를 준비할 수 있고, 프리뷰/생성의 complete 요구는 유지한다. 실제 History 처리도 각 페이지와 저장 직전에 동의를 다시 검사한다.
 
 교수 팀 분석 화면 #21은 보호된 `GET /v1/analysis-dashboard`, `POST /v1/analysis-preview` (`{teamId,from,to,timezone}`), `GET /v1/teams/:teamId/analysis-runs?before=<version>`를 제공한다. `packages/contracts/src/dashboard.ts`의 strict schema를 사용하며 프리뷰와 생성은 같은 서버 eligibility를 검증한다. 프리뷰는 차단 사유/선택 역량/기간/coverage metadata만 반환하고 수집·모델 호출·run 생성은 하지 않는다. 이력은 버전 내림차순 20개와 `nextBefore`로 페이지를 이어간다. 세션401·Origin403·타인/없는 팀404를 유지한다. 전체 complete coverage가 있지만 참조가 없는 기간의 새 생성은409이며, 아직 확인되지 않은 coverage를 데이터 없음으로 표현하지 않는다. 자세한 복원/멱등 요청·범위/한계는 [ANALYSIS_DASHBOARD.md](ANALYSIS_DASHBOARD.md)를 따른다.
+
+### 수업 요일·시간 (#101)
+
+`course.schedule`은 매주 같은 시간 한 칸이다. `days`는 `mon`~`sun` 중 1~7개(중복 없음), `startTime`·`endTime`은 한국 시각 `HH:MM`으로 30분 단위이며 09:00 이상, 22:00 이하, 시작 < 종료다. 계약(zod)과 `course_schedules` 테이블 CHECK가 같은 규칙을 지킨다. 테이블은 요일을 비트마스크(mon=1 … sun=64), 시각을 자정부터의 분으로 저장하고 수업을 지우면 함께 지워진다. 이 기능 전에 만든 수업은 `schedule: null`이고 학기 기간(`pilot.startsAt/endsAt`)과는 따로 설정한다.

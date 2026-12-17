@@ -1,5 +1,6 @@
 import { Hono } from "hono";
-import { courseParamsSchema, createCourseSchema, createStudentSchema, parseStoredRubricSelection, rubricSelectionSchema, storedRubricSelection, courseRubricResponseSchema, studentIdSchema, type Course, type DeleteStudentResponse, type Student } from "@teamplanet/contracts";
+import { clockMinutes, courseParamsSchema, createCourseSchema, createStudentSchema, parseStoredRubricSelection, rubricSelectionSchema, storedRubricSelection, courseRubricResponseSchema, studentIdSchema, updateCourseScheduleSchema, weekdays,
+  type Course, type CourseSchedule, type DeleteStudentResponse, type Student } from "@teamplanet/contracts";
 import { apiError, parseBody } from "./errors";
 import { audit, owned, type ProtectedEnv } from "./guard";
 
@@ -10,9 +11,20 @@ const toStudent = (row: StudentRow): Student => ({
   studentNumber: row.student_number ?? null, department: row.department ?? null, grade: row.grade ?? null, slackEmail: row.slack_email ?? null,
 });
 
-type CourseRow = { id: string; professor_id: string; name: string; created_at: number };
+type CourseRow = { id: string; professor_id: string; name: string; created_at: number;
+  schedule_days?: number | null; schedule_start?: number | null; schedule_end?: number | null };
+// #101: course_schedules keeps days as a bitmask (mon=1 … sun=64) and times as minutes from midnight, Korea time.
+const clock = (minutes: number) => `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
+const toSchedule = (row: CourseRow): CourseSchedule | null => row.schedule_days == null || row.schedule_start == null || row.schedule_end == null ? null : {
+  days: weekdays.filter((_, index) => row.schedule_days! & (1 << index)), startTime: clock(row.schedule_start), endTime: clock(row.schedule_end),
+};
+const scheduleColumns = (schedule: CourseSchedule) => [
+  schedule.days.reduce((mask, day) => mask | (1 << weekdays.indexOf(day)), 0), clockMinutes(schedule.startTime), clockMinutes(schedule.endTime),
+] as const;
+const COURSE_SELECT = `SELECT c.*, s.days AS schedule_days, s.start_minute AS schedule_start, s.end_minute AS schedule_end
+  FROM courses c LEFT JOIN course_schedules s ON s.course_id = c.id`;
 const toCourse = (row: CourseRow): Course => ({
-  id: row.id, professorId: row.professor_id, name: row.name, createdAt: new Date(row.created_at).toISOString(),
+  id: row.id, professorId: row.professor_id, name: row.name, createdAt: new Date(row.created_at).toISOString(), schedule: toSchedule(row),
 });
 
 export function courseRoutes(now: () => number) {
@@ -61,18 +73,46 @@ export function courseRoutes(now: () => number) {
     const row: CourseRow = {
       id: `course_${crypto.randomUUID()}`, professor_id: context.get("professor").id, name: input.data.name, created_at: now(),
     };
+    const schedule = input.data.schedule ? scheduleColumns(input.data.schedule) : null;
+    if (schedule) [row.schedule_days, row.schedule_start, row.schedule_end] = schedule;
     await context.env.DB.batch([
       context.env.DB.prepare("INSERT INTO courses (id, professor_id, name, created_at) VALUES (?, ?, ?, ?)")
         .bind(row.id, row.professor_id, row.name, row.created_at),
+      ...schedule ? [context.env.DB.prepare("INSERT INTO course_schedules (course_id, days, start_minute, end_minute, updated_at) VALUES (?, ?, ?, ?, ?)")
+        .bind(row.id, ...schedule, row.created_at)] : [],
       audit(context, { action: "course.create", targetType: "course", targetId: row.id, result: "succeeded" }, now),
     ]);
     return context.json(toCourse(row), 201);
   });
 
   routes.get("/courses", async context => {
-    const { results } = await context.env.DB.prepare("SELECT * FROM courses WHERE professor_id = ? ORDER BY created_at, id")
+    const { results } = await context.env.DB.prepare(`${COURSE_SELECT} WHERE c.professor_id = ? ORDER BY c.created_at, c.id`)
       .bind(context.get("professor").id).all<CourseRow>();
     return context.json({ courses: results.map(toCourse) }, 200);
+  });
+
+  // #101: set or clear the weekly slot. The contract and the table CHECK both keep it inside 09:00–22:00.
+  routes.put("/courses/:courseId/schedule", async context => {
+    const path = courseParamsSchema.safeParse({ courseId: context.req.param("courseId") });
+    if (!path.success) return apiError(context, "VALIDATION_ERROR", "요청 형식을 확인하세요.");
+    const { courseId } = path.data;
+    if (!await owned(context, "course", courseId)) {
+      await audit(context, { action: "course.schedule_set", targetType: "course", targetId: courseId, result: "denied" }, now).run();
+      return apiError(context, "NOT_FOUND", "리소스를 찾을 수 없습니다.");
+    }
+    const input = await parseBody(context, updateCourseScheduleSchema);
+    if (input.error) return input.error;
+    const at = now();
+    await context.env.DB.batch([
+      input.data.schedule
+        ? context.env.DB.prepare(`INSERT INTO course_schedules (course_id, days, start_minute, end_minute, updated_at) VALUES (?, ?, ?, ?, ?)
+          ON CONFLICT(course_id) DO UPDATE SET days = excluded.days, start_minute = excluded.start_minute, end_minute = excluded.end_minute,
+          updated_at = excluded.updated_at`).bind(courseId, ...scheduleColumns(input.data.schedule), at)
+        : context.env.DB.prepare("DELETE FROM course_schedules WHERE course_id = ?").bind(courseId),
+      audit(context, { action: "course.schedule_set", targetType: "course", targetId: courseId, result: "succeeded" }, () => at),
+    ]);
+    const row = await context.env.DB.prepare(`${COURSE_SELECT} WHERE c.id = ?`).bind(courseId).first<CourseRow>();
+    return context.json(toCourse(row!), 200);
   });
 
   // #7: students belong to one owned course; their Slack account is linked later through team membership.
