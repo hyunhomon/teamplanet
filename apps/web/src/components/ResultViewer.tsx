@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import { Badge, Button } from "./ui";
-import { competencyLabels, type ResultResponse } from "@teamplanet/contracts";
+import { competencyLabel, type ResultResponse } from "@teamplanet/contracts";
 import { ResultController, judgementLabels } from "../lib/results";
 import { limitationLabels } from "../lib/analysis-dashboard";
 import ProfessorFinalizationForm from "./ProfessorFinalization";
@@ -11,12 +11,12 @@ export function AnalysisHistory({ result }: { result: ResultResponse }) {
   const assessment = (value: typeof a.originalAssessment) => <>
     {value.overviews.map(o => <section key={o.studentId}><h4>{studentName(o.studentId)} · 개요</h4><p>{o.summary}</p>
       {o.requiresHumanReview && <p>교수 검토 필요</p>}<ul>{o.limitations.map((l,i) => <li key={i}>{limitation(l)}</li>)}</ul></section>)}
-    {value.assessments.map(r => <section key={`${r.studentId}:${r.key}`}><h4>{studentName(r.studentId)} · {competencyLabels[r.key]} · {judgementLabels[r.judgement]}</h4><p>{r.narrative}</p>
+    {value.assessments.map(r => <section key={`${r.studentId}:${r.key}`}><h4>{studentName(r.studentId)} · {competencyLabel(r.key, a.snapshot.rubric)} · {judgementLabels[r.judgement]}</h4><p>{r.narrative}</p>
       {r.requiresHumanReview && <p>교수 검토 필요</p>}<ul>{r.limitations.map((l,i) => <li key={i}>{limitation(l)}</li>)}</ul></section>)}
   </>;
   const review = (value: typeof a.firstReview) => <>
     <p>{value.decision === "accept" ? "수용" : value.decision === "request_correction" ? "수정 요구" : "사람 검토"}{value.requiresHumanReview && " · 교수 검토 필요"}</p>
-    {value.issues.map(i => <p key={i.id}>{studentName(i.studentId)} · {competencyLabels[i.competency]}: {i.instruction}</p>)}
+    {value.issues.map(i => <p key={i.id}>{studentName(i.studentId)} · {competencyLabel(i.competency, a.snapshot.rubric)}: {i.instruction}</p>)}
     <ul>{value.limitations.map((l,i) => <li key={i}>{limitation(l)}</li>)}</ul>
   </>;
   return <details className="result-history"><summary>원래 AI 초안과 독립 검토·수정 이력</summary>
@@ -96,7 +96,7 @@ export default function ResultViewer({ runId, onSignedOut, onFinalized }: { runI
             return <section className="result-assessment" data-evidence-open={selected !== null} key={row.key}>
               <div className="result-assessment-main">
                 <header className="analysis-section-heading">
-                  <h4>{competencyLabels[row.key]}</h4>
+                  <h4>{competencyLabel(row.key, result.artifacts.snapshot.rubric)}</h4>
                   <Badge>{judgementLabels[row.judgement]}</Badge>
                 </header>
                 <p>{row.narrative}</p>

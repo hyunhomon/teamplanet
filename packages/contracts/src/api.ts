@@ -23,8 +23,24 @@ export const emailSchema = z.email().max(254).transform(value => value.toLowerCa
 export const professorSchema = z.strictObject({
   id: professorIdSchema, email: emailSchema, createdAt: dateTimeSchema,
 });
+// #101: one weekly meeting slot in Korea time, on 30-minute steps between 09:00 and 22:00. null means not set yet.
+export const weekdays = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"] as const;
+export const weekdaySchema = z.enum(weekdays);
+export const courseScheduleWindow = { first: "09:00", last: "22:00", stepMinutes: 30 } as const;
+const clockSchema = z.string().regex(/^([01]\d|2[0-3]):(00|30)$/, "30분 단위 시각(HH:MM)으로 입력하세요.");
+export const clockMinutes = (value: string) => Number(value.slice(0, 2)) * 60 + Number(value.slice(3, 5));
+export const courseScheduleSchema = z.strictObject({
+  days: z.array(weekdaySchema).min(1).max(7), startTime: clockSchema, endTime: clockSchema,
+}).superRefine((value, context) => {
+  if (new Set(value.days).size !== value.days.length) context.addIssue({ code: "custom", path: ["days"], message: "요일이 중복되었습니다." });
+  const start = clockMinutes(value.startTime), end = clockMinutes(value.endTime);
+  if (start < clockMinutes(courseScheduleWindow.first) || end > clockMinutes(courseScheduleWindow.last) || start >= end) {
+    context.addIssue({ code: "custom", path: ["endTime"], message: "수업 시간은 09:00~22:00 안에서 시작보다 늦게 끝나야 합니다." });
+  }
+});
 export const courseSchema = z.strictObject({
   id: courseIdSchema, professorId: professorIdSchema, name: nameSchema, createdAt: dateTimeSchema,
+  schedule: courseScheduleSchema.nullable(),
 });
 export const workspaceSchema = z.strictObject({
   id: workspaceIdSchema, slackTeamId: slackTeamIdSchema, createdAt: dateTimeSchema,
@@ -54,7 +70,8 @@ export const otpVerifySchema = z.strictObject({
 });
 export const sessionResponseSchema = z.strictObject({ professor: professorSchema, expiresAt: dateTimeSchema });
 export const logoutResponseSchema = z.strictObject({ loggedOut: z.literal(true) });
-export const createCourseSchema = z.strictObject({ name: nameSchema });
+export const createCourseSchema = z.strictObject({ name: nameSchema, schedule: courseScheduleSchema.nullable().optional() });
+export const updateCourseScheduleSchema = z.strictObject({ schedule: courseScheduleSchema.nullable() });
 export const createStudentSchema = z.strictObject({ displayName: nameSchema });
 // #7: with channelId the server adopts that existing public channel; without it, it creates `teamplanet-{course}-{team}`.
 export const createTeamSchema = z.strictObject({
@@ -172,6 +189,9 @@ export type OtpVerify = z.infer<typeof otpVerifySchema>;
 export type SessionResponse = z.infer<typeof sessionResponseSchema>;
 export type LogoutResponse = z.infer<typeof logoutResponseSchema>;
 export type CreateCourse = z.infer<typeof createCourseSchema>;
+export type CourseSchedule = z.infer<typeof courseScheduleSchema>;
+export type Weekday = z.infer<typeof weekdaySchema>;
+export type UpdateCourseSchedule = z.infer<typeof updateCourseScheduleSchema>;
 export type CreateStudent = z.infer<typeof createStudentSchema>;
 export type CreateTeam = z.infer<typeof createTeamSchema>;
 export type SetTeamMember = z.infer<typeof setTeamMemberSchema>;

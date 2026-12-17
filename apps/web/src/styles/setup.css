@@ -881,3 +881,88 @@ button.setup-team-toggle { display: flex; flex-wrap: wrap; gap: var(--team-row-g
 .period-stepper button:disabled { opacity: .35; cursor: default; }
 .period-stepper button:focus-visible { outline: 2px solid var(--tp-primary-solid); outline-offset: 1px; }
 .period-stepper output { min-inline-size: 3.5rem; text-align: center; font-weight: 750; font-variant-numeric: tabular-nums; }
+
+/* #105: professor-made competencies sit after the four fixed ones; "+ 역량 만들기" is a dashed card in the same grid. */
+.custom-competency { position: relative; cursor: default; border-width: 2px; border-color: var(--tp-primary); background: var(--tp-soft); padding-inline-end: 2.75rem; }
+.custom-competency small { margin-inline-start: .375rem; color: var(--tp-primary); font-size: .75rem; font-weight: 650; }
+.custom-competency-remove {
+  position: absolute; inset-block-start: .5rem; inset-inline-end: .5rem; inline-size: 2rem; block-size: 2rem; border: 0; border-radius: 999px;
+  background: transparent; color: var(--tp-muted); font: inherit; font-size: 1.25rem; line-height: 1; cursor: pointer;
+}
+.custom-competency-remove:hover { background: var(--tp-surface); color: var(--tp-ink); }
+.custom-competency-add {
+  display: flex; align-items: center; gap: .75rem; min-block-size: var(--tp-control); padding: .625rem .75rem;
+  border: 1.5px dashed var(--tp-input-line); border-radius: var(--tp-radius); background: transparent; color: var(--tp-ink);
+  font: inherit; line-height: 1.55; text-align: start; cursor: pointer;
+}
+.custom-competency-add > span:first-child {
+  display: grid; place-items: center; flex: none; inline-size: 2rem; block-size: 2rem; border-radius: 999px;
+  background: var(--tp-primary-solid); color: var(--tp-on-primary); font-size: 1.25rem; font-weight: 700;
+}
+.custom-competency-add strong, .custom-competency-add span span { display: block; }
+.custom-competency-add span span { color: var(--tp-muted); font-size: .9375rem; }
+.custom-competency-add:hover:not(:disabled) { border-color: var(--tp-primary); background: var(--tp-soft); }
+.custom-competency-add:focus-visible, .custom-competency-remove:focus-visible { outline: 2px solid var(--tp-primary-solid); outline-offset: 2px; }
+.custom-competency-form {
+  display: flex; flex-wrap: wrap; align-items: center; align-content: center; gap: .5rem; padding: .5rem;
+  border: 2px solid var(--tp-primary); border-radius: var(--tp-radius); background: var(--tp-surface);
+}
+.custom-competency-form input {
+  flex: 1 1 10rem; min-inline-size: 0; min-block-size: 2.75rem; padding: .5rem .75rem; border: 1.5px solid var(--tp-input-line);
+  border-radius: var(--tp-radius); background: var(--tp-surface); color: var(--tp-ink); font: inherit; font-size: 1rem;
+}
+.custom-competency-form input:focus-visible { outline: 2px solid var(--tp-primary-solid); outline-offset: 1px; }
+.custom-competency-form .form-error { flex-basis: 100%; margin: 0; }
+.custom-competency-full { align-self: center; margin: 0; padding: .625rem .75rem; color: var(--tp-muted); font-size: .9375rem; }
+
+/* #101 weekly slot: weekday chips, a start–end pair and (in the editor) save, on one line when it fits. */
+.course-schedule { display: grid; gap: .5rem; min-inline-size: 0; margin: 0; padding: 0; border: 0; }
+.course-schedule legend { margin-block-end: .5rem; padding: 0; font-weight: 700; }
+.course-schedule-optional { color: var(--tp-muted); font-weight: 500; }
+.course-schedule-row { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem 1.25rem; }
+.course-schedule-days { display: inline-flex; padding: .1875rem; border-radius: 999px; background: var(--tp-raised); gap: .125rem; }
+.course-schedule-day {
+  inline-size: 2.375rem; block-size: 2.375rem; border: 0; border-radius: 999px;
+  background: transparent; color: var(--tp-muted); font: inherit; font-weight: 600; cursor: pointer;
+  transition: background-color .12s, color .12s;
+}
+.course-schedule-day:hover { color: var(--tp-ink); background: var(--tp-surface); }
+.course-schedule-day[aria-pressed="true"] { background: var(--tp-primary-solid); color: var(--tp-on-primary); }
+.course-schedule-day:focus-visible { outline: 2px solid var(--tp-primary-solid); outline-offset: 2px; }
+.course-schedule-range { display: inline-flex; align-items: center; gap: .375rem; }
+.course-schedule-range[data-off] { opacity: .45; }
+.course-schedule-dash { color: var(--tp-muted); }
+.course-schedule-length {
+  margin-inline-start: .375rem; padding: .25rem .625rem; border-radius: 999px;
+  background: var(--tp-soft); color: var(--tp-primary); font-size: .875rem; font-weight: 600; white-space: nowrap;
+}
+.course-schedule-save { display: inline-flex; gap: .25rem; }
+.course-schedule .field-help { margin: 0; font-size: .875rem; }
+.course-schedule-edit { margin-block-end: .5rem; }
+
+.time-picker-button {
+  display: inline-flex; align-items: center; gap: .5rem; min-block-size: 2.5rem; padding: 0 .75rem 0 .875rem;
+  border: 1px solid var(--tp-line); border-radius: var(--tp-radius); background: var(--tp-surface); color: var(--tp-ink);
+  font: inherit; font-size: .9375rem; font-variant-numeric: tabular-nums; font-weight: 600; cursor: pointer;
+}
+.time-picker-button svg { color: var(--tp-muted); transition: transform .12s; }
+.time-picker-button[data-open] { border-color: var(--tp-primary-solid); }
+.time-picker-button[data-open] svg { transform: rotate(180deg); }
+.time-picker-button[data-hover]:not([data-disabled]) { border-color: var(--tp-primary-solid); }
+.time-picker-button[data-focus] { outline: 2px solid var(--tp-primary-solid); outline-offset: 2px; }
+.time-picker-button[data-disabled] { cursor: not-allowed; }
+.time-picker-options {
+  z-index: 60; display: grid; grid-template-columns: repeat(4, 4.25rem); gap: .25rem; padding: .5rem;
+  max-block-size: min(22rem, var(--anchor-max-height, 22rem)); overflow-y: auto;
+  border: 1px solid var(--tp-line); border-radius: calc(var(--tp-radius) + 2px); background: var(--tp-surface);
+  box-shadow: 0 12px 32px rgb(20 12 50 / 16%); outline: none; scrollbar-width: thin;
+}
+.time-picker-options[data-hints] { grid-template-columns: repeat(3, 5.5rem); }
+.time-picker-option {
+  display: grid; justify-items: center; gap: .0625rem; padding: .4375rem .25rem; border-radius: calc(var(--tp-radius) - 2px);
+  color: var(--tp-ink); font-size: .9375rem; font-variant-numeric: tabular-nums; cursor: pointer; user-select: none;
+}
+.time-picker-option small { color: var(--tp-muted); font-size: .6875rem; }
+.time-picker-option[data-focus] { background: var(--tp-soft); color: var(--tp-primary); }
+.time-picker-option[data-selected] { background: var(--tp-primary-solid); color: var(--tp-on-primary); font-weight: 700; }
+.time-picker-option[data-selected] small { color: inherit; opacity: .85; }

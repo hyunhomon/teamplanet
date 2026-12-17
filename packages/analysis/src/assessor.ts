@@ -1,4 +1,4 @@
-import { analysisSnapshotSchema, assessmentInputSchema, assessmentOutputJsonSchema, competencyLabels, correctionOutputJsonSchema, reviewOutputSchema,
+import { analysisSnapshotSchema, assessmentInputSchema, assessmentOutputJsonSchema, competencyLabel, correctionOutputJsonSchema, reviewOutputSchema,
   validateAssessmentOutput, validateCorrectionOutput, type AnalysisSnapshot, type AssessmentInput, type AssessmentOutput, type NormalizedEvidence, type Part } from "@teamplanet/contracts";
 import { sha256Hex, type ImageDeps } from "@teamplanet/collection";
 import { modelProfile } from "@teamplanet/ai-core";
@@ -59,7 +59,8 @@ function correctionRequest(input: AssessmentInput, review: unknown) {
 function modelMessages(input: AssessmentInput) {
   const cited = citedIds(input);
   const data = JSON.stringify({ version: input.version, runId: input.runId, selection: input.selection,
-    rubric: input.selection.selectedCompetencies.map(key => ({ key, label: competencyLabels[key] })), students: input.students, period: input.period,
+    // #105: a professor-made competency is defined by its name; fixed ones are defined by the system prompt.
+    rubric: input.selection.selectedCompetencies.map(key => ({ key, label: competencyLabel(key, input.selection) })), students: input.students, period: input.period,
     limitations: input.limitations, correction: input.correction, evidence: input.evidence, candidates: candidates(input),
     // Only cited messages: uncited chatter (message volume) cannot move an assessment. Image bytes stay with A's verified events.
     sources: input.parts.filter(p => cited.has(p.messageId)).map(({ images, ...p }) => p) });

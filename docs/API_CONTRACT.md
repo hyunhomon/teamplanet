@@ -4,6 +4,8 @@
 
 `GET /v1/courses/:courseId/rubric`은 `{courseId, selection, updatedAt}`를 반환한다. 설정 전에는 `selection`과 `updatedAt` 모두 null이며 네 역량을 자동 선택하지 않는다. `PUT` 요청은 기존 `rubricSelectionSchema`의 `{rubricVersion:"communication-v1", selectedCompetencies:[...]}`이고, 명시적인 1~4개·중복 없음·알려진 역량만 허용한다. 성공 응답은 `courseRubricResponseSchema`다.
 
+#105: 선택적 `customCompetencies:[{key:"custom_xxxxxxxx", label(1~30자)}]`(최대 4개)를 함께 보낼 수 있다. 정의된 사용자 역량 key는 모두 `selectedCompetencies`에 있어야 하고 그 반대도 같다. 선택 합계는 기존과 같이 1~4개다(`selected_competencies_json` CHECK). 저장은 기존 `selected_competencies_json` 배열에 고정 key는 문자열, 사용자 역량은 정의 객체로 선택 순서대로 넣으므로 migration이 없다. 기존 문자열 배열 행은 그대로 읽힌다(`parseStoredRubricSelection`). 학생 리포트 카드에는 표시용 `label`이 추가된다.
+
 교수 세션·동일 Origin·수업 소유권 검사를 적용한다. 다른 교수의 수업과 없는 수업은 같은 404다. 저장과 `course.rubric_set` 감사 기록을 원자적 batch로 처리하고, 거부된 읽기/쓰기도 대상 ID와 행위자만 감사한다. 설정은 migration `0011_course_rubric_settings.sql`의 별도 테이블에 보관하며 기존 동의 이력·원문·run/평가/교수 확정본을 수정하지 않는다. 저장값이 손상되면 자동 기본값을 만들지 않고 오류로 처리한다.
 
 이 설정은 수집 동의가 아니며 수집 gate를 대체하지 않는다. #16은 새 run 생성 시 선택과 버전을 snapshot으로 고정해야 한다. 현재 설정 변경이 과거 run의 선택 범위를 바꿔서는 안 된다. 분석 실행·데이터 품질·권한 검증은 각각의 후속 API에서 수행한다.
@@ -128,7 +130,8 @@ OTP 요청은 이메일 허용 여부를 열거할 수 없도록 동일한 성�
 
 | Method / Path | 요청 schema | 성공 status / 응답 schema |
 |---|---|---|
-| POST `/courses` | `createCourseSchema`: `{name}` | 201 / `courseSchema` |
+| POST `/courses` | `createCourseSchema`: `{name, schedule?}`. `schedule`은 없거나 null이면 미설정 | 201 / `courseSchema`: `{id, professorId, name, createdAt, schedule}` |
+| PUT `/courses/:courseId/schedule` | `updateCourseScheduleSchema`: `{schedule: {days, startTime, endTime} \| null}`. null이면 지운다 | 200 / `courseSchema`. 다른 교수의 수업은 404(감사 `course.schedule_set` denied) |
 | GET `/courses` | body 없음 | 200 / `courseListResponseSchema`: `{courses: Course[]}` |
 | POST `/courses/:courseId/students` | `createStudentSchema`: `{displayName}` | 201 / `studentSchema` |
 | GET `/courses/:courseId/students` | body 없음 | 200 / `studentListResponseSchema`: `{students: Student[]}` |
@@ -347,3 +350,7 @@ Events 원문 참조 접수와 Consumer source 쓰기는 collectionWriteGuard를
 #24의 `POST /v1/analysis-history`는 `{teamId,from,to,timezone,requestId}`를 받아 기존 `slack.history` outbox를 만든다. 교수 소유권·수업/선택 설정·과거 허용 기간·현재 수집/동의 gate를 통과해야 하며 원문이나 모델 결과를 반환하지 않는다. `GET /v1/teams/:teamId/analysis-history/:requestId`는 같은 소유권 하에 `{requestId,teamId,from,to,status,coverage,errorCode}`를 반환한다. 동일 ID/범위 재전달은 같은 작업이며 다른 범위/팀의 ID 재사용은409다. 새 팀도 이 경로로 coverage를 준비할 수 있고, 프리뷰/생성의 complete 요구는 유지한다. 실제 History 처리도 각 페이지와 저장 직전에 동의를 다시 검사한다.
 
 교수 팀 분석 화면 #21은 보호된 `GET /v1/analysis-dashboard`, `POST /v1/analysis-preview` (`{teamId,from,to,timezone}`), `GET /v1/teams/:teamId/analysis-runs?before=<version>`를 제공한다. `packages/contracts/src/dashboard.ts`의 strict schema를 사용하며 프리뷰와 생성은 같은 서버 eligibility를 검증한다. 프리뷰는 차단 사유/선택 역량/기간/coverage metadata만 반환하고 수집·모델 호출·run 생성은 하지 않는다. 이력은 버전 내림차순 20개와 `nextBefore`로 페이지를 이어간다. 세션401·Origin403·타인/없는 팀404를 유지한다. 전체 complete coverage가 있지만 참조가 없는 기간의 새 생성은409이며, 아직 확인되지 않은 coverage를 데이터 없음으로 표현하지 않는다. 자세한 복원/멱등 요청·범위/한계는 [ANALYSIS_DASHBOARD.md](ANALYSIS_DASHBOARD.md)를 따른다.
+
+### 수업 요일·시간 (#101)
+
+`course.schedule`은 매주 같은 시간 한 칸이다. `days`는 `mon`~`sun` 중 1~7개(중복 없음), `startTime`·`endTime`은 한국 시각 `HH:MM`으로 30분 단위이며 09:00 이상, 22:00 이하, 시작 < 종료다. 계약(zod)과 `course_schedules` 테이블 CHECK가 같은 규칙을 지킨다. 테이블은 요일을 비트마스크(mon=1 … sun=64), 시각을 자정부터의 분으로 저장하고 수업을 지우면 함께 지워진다. 이 기능 전에 만든 수업은 `schedule: null`이고 학기 기간(`pilot.startsAt/endsAt`)과는 따로 설정한다.

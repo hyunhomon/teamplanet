@@ -102,3 +102,22 @@ test("audit failure rolls back the setting write; malformed stored selections fa
   expect((await call(target(), "GET", undefined, cookie)).status).toBe(500);
   expect(rubricSelectionSchema.safeParse({ ...selection, selectedCompetencies: ["made_up"] }).success).toBe(false);
 });
+
+test("#105: a professor-made competency is stored with its definition and read back unchanged", async () => {
+  const cookie = await login();
+  const custom = { key: "custom_9f8e7d6c", label: "갈등 중재" };
+  const body: RubricSelection = { rubricVersion: "communication-v1", selectedCompetencies: ["clarity", custom.key], customCompetencies: [custom] };
+  expect((await call(target(), "PUT", body, cookie)).status).toBe(200);
+  const stored = db.sqlite.query("SELECT selected_competencies_json AS json FROM course_rubric_settings").get() as { json: string };
+  expect(JSON.parse(stored.json)).toEqual(["clarity", custom]);
+  const saved = courseRubricResponseSchema.parse(await (await call(target(), "GET", undefined, cookie)).json());
+  expect(saved.selection).toEqual(body);
+  // Four slots in total: the stored array stays within the 0011 CHECK.
+  const four: RubricSelection = { ...body, selectedCompetencies: ["clarity", "information_sharing", "feedback_alignment", custom.key] };
+  expect((await call(target(), "PUT", four, cookie)).status).toBe(200);
+  expect((await call(target(), "PUT", { ...four, selectedCompetencies: [...four.selectedCompetencies, "decision_execution"] }, cookie)).status).toBe(400);
+  expect((await call(target(), "PUT", body, cookie)).status).toBe(200);
+  // An undefined custom key is refused before anything is written.
+  expect((await call(target(), "PUT", { ...body, customCompetencies: [] }, cookie)).status).toBe(400);
+  expect(courseRubricResponseSchema.parse(await (await call(target(), "GET", undefined, cookie)).json()).selection).toEqual(body);
+});

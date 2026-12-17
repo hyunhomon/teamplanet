@@ -3,7 +3,7 @@ import { Dialog, DialogBackdrop, DialogPanel, DialogTitle } from "@headlessui/re
 import { Badge, Button, Input, TextField, TextareaField } from "./ui";
 import {
   createTeamSchema, inviteTeamResponseSchema, activateTeamResponseSchema,
-  collectionStatusResponseSchema, competencyLabels, competencyKeys, rubricSelectionSchema, courseRubricResponseSchema,
+  collectionStatusResponseSchema, competencyLabels, competencyKeys, customCompetencySchema, MAX_SELECTED_COMPETENCIES, rubricSelectionSchema, courseRubricResponseSchema, courseSchema,
   type SlackUser, type Student, type Team,
 } from "@teamplanet/contracts";
 import {
@@ -15,6 +15,8 @@ import TeamMatching from "./TeamMatching";
 import ConsentDocuments from "./ConsentDocuments";
 import ProfessorInquiries from "./ProfessorInquiries";
 import { WorkspaceLink } from "./WorkspaceLink";
+import CourseScheduleFields from "./CourseScheduleFields";
+import { emptyScheduleDraft, readScheduleDraft, scheduleDraft, scheduleText } from "../lib/course-schedule";
 import { SlackConnectionBadge } from "./SlackConnectionBadge";
 import { CoursePeriod } from "./CoursePeriod";
 import { CollectionBadge } from "./CollectionBadge";
@@ -67,18 +69,54 @@ function SetupForm<T>({ title, fields, schema, submit, disabled, primary = false
 
 function CourseCreateForm({ controller, disabled, onCreated, onCancel }: { controller: SetupController; disabled: boolean; onCreated?(): void; onCancel?(): void }) {
   const [name, setName] = useState("");
+  const [schedule, setSchedule] = useState(emptyScheduleDraft);
+  const [scheduleError, setScheduleError] = useState("");
   return (
     <form className="setup-edit" aria-label="수업 만들기" onSubmit={event => {
       event.preventDefault();
       if (!name.trim()) return;
-      void controller.createCourse(name.trim()).then(() => { if (!controller.getSnapshot().error) { setName(""); onCreated?.(); } });
+      const read = readScheduleDraft(schedule);
+      if ("error" in read) { setScheduleError(read.error); return; }
+      setScheduleError("");
+      void controller.createCourse(name.trim(), read.schedule).then(() => {
+        if (!controller.getSnapshot().error) { setName(""); setSchedule(emptyScheduleDraft()); onCreated?.(); }
+      });
     }}>
       <fieldset disabled={disabled}>
         <TextField label="수업 이름" required maxLength={200} value={name} onChange={event => setName(event.target.value)} />
+        <CourseScheduleFields value={schedule} error={scheduleError} onChange={next => { setSchedule(next); setScheduleError(""); }} />
         <div className="setup-actions">
           {onCancel && <Button type="button" variant="secondary" onClick={onCancel}>취소</Button>}
           <Button type="submit">만들기</Button>
         </div>
+      </fieldset>
+    </form>
+  );
+}
+
+/** #101: check and change the weekly slot of the selected course; clearing every day removes it. */
+function CourseScheduleEditor({ state, controller, disabled }: SetupProps) {
+  const saved = state.courses.find(course => course.id === state.courseId)?.schedule ?? null;
+  const [draft, setDraft] = useState(() => scheduleDraft(saved));
+  const [error, setError] = useState("");
+  useEffect(() => setDraft(scheduleDraft(saved)), [saved]);
+  const changed = JSON.stringify(readScheduleDraft(draft)) !== JSON.stringify({ schedule: saved });
+  return (
+    <form className="setup-edit course-schedule-edit" aria-label="수업 요일과 시간" onSubmit={event => {
+      event.preventDefault();
+      const read = readScheduleDraft(draft);
+      if ("error" in read) { setError(read.error); return; }
+      setError("");
+      void controller.mutate(`courses/${state.courseId}/schedule`, courseSchema, { schedule: read.schedule }, "PUT",
+        course => `수업 시간을 ${scheduleText(course.schedule)}(으)로 저장했습니다.`);
+    }}>
+      <fieldset disabled={disabled}>
+        <CourseScheduleFields value={draft} error={error} onChange={next => { setDraft(next); setError(""); }}>
+          {changed && <div className="course-schedule-save">
+            <Button type="submit">저장</Button>
+            <Button type="button" variant="ghost" onClick={() => { setDraft(scheduleDraft(saved)); setError(""); }}>되돌리기</Button>
+          </div>}
+        </CourseScheduleFields>
       </fieldset>
     </form>
   );
@@ -117,17 +155,47 @@ function ScopeControls({ state, controller, disabled, view }: SetupProps & { vie
   );
 }
 
+type CustomDraft = { key: string; label: string };
+const savedCustom = (state: SetupState): CustomDraft[] => state.rubric?.selection?.customCompetencies ?? [];
+const savedFixed = (state: SetupState) => (state.rubric?.selection?.selectedCompetencies ?? []).filter(key => !key.startsWith("custom_"));
+
+/** #105: "+ 역량 만들기" turns into one row: the name, 취소 and 추가 (Enter adds, Esc cancels). */
+function CustomCompetencyForm({ onAdd, onCancel }: { onAdd(item: CustomDraft): void; onCancel(): void }) {
+  const [label, setLabel] = useState("");
+  const [error, setError] = useState("");
+  function add() {
+    const parsed = customCompetencySchema.safeParse({ key: `custom_${crypto.randomUUID().replaceAll("-", "").slice(0, 8)}`, label });
+    if (!parsed.success) { setError("역량 이름을 적어 주세요."); return; }
+    onAdd(parsed.data);
+  }
+  return <div className="custom-competency-form" role="group" aria-label="새 역량">
+    <input value={label} maxLength={30} autoFocus aria-label="역량 이름" placeholder="역량 이름"
+      onChange={event => { setLabel(event.target.value); setError(""); }}
+      onKeyDown={event => { if (event.key === "Enter") { event.preventDefault(); add(); } else if (event.key === "Escape") onCancel(); }} />
+    <Button variant="ghost" onClick={onCancel}>취소</Button><Button variant="secondary" onClick={add}>추가</Button>
+    {error && <p className="form-error" role="alert">{error}</p>}
+  </div>;
+}
+
 function RubricSettings({ state, controller, disabled, current }: SetupProps & { current: boolean }) {
-  const [selected, setSelected] = useState<string[]>(() => state.rubric?.selection?.selectedCompetencies ?? []);
+  const [selected, setSelected] = useState<string[]>(() => savedFixed(state));
+  const [custom, setCustom] = useState<CustomDraft[]>(() => savedCustom(state));
+  const [adding, setAdding] = useState(false);
   const [message, setMessage] = useState("");
   useEffect(() => {
-    setSelected(state.rubric?.selection?.selectedCompetencies ?? []);
+    setSelected(savedFixed(state));
+    setCustom(savedCustom(state));
+    setAdding(false);
   }, [state.rubric]);
 
+  const full = selected.length + custom.length >= MAX_SELECTED_COMPETENCIES;
+
   function save() {
-    const parsed = rubricSelectionSchema.safeParse({ rubricVersion: "communication-v1", selectedCompetencies: selected });
+    const parsed = rubricSelectionSchema.safeParse({ rubricVersion: "communication-v1",
+      selectedCompetencies: [...competencyKeys.filter(key => selected.includes(key)), ...custom.map(item => item.key)],
+      ...(custom.length ? { customCompetencies: custom } : {}) });
     if (!parsed.success) {
-      setMessage("역량을 1개 이상 직접 선택하세요.");
+      setMessage("역량을 1개 이상 선택하거나 만드세요.");
       return;
     }
     setMessage("");
@@ -141,10 +209,23 @@ function RubricSettings({ state, controller, disabled, current }: SetupProps & {
         <legend>분석에 사용할 역량</legend>
         {competencyKeys.map(key => (
           <label className="setup-check" key={key}>
-            <input type="checkbox" checked={selected.includes(key)} onChange={event => setSelected(current => event.target.checked ? [...current, key] : current.filter(item => item !== key))} />
+            <input type="checkbox" checked={selected.includes(key)} disabled={full && !selected.includes(key)} onChange={event => setSelected(current => event.target.checked ? [...current, key] : current.filter(item => item !== key))} />
             <span><strong>{competencyLabels[key]}</strong><span>{competencyDescriptions[key]}</span></span>
           </label>
         ))}
+        {custom.map(item => (
+          <div className="setup-check custom-competency" key={item.key}>
+            <span><strong>{item.label}</strong><span>직접 만든 역량</span></span>
+            <button type="button" className="custom-competency-remove" aria-label={`${item.label} 지우기`}
+              onClick={() => setCustom(current => current.filter(other => other.key !== item.key))}>×</button>
+          </div>
+        ))}
+        {adding
+          ? <CustomCompetencyForm onCancel={() => setAdding(false)} onAdd={item => { setCustom(current => [...current, item]); setAdding(false); }} />
+          : full ? <p className="custom-competency-full">역량은 모두 합쳐 {MAX_SELECTED_COMPETENCIES}개까지 고를 수 있어요. 새로 만들려면 하나를 빼 주세요.</p>
+          : <button type="button" className="custom-competency-add" onClick={() => setAdding(true)}>
+              <span aria-hidden="true">+</span><span><strong>역량 만들기</strong><span>원하는 역량을 직접 정의해 분석에 넣어요</span></span>
+            </button>}
       </fieldset>
       <div className="setup-actions"><Button disabled={disabled} onClick={save}>저장</Button></div>
       <p className="setup-feedback" role="status">{message}</p>
@@ -343,7 +424,9 @@ function CourseSettings({ state, controller, disabled }: SetupProps) {
       {state.courseId && <>
         <section className={taskClass(current === "period")} aria-current={current === "period" ? "step" : undefined} aria-labelledby="course-setup-title">
           <h2 id="course-setup-title" tabIndex={-1}>수업 기간과 동의서</h2>
-          <CoursePeriod key={state.courseId} courseId={state.courseId} pilot={state.pilot} controller={controller} disabled={disabled} />
+          <CourseScheduleEditor key={`schedule-${state.courseId}`} state={state} controller={controller} disabled={disabled} />
+          <CoursePeriod key={state.courseId} courseId={state.courseId} pilot={state.pilot} controller={controller} disabled={disabled}
+            classDays={state.courses.find(course => course.id === state.courseId)?.schedule?.days} />
         </section>
         <RubricSettings key={`rubric-${state.courseId}`} state={state} controller={controller} disabled={disabled} current={current === "rubric"} />
       </>}

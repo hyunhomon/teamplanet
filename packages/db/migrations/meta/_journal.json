@@ -176,6 +176,13 @@
       "when": 1796989333027,
       "tag": "0024_personality_matching",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "6",
+      "when": 1797477373423,
+      "tag": "0025_course_schedule",
+      "breakpoints": true
     }
   ]
 }
