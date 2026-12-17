@@ -96,6 +96,11 @@ export function WorkspaceOverviewView({ data, onRetry }: { data: WorkspaceOvervi
         <p>수업 목록을 불러오지 못했어요</p>
         <Button variant="secondary" onClick={onRetry}>다시 시도</Button>
       </div>}
+      {/* Before the first course, Slack comes first: courses create their teams' channels in it. */}
+      {courses && !courses.length && data?.slackStatus && data.slackStatus !== "connected" && <div className="overview-first-step">
+        <p>먼저 Slack 워크스페이스를 연결해 주세요</p>
+        <WorkspaceLink className="ds-button ds-button-primary" href={workspaceHref("setup") + "#slack-setup-title"}>Slack 연결하기</WorkspaceLink>
+      </div>}
       {courses && <div className="overview-grid">
         {courses.map(course => <CourseCard key={course.id} course={course} />)}
         <WorkspaceLink className="overview-new" href={newCourse}>{courses.length ? "+ 새 수업 만들기" : "+ 첫 수업 만들기"}</WorkspaceLink>

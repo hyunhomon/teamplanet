@@ -118,3 +118,9 @@
   text-decoration: none;
 }
 .overview-new:hover { border-color: var(--tp-primary-solid); background: color-mix(in srgb, var(--tp-soft) 50%, transparent); }
+
+.overview-first-step {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem 1rem;
+  margin-block-end: 1rem; padding: 1rem 1.25rem; border-radius: var(--tp-panel-radius); background: var(--tp-soft);
+}
+.overview-first-step p { margin: 0; font-weight: 650; }
