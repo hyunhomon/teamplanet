@@ -127,7 +127,8 @@ export async function runBrowserJourney({browser,base,db,provider,dir,restart}:{
   await page.getByRole('button',{name:'팀 삭제',exact:true}).click();
   await page.getByRole('dialog',{name:'합성 삭제용 팀 삭제'}).getByRole('button',{name:'팀 삭제 확인',exact:true}).click();
   await unusedTeamRow.waitFor({state:'detached'});
-  assert.equal(await db.prepare('SELECT 1 FROM teams WHERE id=?').bind(unusedTeam.id).first(),null);
+  // The row can leave the list while it redraws, so wait for the delete itself rather than assume it landed.
+  await wait('unused team deleted',async()=>!(await db.prepare('SELECT 1 FROM teams WHERE id=?').bind(unusedTeam.id).first()));
 
 
   await page.setViewportSize({width:320,height:900});
