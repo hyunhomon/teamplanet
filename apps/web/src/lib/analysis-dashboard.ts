@@ -52,7 +52,7 @@ export class DashboardController {
       const request = createAnalysisRunSchema.safeParse(raw?.request), runId = runIdSchema.safeParse(raw?.runId);
       if (request.success && (raw.runId === null || runId.success)) saved = { request: request.data, runId: runId.success ? runId.data : null };
     } catch {}
-    const restoreSaved = !location.runId && (!location.teamId || location.teamId === saved?.request.teamId);
+    const restoreSaved = !location.runId && location.teamId === saved?.request.teamId;
     this.state = { busy: false, error: "", notice: "", retryAt: 0, stale: true, teams: [], teamId: location.teamId || (restoreSaved ? saved?.request.teamId : "") || "",
       range: saved && restoreSaved ? requestRange(saved.request) : null,
       preview: null, runs: [], nextBefore: null, run: null, saved, history: null };
@@ -103,15 +103,20 @@ export class DashboardController {
     const restoredId = this.initialRunId;
     const selectedId = restoredId || this.state.run?.id;
     const run = selectedId ? await this.request(`analysis-runs/${selectedId}`, analysisRunResponseSchema, signal) : null;
-    const teamId = this.state.teamId || run?.teamId || data.teams[0]?.team.id || "";
+    const teamId = this.state.teamId || run?.teamId || "";
     if (teamId && !data.teams.some(t => t.team.id === teamId) || run && (run.teamId !== teamId || restoredId && run.id !== restoredId)) throw new DashboardFailure("NOT_FOUND");
     const page = teamId ? await this.history(signal, teamId) : { runs: [], nextBefore: null };
     this.initialRunId = "";
     return { teams: data.teams, teamId, runs: page.runs, nextBefore: page.nextBefore, run };
   });
   selectTeam(teamId: string) {
-    if (this.state.busy || !teamIdSchema.safeParse(teamId).success || !this.state.teams.some(t => t.team.id === teamId)) return;
+    if (this.state.busy || this.state.teamId === teamId || !teamIdSchema.safeParse(teamId).success || !this.state.teams.some(t => t.team.id === teamId)) return;
     this.initialRunId = ""; this.update({ teamId, preview: null, run: null, runs: [], range: null, history: null }); return this.load();
+  }
+  /** Choosing another course leaves no team picked until the professor clicks one. */
+  clearTeam() {
+    if (this.state.busy || !this.state.teamId) return;
+    this.initialRunId = ""; this.update({ teamId: "", preview: null, run: null, runs: [], nextBefore: null, range: null, history: null, error: "" });
   }
   setRange(range: Range) {
     if (this.state.busy) return;

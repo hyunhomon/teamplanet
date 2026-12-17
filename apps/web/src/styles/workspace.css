@@ -5,9 +5,18 @@
 }
 
 .workspace-layout {
+  --tp-control: 2.875rem;
   --workspace-header-height: 4.5rem;
+  --workspace-panel-heading: clamp(1.25rem, 2vw, 1.5rem);
+  --tp-radius: .875rem;
+  --tp-panel-radius: 1.5rem;
   min-height: 100dvh;
   min-width: 0;
+}
+
+:root:has(.workspace-layout) {
+  /* Scrolling stays; the bar itself is hidden (#92 feedback). */
+  scrollbar-width: none;
 }
 
 .workspace-toolbar {
@@ -30,6 +39,12 @@
   min-width: 0;
   align-items: center;
   gap: .375rem;
+}
+
+.workspace-toolbar-actions .ds-button {
+  min-block-size: 2.75rem;
+  padding-inline: .75rem;
+  font-size: .875rem;
 }
 
 .workspace-menu-toggle, .workspace-mobile-brand {
@@ -96,24 +111,77 @@
   overflow-wrap: anywhere;
 }
 
-.workspace-account .ds-button { justify-self: start; font-size: .9375rem; }
+.workspace-account > .ds-button { inline-size: 100%; font-size: 1rem; }
 
 .workspace-main { grid-area: main; min-width: 0; }
 .workspace-content {
+  --tp-control: 2.75rem;
+  --tp-body: 1rem;
+  --tp-panel-radius: 1.25rem;
+  --workspace-card-padding: clamp(.875rem, 2vw, 1.25rem);
+  --workspace-panel-heading: clamp(1.1875rem, 2vw, 1.375rem);
   width: 100%;
-  max-width: 74rem;
+  max-width: calc(64rem + var(--tp-gutter) * 2);
   margin-inline: auto;
-  padding: clamp(2rem, 5vw, 3.5rem) var(--tp-gutter);
+  padding: clamp(1.75rem, 4vw, 3rem) var(--tp-gutter);
 }
+
+.workspace-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: .625rem;
+  margin-block-end: clamp(1rem, 2vw, 1.5rem);
+}
+
+.workspace-tools-field { flex: 1 1 22rem; min-inline-size: 0; }
+
+.workspace-tools :is(select, .ds-button) {
+  min-block-size: 2.875rem;
+  font-size: clamp(1rem, 1.4vw, 1.125rem);
+}
+
+.workspace-tools select {
+  display: block;
+  padding-block: .375rem;
+}
+
+.workspace-layout :is(a, button, input, select, textarea, summary):focus-visible {
+  outline: 2px solid var(--tp-primary);
+  outline-offset: -2px;
+}
+.workspace-layout :is(h1, h2)[tabindex="-1"]:focus { outline: none; }
+
+.workspace-tools .ds-button { padding-inline: clamp(.75rem, 2vw, 1.125rem); }
+
+.workspace-select { position: relative; min-inline-size: 0; }
+.workspace-tools .workspace-select select {
+  appearance: none;
+  padding-inline: clamp(.625rem, 2vw, 1.375rem) 3rem;
+}
+.workspace-select::after {
+  content: "";
+  position: absolute;
+  inset-block-start: 50%;
+  inset-inline-end: 1.125rem;
+  inline-size: .75rem;
+  block-size: .75rem;
+  border: solid var(--tp-ink);
+  border-width: 0 2.5px 2.5px 0;
+  translate: 0 -72%;
+  rotate: 45deg;
+  pointer-events: none;
+}
+.workspace-select:has(select:disabled)::after { border-color: var(--tp-muted); }
 
 .workspace-heading {
   min-width: 0;
-  margin-block-end: clamp(1.5rem, 4vw, 2.25rem);
+  margin-block-end: clamp(1rem, 2vw, 1.5rem);
 }
 
 .workspace-heading h1 {
   color: var(--tp-ink);
-  font-size: clamp(1.875rem, 5vw, 2.625rem);
+  font-size: clamp(1.875rem, 5vw, 2.5rem);
   font-weight: 790;
   line-height: 1.25;
   letter-spacing: -.055em;
@@ -159,7 +227,7 @@
     grid-template-areas: "sidebar toolbar" "sidebar main";
   }
 
-  .workspace-toolbar { justify-content: flex-end; }
+  .workspace-toolbar { justify-content: flex-end; padding-inline-end: .875rem; }
   .workspace-toolbar-leading { display: none; }
   .workspace-sidebar[data-expanded] {
     position: sticky;
@@ -181,3 +249,31 @@
   .workspace-sidebar-brand img { width: 9rem; }
   .workspace-nav ul { grid-template-columns: 1fr; }
 }
+
+/* 팀 분석: 수업을 고른 뒤 그 수업의 팀을 버튼으로 누른다. 선택은 채운 칩, 마우스 올림은 테두리만 바뀐다. */
+.analysis-team-picker {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .5rem;
+  margin-block: calc(-1 * clamp(.25rem, 1vw, .75rem)) clamp(1rem, 2vw, 1.5rem);
+}
+.analysis-team-picker > p { margin: 0; color: var(--tp-muted); }
+.analysis-team-choice {
+  display: inline-flex;
+  align-items: baseline;
+  gap: .375rem;
+  min-block-size: 2.5rem;
+  padding: .375rem .875rem;
+  border: 1.5px solid var(--tp-line);
+  border-radius: 999px;
+  background: var(--tp-surface);
+  color: var(--tp-ink);
+  font: inherit;
+  cursor: pointer;
+}
+.analysis-team-choice span { color: var(--tp-muted); font-size: .875rem; }
+.analysis-team-choice:hover:not(:disabled) { border-color: var(--tp-primary); }
+.analysis-team-choice[aria-pressed="true"] { border-color: var(--tp-primary); background: var(--tp-primary); color: var(--tp-on-primary, #fff); }
+.analysis-team-choice[aria-pressed="true"] span { color: inherit; opacity: .85; }
+.analysis-team-choice:disabled { cursor: default; opacity: .6; }

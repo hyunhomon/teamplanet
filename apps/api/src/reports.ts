@@ -1,5 +1,5 @@
 import { Hono, type Context } from "hono";
-import { studentIdSchema, runIdSchema, studentReportSchema, printStudentReportSchema, assessmentSetSchema, type StudentReport } from "@teamplanet/contracts";
+import { studentIdSchema, runIdSchema, studentReportSchema, printStudentReportSchema, assessmentSetSchema, competencyLabel, type StudentReport } from "@teamplanet/contracts";
 import { withVerifiedArtifacts } from "@teamplanet/analysis";
 import { runValidityGuard, sha256Hex, type ImageDeps } from "@teamplanet/collection";
 import { owned, type ProtectedEnv } from "./guard";
@@ -47,7 +47,7 @@ export function reportRoutes(now: () => number, send: ImageDeps["send"]) {
           const ai = scopedAssessment.assessments.find(r => r.studentId === row.studentId && r.key === row.key)!;
           const original = a.originalAssessment.assessments.find(r => r.studentId === row.studentId && r.key === row.key)!;
           const ownEvents = [...row.evidenceIds, ...row.counterEvidenceIds].map(id => a.evidence.find(e => e.id === id)!);
-          return { key: row.key, judgement: row.judgement, narrative: clean(row.narrative), reason: clean(finalization.decisions.find(d => d.studentId === row.studentId && d.key === row.key)!.reason),
+          return { key: row.key, label: competencyLabel(row.key, a.snapshot.rubric), judgement: row.judgement, narrative: clean(row.narrative), reason: clean(finalization.decisions.find(d => d.studentId === row.studentId && d.key === row.key)!.reason),
             aiJudgement: ai.judgement, aiConfidence: ai.confidence, limitations: limits(a.manifest.limitations, original.limitations, ai.limitations, ownEvents.flatMap(e => e.limitations), scopeNotice), aiRequestedHumanReview: row.requiresHumanReview,
             evidence: [...row.evidenceIds.map(id => ({ id, kind: "support" as const })), ...row.counterEvidenceIds.map(id => ({ id, kind: "counter" as const }))].map(ref => {
               const event = a.evidence.find(e => e.id === ref.id)!; return { kind: ref.kind, summary: clean(event.summary), limitations: limits(event.limitations) };

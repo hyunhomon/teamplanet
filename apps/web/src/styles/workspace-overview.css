@@ -1,95 +1,126 @@
+/* #103 홈: 수업별 진행 카드. 강조색은 보라 하나, 배지·경고색 없이 카드 하나에 다음 할 일 하나. */
 .workspace-overview { min-inline-size: 0; }
 
-.overview-next {
+.overview-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: .75rem;
+  margin-block-end: clamp(1.5rem, 4vw, 2.25rem);
+}
+.overview-heading h1 {
+  color: var(--tp-ink);
+  font-size: clamp(1.875rem, 5vw, 2.625rem);
+  font-weight: 790;
+  line-height: 1.25;
+  letter-spacing: -.055em;
+}
+.overview-heading-link, .overview-card-link {
+  color: var(--tp-primary);
+  font-weight: 650;
+  text-decoration: none;
+}
+.overview-heading-link:hover, .overview-card-link:hover { text-decoration: underline; }
+.overview-card-link { color: var(--tp-faint); font-weight: 500; font-size: .9375rem; }
+
+.overview-status { display: grid; justify-items: start; gap: .75rem; color: var(--tp-muted); }
+
+.overview-grid {
   display: grid;
-  justify-items: start;
-  align-items: center;
-  gap: 1.25rem;
-  border: 1px solid color-mix(in srgb, var(--tp-primary) 20%, var(--tp-line));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 22rem), 1fr));
+  gap: 1rem;
+}
+
+.overview-card {
+  display: flex;
+  flex-direction: column;
+  min-inline-size: 0;
   border-radius: var(--tp-panel-radius);
-  padding: clamp(1.125rem, 4vw, 2.5rem);
-  background: var(--tp-soft);
-}
-
-.overview-next h2 {
-  font-size: clamp(1.5rem, 4vw, 2rem);
-  font-weight: 780;
-  line-height: 1.35;
-  letter-spacing: -.045em;
-  word-break: keep-all;
-  overflow-wrap: anywhere;
-}
-
-.overview-next p {
-  max-width: 35rem;
-  margin-block-start: .625rem;
-  color: var(--tp-muted);
-  word-break: keep-all;
-  overflow-wrap: anywhere;
-}
-
-.overview-next .ds-button { padding-inline: 1.25rem; font-weight: 650; }
-
-.overview-status {
-  margin-block-start: 1.5rem;
-  border: 1px solid var(--tp-line);
-  border-radius: var(--tp-panel-radius);
-  padding: clamp(1.125rem, 4vw, 1.75rem);
+  padding: clamp(1.25rem, 3vw, 1.75rem);
   background: var(--tp-surface);
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--tp-ink) 6%, transparent), 0 4px 16px color-mix(in srgb, var(--tp-ink) 4%, transparent);
 }
-
-.overview-status-heading {
+.overview-card h2 {
+  color: var(--tp-ink);
+  font-size: 1.25rem;
+  font-weight: 740;
+  letter-spacing: -.03em;
+  overflow-wrap: anywhere;
+}
+.overview-card-meta { margin-block-start: .25rem; color: var(--tp-faint); font-size: .9375rem; }
+.overview-card-next {
+  margin-block: 1.25rem 1.25rem;
+  color: var(--tp-ink);
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.overview-card-next.is-unknown { color: var(--tp-muted); }
+.overview-card-actions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: .625rem;
-  margin-block-end: .75rem;
+  gap: .75rem;
+  margin-block-start: auto;
+}
+.overview-card-actions .ds-button { padding-inline: 1.125rem; font-weight: 650; }
+
+/* 점 다섯 개로 그린 진행 단계: 지난 단계와 지금 단계는 보라, 지금 단계엔 옅은 테두리. */
+.overview-steps {
+  display: flex;
+  align-items: center;
+  margin: 1.375rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+.overview-steps > li:not(.overview-steps-label) {
+  position: relative;
+  flex: none;
+  inline-size: .5rem;
+  block-size: .5rem;
+  border-radius: 50%;
+  background: var(--tp-raised);
+}
+.overview-steps > li:not(.overview-steps-label, :nth-last-child(2)) { margin-inline-end: 1.625rem; }
+.overview-steps > li:not(.overview-steps-label, :nth-last-child(2))::after {
+  content: "";
+  position: absolute;
+  inset-block-start: 50%;
+  inset-inline-start: 100%;
+  inline-size: 1.625rem;
+  block-size: 2px;
+  transform: translateY(-50%);
+  background: var(--tp-raised);
+}
+.overview-steps > li.is-done, .overview-steps > li.is-current { background: var(--tp-primary-solid); }
+.overview-steps > li.is-done::after { background: var(--tp-primary-solid); }
+.overview-steps > li.is-current { box-shadow: 0 0 0 .25rem color-mix(in srgb, var(--tp-primary-solid) 18%, transparent); }
+.overview-steps-label { margin-inline-start: .875rem; color: var(--tp-muted); font-size: .9375rem; }
+
+.overview-sr {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
-.overview-status-heading h2 { font-size: 1.25rem; font-weight: 740; letter-spacing: -.03em; }
-.overview-status-heading .ds-button { font-size: .9375rem; }
-
-.overview-metrics {
+.overview-new {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  place-items: center;
+  min-block-size: 8rem;
+  border: 1.5px dashed var(--tp-line);
+  border-radius: var(--tp-panel-radius);
+  color: var(--tp-primary);
+  font-weight: 650;
+  text-decoration: none;
 }
+.overview-new:hover { border-color: var(--tp-primary-solid); background: color-mix(in srgb, var(--tp-soft) 50%, transparent); }
 
-.overview-metrics > div {
-  display: grid;
-  min-inline-size: 0;
-  align-content: start;
-  gap: .375rem;
-  padding-inline: clamp(.5rem, 2vw, 1rem);
+.overview-first-step {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem 1rem;
+  margin-block-end: 1rem; padding: 1rem 1.25rem; border-radius: var(--tp-panel-radius); background: var(--tp-soft);
 }
-
-.overview-metrics > div:first-child { padding-inline-start: 0; }
-.overview-metrics > div:last-child { padding-inline-end: 0; }
-.overview-metrics > div + div { border-inline-start: 1px solid var(--tp-line); }
-
-.overview-metrics dt {
-  color: var(--tp-muted);
-  word-break: keep-all;
-  overflow-wrap: anywhere;
-}
-.overview-metrics dd {
-  color: var(--tp-ink);
-  font-size: clamp(1.125rem, 2.5vw, 1.625rem);
-  font-weight: 730;
-  font-variant-numeric: tabular-nums;
-  line-height: 1.3;
-  letter-spacing: -.03em;
-  overflow-wrap: anywhere;
-}
-
-@media (min-width: 55rem) {
-  .overview-next { grid-template-columns: minmax(0, 1fr) auto; }
-}
-.overview-courses { display: grid; gap: .5rem; margin: 1.25rem 0 0; padding: 0; list-style: none; }
-.overview-course {
-  display: flex; align-items: center; gap: .75rem; padding: .875rem 1rem;
-  border: 1px solid var(--tp-border, var(--tp-line)); border-radius: var(--tp-radius); color: var(--tp-ink); text-decoration: none;
-}
-.overview-course:hover { border-color: var(--tp-primary-solid); }
-.overview-course > span { color: var(--tp-muted); }
-.overview-course > span:last-child { margin-inline-start: auto; color: var(--tp-primary); }
+.overview-first-step p { margin: 0; font-weight: 650; }

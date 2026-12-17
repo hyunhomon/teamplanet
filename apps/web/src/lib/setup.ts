@@ -5,7 +5,7 @@ import {
   coursePilotResponseSchema, teamMembershipSchema, collectionStatusResponseSchema, courseRubricResponseSchema,
   runIdSchema, slackUserListResponseSchema, studentSchema, teamSchema, courseSchema, teamMemberSchema, createStudentSchema,
   consentSchema, deleteStudentResponseSchema, deleteTeamResponseSchema, removeTeamMemberResponseSchema, studentSlackLinkSchema,
-  type SlackConnection, type SlackUser, type Course, type Team, type Student, type TeamMember,
+  type SlackConnection, type SlackUser, type Course, type CourseSchedule, type Team, type Student, type TeamMember,
   type Consent, type CoursePilotResponse, type TeamMembership, type CollectionStatusResponse, type CourseRubricResponse,
 } from "@teamplanet/contracts";
 
@@ -111,7 +111,7 @@ export class SetupController {
     selection = { courseId: "", teamId: "" }, private clock = Date.now, view: "setup" | "students" | "participants" | "inquiries" | boolean = false) {
     // Slack names are needed wherever students are placed (course management) or consented (participants).
     this.withSlackUsers = view === true || view === "students" || view === "participants";
-    this.participants = view === true || view === "participants";
+    this.participants = view === true || view === "participants" || view === "students";
     this.state = { busy: false, error: "", notice: "", retryAt: 0, connection: null, courses: [], teams: [], ...selection, ...detail };
   }
   getSnapshot = () => this.state;
@@ -142,7 +142,7 @@ export class SetupController {
       this.request("slack/connection", slackConnectionSchema, signal),
       this.request("courses", courseListResponseSchema, signal), this.request("teams", teamListResponseSchema, signal),
     ]);
-    const courseId = courseList.courses.some(c => c.id === this.state.courseId) ? this.state.courseId : courseList.courses[0]?.id ?? "";
+    const courseId = courseList.courses.some(c => c.id === this.state.courseId) ? this.state.courseId : "";
     const teams = teamList.teams.filter(t => t.courseId === courseId);
     const teamId = teams.some(t => t.id === this.state.teamId) ? this.state.teamId : teams[0]?.id ?? "";
     const common = { ...detail, connection, courses: courseList.courses, teams, courseId, teamId };
@@ -228,9 +228,9 @@ export class SetupController {
     });
   }
   /** Creates a course and selects it, so its settings open right away. */
-  createCourse(name: string) {
+  createCourse(name: string, schedule: CourseSchedule | null = null) {
     return this.perform(async signal => {
-      const course = await this.request("courses", courseSchema, signal, "POST", { name });
+      const course = await this.request("courses", courseSchema, signal, "POST", { name, schedule });
       this.update({ courseId: course.id, teamId: "" });
       return `${course.name} 수업을 만들었습니다. 이어서 수업 기간과 팀을 설정하세요.`;
     });

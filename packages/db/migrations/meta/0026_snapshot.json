@@ -1,8 +1,8 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "d5aa9db3-1d57-443a-a482-3372d51951fb",
-  "prevId": "59a3002a-e30f-4458-b530-68bea14b1c13",
+  "id": "59a3002a-e30f-4458-b530-68bea14b1c13",
+  "prevId": "fdef8dce-fc13-4b14-aea8-085373dd5470",
   "tables": {
     "analysis_calls": {
       "name": "analysis_calls",
@@ -858,20 +858,6 @@
           "primaryKey": false,
           "notNull": false,
           "autoincrement": false
-        },
-        "password_setup_hash": {
-          "name": "password_setup_hash",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "password_setup_purpose": {
-          "name": "password_setup_purpose",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
         }
       },
       "indexes": {
@@ -882,13 +868,6 @@
             "created_at"
           ],
           "isUnique": false
-        },
-        "auth_challenges_password_setup": {
-          "name": "auth_challenges_password_setup",
-          "columns": [
-            "password_setup_hash"
-          ],
-          "isUnique": true
         }
       },
       "foreignKeys": {
@@ -1845,6 +1824,74 @@
         "course_rubric_selection": {
           "name": "course_rubric_selection",
           "value": "json_valid(\"course_rubric_settings\".\"selected_competencies_json\") AND json_type(\"course_rubric_settings\".\"selected_competencies_json\") = 'array' AND json_array_length(\"course_rubric_settings\".\"selected_competencies_json\") BETWEEN 1 AND 4"
+        }
+      }
+    },
+    "course_schedules": {
+      "name": "course_schedules",
+      "columns": {
+        "course_id": {
+          "name": "course_id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "days": {
+          "name": "days",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "start_minute": {
+          "name": "start_minute",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "end_minute": {
+          "name": "end_minute",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "course_schedules_course_id_courses_id_fk": {
+          "name": "course_schedules_course_id_courses_id_fk",
+          "tableFrom": "course_schedules",
+          "tableTo": "courses",
+          "columnsFrom": [
+            "course_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "course_schedule_days": {
+          "name": "course_schedule_days",
+          "value": "\"course_schedules\".\"days\" BETWEEN 1 AND 127"
+        },
+        "course_schedule_window": {
+          "name": "course_schedule_window",
+          "value": "\"course_schedules\".\"start_minute\" >= 540 AND \"course_schedules\".\"end_minute\" <= 1320 AND \"course_schedules\".\"start_minute\" < \"course_schedules\".\"end_minute\"\n    AND \"course_schedules\".\"start_minute\" % 30 = 0 AND \"course_schedules\".\"end_minute\" % 30 = 0"
         }
       }
     },
@@ -3027,45 +3074,6 @@
       "uniqueConstraints": {},
       "checkConstraints": {}
     },
-    "password_login_attempts": {
-      "name": "password_login_attempts",
-      "columns": {
-        "email_hash": {
-          "name": "email_hash",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "attempts": {
-          "name": "attempts",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "expires_at": {
-          "name": "expires_at",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        }
-      },
-      "indexes": {
-        "password_login_attempts_expiry": {
-          "name": "password_login_attempts_expiry",
-          "columns": [
-            "expires_at"
-          ],
-          "isUnique": false
-        }
-      },
-      "foreignKeys": {},
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "checkConstraints": {}
-    },
     "personality_profiles": {
       "name": "personality_profiles",
       "columns": {
@@ -3254,44 +3262,6 @@
             "id"
           ],
           "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "checkConstraints": {}
-    },
-    "professor_passwords": {
-      "name": "professor_passwords",
-      "columns": {
-        "professor_id": {
-          "name": "professor_id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "password_hash": {
-          "name": "password_hash",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "professor_passwords_professor_id_professors_id_fk": {
-          "name": "professor_passwords_professor_id_professors_id_fk",
-          "tableFrom": "professor_passwords",
-          "tableTo": "professors",
-          "columnsFrom": [
-            "professor_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
           "onUpdate": "no action"
         }
       },
@@ -4528,6 +4498,83 @@
         }
       },
       "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "password_login_attempts": {
+      "name": "password_login_attempts",
+      "columns": {
+        "email_hash": {
+          "name": "email_hash",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "attempts": {
+          "name": "attempts",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "expires_at": {
+          "name": "expires_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "password_login_attempts_expiry": {
+          "name": "password_login_attempts_expiry",
+          "columns": [
+            "expires_at"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "professor_passwords": {
+      "name": "professor_passwords",
+      "columns": {
+        "professor_id": {
+          "name": "professor_id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "password_hash": {
+          "name": "password_hash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "professor_passwords_professor_id_professors_id_fk": {
+          "name": "professor_passwords_professor_id_professors_id_fk",
+          "tableFrom": "professor_passwords",
+          "tableTo": "professors",
+          "columnsFrom": [
+            "professor_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "checkConstraints": {}

@@ -12,8 +12,8 @@ export const professors = [
   { id: "prof_00000000-0000-4000-8000-000000000002", email: "professor-b@example.invalid", createdAt: at },
 ] satisfies Professor[];
 export const courses = [
-  { id: "course_00000000-0000-4000-8000-000000000001", professorId: professors[0]!.id, name: "합성 수업 A", createdAt: at },
-  { id: "course_00000000-0000-4000-8000-000000000002", professorId: professors[1]!.id, name: "합성 수업 B", createdAt: at },
+  { id: "course_00000000-0000-4000-8000-000000000001", professorId: professors[0]!.id, name: "합성 수업 A", createdAt: at, schedule: { days: ["mon", "wed"], startTime: "10:30", endTime: "12:00" } },
+  { id: "course_00000000-0000-4000-8000-000000000002", professorId: professors[1]!.id, name: "합성 수업 B", createdAt: at, schedule: null },
 ] satisfies Course[];
 export const workspace = {
   id: "workspace_00000000-0000-4000-8000-000000000001", slackTeamId: "TSYNTH001", createdAt: at,

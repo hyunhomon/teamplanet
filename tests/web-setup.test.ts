@@ -4,7 +4,7 @@ import { activateTeamResponseSchema, inviteTeamResponseSchema, courseRubricRespo
 import { activationReasons, courseActivationReasons, channelIdFrom, defaultTeamName, teamsToRegister, readStudentCsv, studentLine, matchSlackUser, suggestSlackUser, parseStudentRows, SetupController, setupLocation, workspaceFragment, workspaceHref } from "../apps/web/src/lib/setup";
 
 const at = Date.parse("2026-10-26T00:00:00.000Z");
-function fixture(withSlackUsers = false) {
+function fixture(withSlackUsers = false, selection = { courseId: course.response.id, teamId: "" }) {
   const calls: { path: string; method: string; body: unknown }[] = [];
   let activated = false;
   let denied = false;
@@ -64,11 +64,20 @@ function fixture(withSlackUsers = false) {
     return Response.json(replies[path]);
   }) as typeof fetch;
   let expired = 0;
-  const controller = new SetupController(() => expired++, fetcher, { courseId: "", teamId: "" }, () => at, withSlackUsers);
+  const controller = new SetupController(() => expired++, fetcher, selection, () => at, withSlackUsers);
   return { controller, calls, replies, expired: () => expired,
     deny: () => { denied = true; }, mismatch: () => { mismatched = true; },
     signOut: () => { signedOut = true; }, delay: (value: Promise<void>) => { delay = value; } };
 }
+
+test("opening a professor screen without a course waits for a selection before loading details", async () => {
+  const h = fixture(false, { courseId: "", teamId: "" });
+  await h.controller.refresh();
+  expect(h.controller.getSnapshot()).toMatchObject({ courseId: "", teamId: "", courses: course.list.courses });
+  expect(h.calls.map(call => call.path)).toEqual(["slack/connection", "courses", "teams"]);
+  await h.controller.select(course.response.id);
+  expect(h.controller.getSnapshot()).toMatchObject({ courseId: course.response.id, students: student.list.students });
+});
 
 test("restores selection from server lists and live membership, not client query flags", async () => {
   const h = fixture(); await h.controller.refresh();

@@ -180,15 +180,22 @@
     {
       "idx": 25,
       "version": "6",
-      "when": 1797383813783,
-      "tag": "0025_professor_passwords",
+      "when": 1797477373423,
+      "tag": "0025_course_schedule",
       "breakpoints": true
     },
     {
       "idx": 26,
       "version": "6",
-      "when": 1797385553114,
-      "tag": "0026_password_setup_proof",
+      "when": 1797483813783,
+      "tag": "0026_professor_passwords",
+      "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "6",
+      "when": 1797485553114,
+      "tag": "0027_password_setup_proof",
       "breakpoints": true
     }
   ]
