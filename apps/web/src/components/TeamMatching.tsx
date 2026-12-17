@@ -39,7 +39,7 @@ export default function TeamMatching({ courseId, teams, students, disabled, onAp
   const off = disabled || busy;
 
   return <section className="setup-task" aria-labelledby="matching-title">
-    <div className="setup-task-heading">
+    <div className="setup-task-heading matching-heading">
       <h2 id="matching-title" tabIndex={-1}>팀 매칭{result && <span className="setup-count">성격 검사 {result.tested}/{result.total}명</span>}</h2>
       <Button variant={result ? "secondary" : "primary"} disabled={off} onClick={() => void propose()}>{result ? "다시 제안" : "자동 매칭 제안"}</Button>
     </div>

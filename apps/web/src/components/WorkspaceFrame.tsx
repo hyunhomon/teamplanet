@@ -10,12 +10,12 @@ export const workspacePages = {
   overview: { label: "홈", title: "교수 워크스페이스" },
   setup: { label: "수업 관리", title: "수업 관리" },
   students: { label: "학생 관리", title: "학생 관리" },
-  participants: { label: "학생 동의", title: "학생 동의" },
+  participants: { label: "학생 동의", title: "학생 관리" },
   analysis: { label: "팀 분석", title: "팀 분석" },
   inquiries: { label: "학생 문의", title: "학생 문의" },
 } as const;
 
-const menu = ["overview", "setup", "students", "participants", "analysis", "inquiries"] as const;
+const menu = ["overview", "setup", "students", "analysis", "inquiries"] as const;
 const menuIcons = {
   overview: "m3 10 9-7 9 7v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM9 21v-7h6v7",
   setup: "M3 6h18M3 12h18M3 18h18M8 4v4m8 2v4m-6 2v4",
@@ -86,7 +86,7 @@ export function WorkspaceFrame({ view, href, logout, children }: WorkspaceFrameP
         <nav className="workspace-nav" aria-label="워크스페이스 메뉴">
           <ul>{menu.map(target => (
             <li key={target}>
-              <WorkspaceLink href={href(target)} aria-current={view === target ? "page" : undefined} onClick={event => {
+              <WorkspaceLink href={href(target)} aria-current={view === target || view === "participants" && target === "students" ? "page" : undefined} onClick={event => {
                 if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
                 setMenuOpen(false);
                 if (menuOpen && target === view) menuToggle.current?.focus();
@@ -115,7 +115,7 @@ export function WorkspaceFrame({ view, href, logout, children }: WorkspaceFrameP
         </footer>
       </aside>
       <main ref={main} className="workspace-main" id="main-content" tabIndex={-1} aria-labelledby="workspace-title">
-        <div className="workspace-content">
+        <div className="workspace-content" data-view={view}>
           {view !== "overview" && <header className="workspace-heading"><h1 id="workspace-title" tabIndex={-1}>{workspacePages[view].title}</h1></header>}
           {children}
         </div>

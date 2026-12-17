@@ -5,23 +5,6 @@
   overflow-wrap: anywhere;
 }
 
-.setup-tools {
-  display: flex;
-  align-items: end;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 1rem;
-  margin-block-end: clamp(1.375rem, 4vw, 2.5rem);
-}
-
-.setup-scope {
-  display: grid;
-  flex: 1 1 24rem;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
-  gap: 1rem;
-  max-inline-size: 37rem;
-}
-
 .setup-choice {
   display: grid;
   gap: .5rem;
@@ -60,7 +43,7 @@
 .setup-task {
   min-width: 0;
   margin-block-end: 1.25rem;
-  padding: clamp(1rem, 2.5vw, 1.5rem);
+  padding: var(--workspace-card-padding, clamp(1rem, 2.5vw, 1.5rem));
   border: 1px solid var(--tp-line);
   border-radius: var(--tp-panel-radius);
   background: var(--tp-surface);
@@ -76,7 +59,7 @@
 
 .setup-task h2 {
   margin: 0 0 .625rem;
-  font-size: 1.25rem;
+  font-size: var(--workspace-panel-heading, 1.25rem);
   letter-spacing: -.025em;
 }
 
@@ -184,8 +167,7 @@
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr));
   gap: .5rem;
   min-inline-size: 0;
-  max-inline-size: 48rem;
-  margin-block: 1rem;
+  margin-block: .75rem;
 }
 
 .setup-rubric legend {
@@ -205,7 +187,7 @@
 .setup-check {
   padding: .625rem .75rem;
   /* A full outline (not only a top line), so each competency reads as its own choice. */
-  border: 1.5px solid var(--tp-input-line);
+  border: 2px solid var(--tp-input-line);
   border-radius: var(--tp-radius);
 }
 
@@ -214,7 +196,6 @@
 }
 
 .setup-check:has(input:checked) {
-  border-width: 2px;
   border-color: var(--tp-primary);
   background: var(--tp-soft);
 }
@@ -290,7 +271,11 @@
 
 .setup-task > :is(.setup-participant, .setup-inquiry):first-of-type { margin-block-start: 1.125rem; }
 .setup-task > :is(.setup-participant, .setup-inquiry):last-child { padding-block-end: 0; }
-.setup-inquiry .setup-edit { max-inline-size: 48rem; }
+.setup-task[aria-labelledby="inquiry-settings-title"] .setup-fields { max-inline-size: none; }
+.setup-inquiry .ds-textarea { min-block-size: 5.5rem; }
+.setup-inquiry .setup-edit > .ds-button, .setup-task[aria-labelledby="inquiry-settings-title"] .setup-edit .ds-button {
+  inline-size: 100%;
+}
 
 .setup-participant-work {
   display: grid;
@@ -340,6 +325,11 @@
     grid-template-columns: minmax(0, 32rem) auto;
     justify-content: start;
   }
+
+  .setup-task[aria-labelledby="inquiry-settings-title"] .setup-edit fieldset {
+    grid-template-columns: minmax(0, 1fr) auto;
+    justify-content: stretch;
+  }
 }
 
 @media (max-width: 34rem) {
@@ -351,7 +341,7 @@
 /* UX feedback: course dialog, team list and bulk rows, next-step checklist, unassigned students. */
 .setup-dialog { position: fixed; inset: 0; z-index: 90; }
 .setup-dialog-backdrop { position: fixed; inset: 0; background: #21173366; backdrop-filter: blur(4px); }
-.setup-dialog-position { position: fixed; inset: 0; display: grid; place-items: start center; padding: 12vh 1rem 1rem; }
+.setup-dialog-position { position: fixed; inset: 0; display: grid; place-items: center; padding: 1rem; }
 .setup-dialog-panel {
   width: min(100%, 30rem);
   padding: 1.5rem;
@@ -409,22 +399,26 @@
 .setup-team-rows { display: grid; gap: .5rem; }
 .setup-team-head { color: var(--tp-muted); font-size: .875rem; font-weight: 600; }
 @media (max-width: 40rem) { .setup-team-input { grid-template-columns: 1fr; } .setup-team-head { display: none; } }
-/* Narrower setup sections: forms and lists read as one column instead of stretching across the whole screen. */
-.setup-view { max-inline-size: 50rem; }
 /* Save and submit buttons sit at the right end of their form. */
 .setup-edit .ds-button[type="submit"], .setup-task > .setup-actions { justify-self: end; }
 .setup-task > .setup-actions, .setup-edit .setup-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .5rem; margin-block: .75rem 0; }
 .button.setup-small-button { min-height: 2.25rem; padding-inline: .875rem; font-size: .875rem; }
+.setup-team-list {
+  --team-row-inset: .5rem;
+  --team-row-gap: .5rem;
+  --team-caret-width: 1em;
+  --team-dot-width: .75rem;
+}
 .setup-team-list > li { border-top: 1px solid var(--tp-line); }
 .setup-team-list > li:first-child { border-top: 0; }
 .setup-team-list > li > .setup-team-row { border-top: 0; }
 .setup-team-toggle {
-  display: inline-flex; align-items: center; gap: .5rem; min-height: 2.25rem; padding: 0 .5rem; margin-inline-start: -.5rem;
+  display: flex; inline-size: 100%; align-items: center; gap: .5rem; min-height: 2.75rem; padding: .25rem .5rem;
   border: 0; border-radius: var(--tp-radius); background: none; color: var(--tp-ink); font: inherit; cursor: pointer;
 }
-.setup-team-toggle:hover { background: color-mix(in srgb, var(--tp-primary) 10%, transparent); }
-.setup-team-caret { color: var(--tp-muted); inline-size: 1em; }
-.setup-team-members { padding: 0 0 .875rem 1.75rem; color: var(--tp-muted); }
+.setup-team-toggle:is(:hover, [aria-expanded="true"]) { background: color-mix(in srgb, var(--tp-primary) 10%, transparent); }
+.setup-team-caret { inline-size: var(--team-caret-width); color: var(--tp-muted); text-align: center; }
+.setup-team-members { padding: .375rem var(--team-row-inset) .625rem; padding-inline-start: calc(var(--team-row-inset) + var(--team-caret-width) + var(--team-dot-width) + var(--team-row-gap) * 2); color: var(--tp-muted); }
 .setup-team-members ul { display: flex; flex-wrap: wrap; gap: .375rem; margin: 0; padding: 0; list-style: none; }
 .setup-team-members li { padding: .125rem .625rem; border: 1px solid var(--tp-line); border-radius: 999px; color: var(--tp-ink); }
 .setup-team-members p { margin: 0; }
@@ -440,6 +434,9 @@
 .setup-roster-row:first-child { border-top: 0; }
 .setup-roster-head { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .75rem; }
 .setup-roster-head h3 { margin: 0; font-size: 1rem; }
+.setup-roster-head > .setup-participant-work { margin: 0 0 0 auto; }
+.setup-roster-head > .setup-participant-work:empty { display: none; }
+.setup-task .setup-consent-roster-title { margin-block: 1rem .5rem; }
 .setup-roster-row > .setup-choice { max-inline-size: 22rem; }
 .setup-roster-name {
   padding: .25rem .625rem; margin-inline-start: -.625rem; border: 1px dashed var(--tp-primary-solid); border-radius: var(--tp-radius);
@@ -450,7 +447,6 @@
 /* The section that holds the next thing to do. */
 .setup-task.setup-task-current {
   border-color: var(--tp-primary-solid);
-  box-shadow: 0 0 0 2px var(--tp-primary-solid), 0 8px 24px color-mix(in srgb, var(--tp-primary-solid) 18%, transparent);
 }
 button.setup-team-row { inline-size: 100%; margin: 0; padding: .75rem .5rem; text-align: start; }
 .setup-team-check { cursor: pointer; padding-inline: .5rem; }
@@ -480,7 +476,8 @@ button.setup-team-row { inline-size: 100%; margin: 0; padding: .75rem .5rem; tex
 .setup-confirm > p { margin: 0; }
 
 /* Round 5: team rows never squeeze their parts; Korean text would otherwise break per character. */
-button.setup-team-row { display: flex; flex-wrap: wrap; }
+button.setup-team-toggle { display: flex; flex-wrap: wrap; gap: var(--team-row-gap); padding: .375rem var(--team-row-inset); }
+.setup-team-toggle > .setup-team-dot { inline-size: var(--team-dot-width); }
 .setup-team-row > * { flex: none; white-space: nowrap; }
 .setup-team-row > .setup-team-count { margin-inline-start: auto; }
 .setup-team-dot { inline-size: .75rem; block-size: .75rem; border-radius: 50%; background: var(--team, var(--tp-line)); }
@@ -515,22 +512,8 @@ button.setup-team-row { display: flex; flex-wrap: wrap; }
 .setup-data-policy[open] > p { padding-block-end: .75rem; }
 .setup-data-policy > p { margin: 0; font-size: .875rem; }
 
-/* The highlight moving to the next section: after it scrolls into view, a ring settles onto its outline.
-   Only opacity and scale animate (compositor); with reduced motion there is no ring at all. */
-.setup-task.setup-task-current { position: relative; }
-/* Grows from inside the section onto its outline, so it never sticks out past the page edge. */
-@keyframes setup-task-arrive {
-  0% { opacity: 0; scale: .97; }
-  45% { opacity: 1; scale: 1; }
-  100% { opacity: 0; scale: 1; }
-}
-.setup-task.setup-task-arrive::after {
-  content: ""; position: absolute; inset: 0; border: 3px solid var(--tp-primary-solid); border-radius: inherit; pointer-events: none;
-  @media (prefers-reduced-motion: no-preference) { animation: setup-task-arrive .7s cubic-bezier(.2, .8, .2, 1) both; }
-}
-
 /* Course period: two months side by side, the chosen range as one band. */
-.range-calendar { border: 1.5px solid var(--tp-input-line); box-shadow: 0 2px 10px rgb(0 0 0 / 6%); border-radius: calc(var(--tp-radius) * 1.5); background: var(--tp-surface); }
+.range-calendar { border: 1.5px solid var(--tp-input-line); box-shadow: 0 2px 10px rgb(0 0 0 / 6%); border-radius: var(--tp-panel-radius); background: var(--tp-surface); }
 /* min(): on a phone one month takes the full width instead of overflowing it. */
 .range-calendar-months { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(17rem, 100%), 1fr)); gap: 1.5rem; padding: 1.25rem clamp(.5rem, 3vw, 1.25rem) .75rem; }
 .range-calendar-head { display: grid; grid-template-columns: 2.5rem 1fr 2.5rem; align-items: center; margin-block-end: .5rem; }
@@ -636,9 +619,18 @@ button.setup-team-row { display: flex; flex-wrap: wrap; }
 /* A suggested Slack account: shown with its reason, saved only with 연결. */
 .setup-suggest { color: var(--tp-primary); font-size: .8125rem; font-weight: 700; }
 
-/* Slack connection: the status sits right by the title and reads at a glance, so nobody connects twice. */
-.setup-slack-heading { justify-content: flex-start; align-items: center; gap: .75rem; }
+.setup-task.setup-slack {
+  margin-block-end: clamp(1.25rem, 3vw, 1.875rem);
+  padding-block: .875rem;
+  background: var(--tp-canvas);
+}
+
+.setup-slack-row, .setup-slack-heading { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; }
+.setup-slack-row { justify-content: space-between; }
+.setup-slack-heading h2 { margin: 0; }
 .setup-slack-heading .ds-badge { padding: .375rem .875rem; font-size: 1rem; font-weight: 800; }
+.setup-slack-row > .button { min-block-size: var(--tp-control); margin-inline-start: auto; }
+.setup-slack > .form-error { margin: .75rem 0 0; }
 
 /* #93 course QR and pending registrations */
 .registration { display: grid; gap: .75rem; margin-block: 1rem; }
@@ -698,8 +690,10 @@ button.setup-team-row { display: flex; flex-wrap: wrap; }
 }
 
 /* #73 team matching proposal: one card per team, conflicts in the danger color. */
+.matching-heading { align-items: center; margin-block-end: 0; }
+.matching-heading h2 { margin: 0; }
 .matching-summary { margin: .5rem 0 0; }
-.matching-teams { display: grid; grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); gap: .75rem; margin: .75rem 0 0; padding: 0; list-style: none; }
+.matching-teams { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(15rem, 100%), 1fr)); gap: .75rem; margin: .75rem 0 0; padding: 0; list-style: none; }
 .matching-team { display: grid; align-content: start; gap: .5rem; padding: .75rem 1rem; border: 1px solid var(--tp-line); border-radius: var(--tp-radius); }
 .matching-team[data-conflict="true"] { border-color: var(--tp-danger); }
 .matching-team-head { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
@@ -707,6 +701,186 @@ button.setup-team-row { display: flex; flex-wrap: wrap; }
 .matching-team-head > .ds-button { margin-inline-start: auto; }
 .matching-notes { display: flex; flex-wrap: wrap; gap: .25rem .75rem; margin: 0; padding: 0; list-style: none; color: var(--tp-muted); font-size: .8125rem; }
 .matching-team[data-conflict="true"] .matching-notes > li:first-child { color: var(--tp-danger); font-weight: 600; }
+
+.qa-heading, .qa-inline, .qa-collection > summary h2 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .5rem .75rem;
+}
+.qa-heading { justify-content: space-between; margin-block-end: .75rem; }
+.qa-heading :is(h2, h3), .qa-collection > summary h2 { margin: 0; }
+.qa-heading .ds-input { inline-size: min(100%, 16rem); }
+.qa-heading .ds-button, .qa-table .ds-button, .qa-tabs .ds-button, .qa-pagination .ds-button { min-height: 2.25rem; padding-block: .25rem; }
+.qa-pane { min-inline-size: 0; padding: .875rem 1rem; }
+.qa-stack { display: grid; gap: .625rem; }
+.qa-frame, .qa-disclosure, .qa-team-column {
+  min-inline-size: 0;
+  border: 1px solid var(--tp-line);
+  border-radius: var(--tp-radius);
+}
+.qa-course-summary { padding-block: .625rem; color: var(--tp-success); }
+.qa-summary { border-radius: var(--tp-radius); padding: .625rem .875rem; background: var(--tp-raised); }
+.qa-list { list-style: none; margin: 0; padding: 0; }
+.qa-list > li, .qa-list-button > strong, .qa-student > span { min-inline-size: 0; }
+.qa-list > li + li { border-block-start: 1px solid var(--tp-line); }
+.qa-list-button, .qa-column-heading, .qa-student {
+  display: flex;
+  align-items: center;
+  gap: .625rem;
+  inline-size: 100%;
+  min-height: 2.625rem;
+  padding: .5rem .75rem;
+  border-radius: calc(var(--tp-radius) - 1px);
+  text-align: start;
+  cursor: pointer;
+}
+/* Lists of choices: hover is a light tint, the chosen row is a soft purple fill with bold purple text. No side bar. */
+.qa-list-button:hover:not([aria-pressed="true"]) { background: var(--tp-raised); }
+.qa-list-button[aria-pressed="true"], .qa-column-heading[aria-pressed="true"] { color: var(--tp-primary); background: var(--tp-soft); }
+.qa-list-button[aria-pressed="true"] > strong { font-weight: 750; }
+/*
+ * 수업 관리 팀: the team list is a padded column of rounded rows (no dividers), and both columns share one height.
+ * The member list reserves the largest team's rows, so switching teams never changes the page height.
+ */
+.qa-split.team-split { align-items: stretch; }
+.team-split > .qa-list { display: flex; flex-direction: column; gap: .25rem; padding: .375rem; }
+.team-split > .qa-list > li + li { border: 0; }
+.team-split .qa-list-button { min-height: 2.75rem; border-radius: calc(var(--tp-radius) - 4px); }
+.team-pane { display: flex; flex-direction: column; }
+.team-members { min-block-size: calc(var(--team-rows, 1) * 3.5rem); }
+.team-members > li { min-block-size: 3.5rem; box-sizing: border-box; }
+.team-members > li + li { border-block-start: 0; box-shadow: inset 0 1px 0 var(--tp-line); }
+.qa-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .375rem .75rem;
+  padding-block: .5rem;
+}
+.qa-item select { max-inline-size: 100%; padding: .375rem; background: var(--tp-canvas); border: 1px solid var(--tp-input-line); border-radius: var(--tp-radius); }
+.qa-end { margin-inline-start: auto; }
+.qa-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  align-items: start;
+  gap: .75rem;
+}
+.qa-disclosure > summary { padding: .625rem .75rem; font-weight: 650; cursor: pointer; }
+.qa-disclosure[open] > summary { border-block-end: 1px solid var(--tp-line); }
+.qa-todo > .qa-disclosure, .qa-todo > [role="region"] + .qa-disclosure { margin-block-start: .625rem; }
+.qa-warning {
+  border-color: color-mix(in srgb, var(--tp-warning) 45%, var(--tp-line));
+  background: color-mix(in srgb, var(--tp-warning) 6%, var(--tp-surface));
+}
+.qa-warning .setup-accounts { padding: 0; border: 0; }
+.qa-warning .setup-accounts > label.setup-choice { grid-template-columns: minmax(6rem, 1fr) minmax(9rem, 2fr) minmax(2.5rem, .5fr); align-items: center; }
+.qa-warning .setup-accounts small { color: var(--tp-muted); }
+.qa-warning .setup-accounts .setup-suggest { color: var(--tp-primary); }
+.qa-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .25rem;
+}
+.qa-tabs .ds-button { border-color: transparent; }
+.qa-tabs .ds-button[aria-pressed="true"] { background: var(--tp-soft); color: var(--tp-primary); font-weight: 700; }
+.qa-board { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); gap: .625rem; align-items: start; }
+.qa-team-column { padding: .375rem; border-block-start: 3px solid var(--team, var(--tp-line)); background: var(--tp-raised); }
+.qa-team-column[data-free="true"] { border-style: dashed; }
+.qa-column-heading { justify-content: space-between; }
+.qa-column-heading:disabled { cursor: default; }
+.qa-team-column .qa-list > li { margin-block-start: .25rem; border: 0; }
+.qa-student { justify-content: space-between; min-height: 2.25rem; border: 1px solid var(--tp-line); background: var(--tp-surface); }
+.qa-student[data-pending="true"] { border-style: dashed; border-color: var(--tp-primary); }
+.qa-student[draggable="true"] { cursor: grab; }
+.qa-progress { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); gap: .75rem 1.25rem; }
+.qa-progress label { display: grid; gap: .25rem; }
+.qa-progress label > span { display: flex; justify-content: space-between; gap: .5rem; }
+.qa-progress progress { width: 100%; height: .65rem; accent-color: var(--tp-primary-solid); }
+.qa-consent-controls { margin-block: 1rem .75rem; }
+.qa-consent-controls select { min-height: 2.25rem; padding-block: .25rem; }
+.qa-table-wrap { overflow-x: auto; }
+.qa-table { inline-size: 100%; border-collapse: collapse; text-align: start; }
+.qa-table :is(th, td) { padding: .375rem .625rem; border-block-end: 1px solid var(--tp-line); text-align: start; }
+.qa-table thead { background: var(--tp-raised); color: var(--tp-muted); }
+.qa-pagination { display: flex; justify-content: flex-end; align-items: center; gap: .625rem; padding: .625rem; color: var(--tp-muted); }
+.qa-collection { padding: 0; }
+.qa-collection > summary h2 { display: inline-flex; margin-inline-start: .375rem; }
+.qa-inbox { grid-template-columns: minmax(0, 1fr) minmax(0, 1.45fr); }
+.qa-inbox .qa-tabs { padding: .5rem; border-block-end: 1px solid var(--tp-line); }
+.qa-inquiry-choice { justify-content: space-between; }
+.qa-inquiry-choice .ds-badge { flex: none; white-space: nowrap; }
+.setup-task[aria-labelledby="inquiry-settings-title"] .qa-heading { margin-block-end: 0; }
+.qa-ellipsis { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.qa-inquiry-detail .qa-disclosure { margin-block-start: .75rem; }
+.qa-inquiry-detail .setup-inquiry-copy { max-inline-size: none; }
+
+@media (max-width: 48rem) {
+  .qa-split, .qa-warning .setup-accounts > label.setup-choice { grid-template-columns: minmax(0, 1fr); }
+  .qa-inquiry-choice { flex-wrap: wrap; }
+}
+
+.qa-next-task { align-items: center; border-color: var(--tp-primary); }
+.qa-next-task p { margin-block: .25rem 0; }
+
+.registration-qr-backdrop { background: rgb(18 12 35 / 72%); backdrop-filter: blur(7px); }
+.registration-qr-panel.setup-dialog-panel { width: min(94vw, 48rem); }
+.registration-qr-panel .registration-qr { justify-items: center; }
+.registration-qr-panel .registration-qr img { inline-size: min(100%, 62vh, 37rem); }
+.student-registration-options { display: grid; gap: .5rem; margin-block: .5rem 1rem; }
+.student-registration-options .registration { margin: 0; }
+.student-import textarea { min-height: 4rem; }
+.student-section { padding: 0; }
+.student-section > .qa-pane > .setup-task:last-child { margin-block-end: 0; }
+#student-manual-input[hidden] { display: none; }
+
+/* One control size across the professor workspace: buttons, small buttons and inline selects share a height and type size. */
+.workspace-main :is(.ds-button, .button), .setup-dialog-panel :is(.ds-button, .button) {
+  min-height: 2.5rem;
+  padding: .375rem 1rem;
+  font-size: .9375rem;
+  font-weight: 600;
+}
+.workspace-main .workspace-tools :is(select, .ds-button) { min-block-size: 2.5rem; font-size: .9375rem; }
+.workspace-main :is(.qa-item, .qa-consent-controls) select {
+  min-height: 2.5rem;
+  padding: .375rem .75rem;
+  border: 1px solid var(--tp-line);
+  background: var(--tp-surface);
+  font-size: .9375rem;
+}
+:root:has(.workspace-layout)::-webkit-scrollbar { display: none; }
+/* 학생 추가: QR · CSV · 직접 입력을 한 줄에. 등록 대기 표와 입력 폼은 그 아래 전체 폭으로. */
+.student-registration-options { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.student-registration-options > :is(.registration, .student-import),
+.student-registration-options .registration-actions,
+.student-registration-options .student-import > .qa-inline { display: contents; }
+.student-registration-options :is(.registration, .student-import) > :not(.registration-actions, .qa-inline, input[type="file"]) { flex: 1 0 100%; order: 2; margin: 0; }
+
+/* Course period: semester cards (16주) above the calendar, then a week stepper for the chosen range. */
+.period-presets { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(12rem, 100%), 1fr)); gap: .5rem; margin-block-end: 1rem; }
+.period-preset {
+  display: grid; gap: .125rem; padding: .75rem 1rem; border: 1.5px solid var(--tp-line); border-radius: var(--tp-radius);
+  background: var(--tp-surface); color: var(--tp-ink); font: inherit; text-align: start; cursor: pointer;
+}
+.period-preset strong { font-size: 1rem; font-weight: 750; }
+.period-preset span { color: var(--tp-muted); font-size: .875rem; font-variant-numeric: tabular-nums; }
+.period-preset:hover { border-color: var(--tp-input-line); }
+.period-preset[aria-pressed="true"] { border-color: var(--tp-primary-solid); background: var(--tp-soft); box-shadow: inset 0 0 0 1px var(--tp-primary-solid); }
+.period-preset[aria-pressed="true"] strong { color: var(--tp-primary); }
+.period-preset:focus-visible { outline: 2px solid var(--tp-primary-solid); outline-offset: 2px; }
+.period-length { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; margin-block-start: 1rem; }
+.period-length-label { color: var(--tp-muted); font-size: .875rem; font-weight: 600; }
+.period-length-end { color: var(--tp-muted); font-size: .9375rem; font-variant-numeric: tabular-nums; }
+.period-stepper { display: inline-flex; align-items: center; padding: .1875rem; border-radius: 999px; background: var(--tp-raised); }
+.period-stepper button {
+  inline-size: 2.25rem; block-size: 2.25rem; border: 0; border-radius: 999px; background: transparent; color: var(--tp-ink);
+  font: inherit; font-size: 1.125rem; font-weight: 700; cursor: pointer;
+}
+.period-stepper button:hover:not(:disabled) { background: var(--tp-surface); }
+.period-stepper button:disabled { opacity: .35; cursor: default; }
+.period-stepper button:focus-visible { outline: 2px solid var(--tp-primary-solid); outline-offset: 1px; }
+.period-stepper output { min-inline-size: 3.5rem; text-align: center; font-weight: 750; font-variant-numeric: tabular-nums; }
 
 /* #105: professor-made competencies sit after the four fixed ones; "+ 역량 만들기" is a dashed card in the same grid. */
 .custom-competency { position: relative; cursor: default; border-width: 2px; border-color: var(--tp-primary); background: var(--tp-soft); padding-inline-end: 2.75rem; }

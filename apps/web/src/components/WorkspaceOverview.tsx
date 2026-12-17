@@ -1,48 +1,51 @@
 import { useEffect, useState } from "react";
-import { workspaceHref, type WorkspaceView } from "../lib/setup";
-import { readWorkspaceOverview, WorkspaceOverviewSessionExpired, type WorkspaceOverviewMetrics } from "../lib/workspace-overview";
+import { workspaceHref } from "../lib/setup";
+import {
+  courseStages, readWorkspaceOverview, WorkspaceOverviewSessionExpired,
+  type OverviewCourse, type WorkspaceOverviewData,
+} from "../lib/workspace-overview";
 import { Button } from "./ui";
 import { WorkspaceLink } from "./WorkspaceLink";
-import { SlackConnectionBadge } from "./SlackConnectionBadge";
 
-type OverviewStep = {
-  title: string;
-  action: string;
-  view: WorkspaceView;
-  hash?: string;
-};
+const endDate = new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", month: "numeric", day: "numeric" });
+function formatEnd(iso: string) {
+  const parts = endDate.formatToParts(new Date(iso));
+  const part = (type: string) => parts.find(p => p.type === type)?.value ?? "";
+  return `${part("month")}.${part("day")} 종료`;
+}
 
-function nextOverviewStep({ slackStatus, courseCount, teamCount }: WorkspaceOverviewMetrics): OverviewStep | null {
-  if (slackStatus === "not_connected") return {
-    title: "Slack을 연결해 수업을 준비하세요",
-    action: "Slack 연결하기",
-    view: "setup",
-    hash: "#slack-setup-title",
-  };
-  if (slackStatus === "insufficient_scope" || slackStatus === "revoked") return {
-    title: "Slack 연결을 확인해 주세요",
-    action: "Slack 연결 확인하기",
-    view: "setup",
-    hash: "#slack-setup-title",
-  };
-  if (courseCount === 0) return {
-    title: "첫 수업을 만들어 보세요",
-    action: "수업 만들기",
-    view: "setup",
-    hash: "#course-setup-title",
-  };
-  if (courseCount !== null && teamCount === 0) return {
-    title: "팀의 공식 채널을 등록하세요",
-    action: "팀과 채널 등록하기",
-    view: "setup",
-    hash: "#team-setup-title",
-  };
-  if (slackStatus !== "connected" || courseCount === null || teamCount === null) return null;
-  return {
-    title: "팀 대화를 살펴보세요",
-    action: "팀 분석 열기",
-    view: "analysis",
-  };
+function CourseSteps({ stage }: { stage: number }) {
+  return <ol className="overview-steps" aria-label={`진행 단계 ${stage + 1}/${courseStages.length}: ${courseStages[stage]}`}>
+    {courseStages.map((name, index) => (
+      <li key={name} className={index < stage ? "is-done" : index === stage ? "is-current" : undefined}
+        aria-current={index === stage ? "step" : undefined}>
+        <span className="overview-sr">{name}{index < stage ? " 완료" : ""}</span>
+      </li>
+    ))}
+    <li className="overview-steps-label" aria-hidden="true">{courseStages[stage]}</li>
+  </ol>;
+}
+
+function CourseCard({ course }: { course: OverviewCourse }) {
+  const meta = [
+    course.teamCount !== null && `${course.teamCount}팀`,
+    course.studentCount !== null && `${course.studentCount}명`,
+    course.endsAt && formatEnd(course.endsAt),
+  ].filter(Boolean).join(" · ");
+  const titleId = `overview-course-${course.id}`;
+  const next = course.progress?.next;
+  return <article className="overview-card" aria-labelledby={titleId}>
+    <h2 id={titleId}>{course.name}</h2>
+    {meta && <p className="overview-card-meta">{meta}</p>}
+    {course.progress && <CourseSteps stage={course.progress.stage} />}
+    <p className={next ? "overview-card-next" : "overview-card-next is-unknown"}>{next?.text ?? "수업 상태를 확인하지 못했어요. 잠시 뒤 새로 고쳐 주세요."}</p>
+    <div className="overview-card-actions">
+      {next && <WorkspaceLink className="ds-button ds-button-primary" href={workspaceHref(next.view, { courseId: course.id }) + (next.hash ?? "")}>
+        {next.action} <span aria-hidden="true">→</span>
+      </WorkspaceLink>}
+      <WorkspaceLink className="overview-card-link" href={workspaceHref("setup", { courseId: course.id })}>수업 관리</WorkspaceLink>
+    </div>
+  </article>;
 }
 
 type Props = {
@@ -50,8 +53,8 @@ type Props = {
   onSignedOut(): void;
 };
 
-export default function WorkspaceOverview({ scope, onSignedOut }: Props) {
-  const [metrics, setMetrics] = useState<WorkspaceOverviewMetrics | null>(null);
+export default function WorkspaceOverview({ onSignedOut }: Props) {
+  const [data, setData] = useState<WorkspaceOverviewData | null>(null);
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
@@ -59,7 +62,7 @@ export default function WorkspaceOverview({ scope, onSignedOut }: Props) {
     let active = true;
     const timeout = setTimeout(() => request.abort(), 15_000);
     void readWorkspaceOverview(request.signal).then(snapshot => {
-      if (active) setMetrics(snapshot);
+      if (active) setData(snapshot);
     }, error => {
       if (!active || !(error instanceof WorkspaceOverviewSessionExpired)) return;
       request.abort();
@@ -73,44 +76,35 @@ export default function WorkspaceOverview({ scope, onSignedOut }: Props) {
     };
   }, [attempt, onSignedOut]);
 
-  const pending = metrics === null;
-  const fallback = pending ? "—" : "확인 불가";
-  const nextStep = metrics && nextOverviewStep(metrics);
-  const refresh = () => { setMetrics(null); setAttempt(count => count + 1); };
+  return <WorkspaceOverviewView data={data} onRetry={() => { setData(null); setAttempt(count => count + 1); }} />;
+}
+
+/** The home page for already-read data; null while it is loading. */
+export function WorkspaceOverviewView({ data, onRetry }: { data: WorkspaceOverviewData | null; onRetry(): void }) {
+  const courses = data?.courses;
+  const newCourse = workspaceHref("setup");
 
   return <div className="workspace-overview">
-    <header className="workspace-heading">
-      <h1 id="workspace-title" tabIndex={-1}>교수 워크스페이스</h1>
+    <header className="overview-heading">
+      <h1 id="workspace-title" tabIndex={-1}>내 수업</h1>
+      {!!courses?.length && <WorkspaceLink className="overview-heading-link" href={newCourse}>+ 새 수업</WorkspaceLink>}
     </header>
 
-    {!pending && <section className="overview-next" aria-labelledby="overview-next-title">
-      <div aria-live="polite">
-        <h2 id="overview-next-title">{nextStep?.title ?? "수업 현황을 확인하지 못했어요"}</h2>
-      </div>
-      {nextStep && <WorkspaceLink className="ds-button ds-button-primary" href={workspaceHref(nextStep.view, scope) + (nextStep.hash ?? "")}>
-        {nextStep.action} <span aria-hidden="true">→</span>
-      </WorkspaceLink>}
-    </section>}
-
-    <section className="overview-status" aria-labelledby="overview-status-title">
-      <header className="overview-status-heading">
-        <h2 id="overview-status-title">수업 현황</h2>
-        {metrics?.courseCount === null && <Button variant="ghost" onClick={refresh}>다시 시도</Button>}
-      </header>
-      <dl className="overview-metrics" aria-busy={pending}>
-        <div><dt>수업 수</dt><dd>{metrics?.courseCount ?? fallback}</dd></div>
-        <div><dt>팀 수</dt><dd>{metrics?.teamCount ?? fallback}</dd></div>
-        <div><dt>Slack 연결</dt><dd>{metrics?.slackStatus ? <SlackConnectionBadge status={metrics.slackStatus} /> : fallback}</dd></div>
-      </dl>
-      {!!metrics?.courses.length && <ul className="overview-courses" aria-label="수업">
-        {metrics.courses.map(course => <li key={course.id}>
-          <WorkspaceLink className="overview-course" href={workspaceHref("setup", { courseId: course.id })}>
-            <strong>{course.name}</strong>
-            {course.teamCount !== null && <span>팀 {course.teamCount}개</span>}
-            <span aria-hidden="true">→</span>
-          </WorkspaceLink>
-        </li>)}
-      </ul>}
-    </section>
+    <div aria-live="polite" aria-busy={data === null}>
+      {data === null && <p className="overview-status">수업을 불러오는 중이에요</p>}
+      {data && courses === null && <div className="overview-status">
+        <p>수업 목록을 불러오지 못했어요</p>
+        <Button variant="secondary" onClick={onRetry}>다시 시도</Button>
+      </div>}
+      {/* Before the first course, Slack comes first: courses create their teams' channels in it. */}
+      {courses && !courses.length && data?.slackStatus && data.slackStatus !== "connected" && <div className="overview-first-step">
+        <p>먼저 Slack 워크스페이스를 연결해 주세요</p>
+        <WorkspaceLink className="ds-button ds-button-primary" href={workspaceHref("setup") + "#slack-setup-title"}>Slack 연결하기</WorkspaceLink>
+      </div>}
+      {courses && <div className="overview-grid">
+        {courses.map(course => <CourseCard key={course.id} course={course} />)}
+        <WorkspaceLink className="overview-new" href={newCourse}>{courses.length ? "+ 새 수업 만들기" : "+ 첫 수업 만들기"}</WorkspaceLink>
+      </div>}
+    </div>
   </div>;
 }

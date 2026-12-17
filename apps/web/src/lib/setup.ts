@@ -111,7 +111,7 @@ export class SetupController {
     selection = { courseId: "", teamId: "" }, private clock = Date.now, view: "setup" | "students" | "participants" | "inquiries" | boolean = false) {
     // Slack names are needed wherever students are placed (course management) or consented (participants).
     this.withSlackUsers = view === true || view === "students" || view === "participants";
-    this.participants = view === true || view === "participants";
+    this.participants = view === true || view === "participants" || view === "students";
     this.state = { busy: false, error: "", notice: "", retryAt: 0, connection: null, courses: [], teams: [], ...selection, ...detail };
   }
   getSnapshot = () => this.state;
@@ -142,7 +142,7 @@ export class SetupController {
       this.request("slack/connection", slackConnectionSchema, signal),
       this.request("courses", courseListResponseSchema, signal), this.request("teams", teamListResponseSchema, signal),
     ]);
-    const courseId = courseList.courses.some(c => c.id === this.state.courseId) ? this.state.courseId : courseList.courses[0]?.id ?? "";
+    const courseId = courseList.courses.some(c => c.id === this.state.courseId) ? this.state.courseId : "";
     const teams = teamList.teams.filter(t => t.courseId === courseId);
     const teamId = teams.some(t => t.id === this.state.teamId) ? this.state.teamId : teams[0]?.id ?? "";
     const common = { ...detail, connection, courses: courseList.courses, teams, courseId, teamId };
