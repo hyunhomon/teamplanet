@@ -3,6 +3,7 @@ import { consentFormVersion, coursePilotResponseSchema, coursePilotSchema, type 
 import { seoulDateTime, seoulInput } from "../lib/analysis-dashboard";
 import type { SetupController } from "../lib/setup";
 import { DateRangeCalendar, shortDate, TimeSelect } from "./DateRangeCalendar";
+import { endAfterWeeks, MAX_WEEKS, periodWeeks, SEMESTER_WEEKS, semesterOptions, suggestedSemester } from "../lib/semester";
 import { Button } from "./ui";
 
 export function CoursePeriod({ pilot, courseId, controller, disabled }: {
@@ -17,16 +18,17 @@ export function CoursePeriod({ pilot, courseId, controller, disabled }: {
   const start = saved?.startsAt ? seoulInput(saved.startsAt) : "";
   const end = saved?.endsAt ? seoulInput(saved.endsAt) : "";
   const today = seoulInput(new Date().toISOString()).slice(0, 10);
-  const [range, setRange] = useState(() => ({ start: start.slice(0, 10), end: end.slice(0, 10) }));
+  const semesters = semesterOptions(today);
+  // An unsaved period starts as a whole 16-week semester, so most professors only press 저장.
+  const [range, setRange] = useState(() => {
+    if (start || end) return { start: start.slice(0, 10), end: end.slice(0, 10) };
+    const { start: from, end: to } = suggestedSemester(today);
+    return { start: from, end: to };
+  });
   const [calendarVersion, setCalendarVersion] = useState(0);
-  const year = Number(today.slice(0, 4));
-  const month = Number(today.slice(5, 7));
-  const first = month <= 6;
-  const semester = first ? { start: `${year}-03-01`, end: `${year}-06-30` } : { start: `${year}-09-01`, end: `${year}-12-31` };
-  const next = first ? { start: `${year}-09-01`, end: `${year}-12-31` } : { start: `${year + 1}-03-01`, end: `${year + 1}-06-30` };
+  const weeks = range.start && range.end ? periodWeeks(range.start, range.end) : 0;
   function selectPeriod(period: typeof range) {
     setRange(period);
-    setTimes({ start: "00:00", end: "23:59" });
     setCalendarVersion(version => version + 1);
     setError("");
   }
@@ -68,13 +70,38 @@ export function CoursePeriod({ pilot, courseId, controller, disabled }: {
     <h3 id="course-period-title">수업 기간</h3>
     <form className="setup-edit" aria-labelledby="course-period-title" onSubmit={save}>
       <fieldset disabled={disabled}>
-        <div className="qa-inline" role="group" aria-label="수업 기간 추천">
-          <Button variant="secondary" onClick={() => selectPeriod(semester)}>이번 학기 · {first ? "3–6월" : "9–12월"}</Button>
-          <Button variant="secondary" onClick={() => selectPeriod(next)}>다음 학기 · {first ? "9–12월" : "3–6월"}</Button>
-          <Button variant="secondary" onClick={() => selectPeriod({ start: "", end: "" })}>직접 선택</Button>
+        <div className="period-presets" role="group" aria-label="학기">
+          {semesters.map(term => (
+            <button type="button" key={term.start} className="period-preset"
+              aria-pressed={range.start === term.start && range.end === term.end} onClick={() => selectPeriod({ start: term.start, end: term.end })}>
+              <strong>{term.year}년 {term.term}학기</strong>
+              <span>{shortDate(term.start)} ~ {shortDate(term.end)} · {SEMESTER_WEEKS}주</span>
+            </button>
+          ))}
+          <button type="button" className="period-preset" onClick={() => selectPeriod({ start: "", end: "" })}
+            aria-pressed={!semesters.some(term => range.start === term.start && range.end === term.end)}>
+            <strong>직접 고르기</strong><span>달력에서 시작일과 종료일</span>
+          </button>
         </div>
         <DateRangeCalendar key={`${start}|${end}|${calendarVersion}`} start={range.start} end={range.end} today={today}
           disabled={disabled} onChange={(from, to) => setRange({ start: from, end: to })} />
+        {range.start && <div className="period-length">
+          <span className="period-length-label">수업 기간</span>
+          {range.end
+            ? <>
+                <span className="period-stepper">
+                  <button type="button" aria-label="1주 줄이기" disabled={weeks <= 1}
+                    onClick={() => selectPeriod({ start: range.start, end: endAfterWeeks(range.start, weeks - 1) })}>−</button>
+                  <output aria-live="polite">{weeks}주</output>
+                  <button type="button" aria-label="1주 늘리기" disabled={weeks >= MAX_WEEKS}
+                    onClick={() => selectPeriod({ start: range.start, end: endAfterWeeks(range.start, weeks + 1) })}>+</button>
+                </span>
+                <span className="period-length-end">{shortDate(range.end)} 종료</span>
+              </>
+            : <Button variant="secondary" onClick={() => selectPeriod({ start: range.start, end: endAfterWeeks(range.start, SEMESTER_WEEKS) })}>
+                {SEMESTER_WEEKS}주로 채우기 · {shortDate(endAfterWeeks(range.start, SEMESTER_WEEKS))} 종료
+              </Button>}
+        </div>}
         {range.start && range.end && <div className="period-times">
           <TimeSelect label={`시작 시간${range.start ? ` · ${shortDate(range.start)}` : ""}`} value={times.start} disabled={disabled}
             onChange={value => setTimes(current => ({ ...current, start: value }))} />

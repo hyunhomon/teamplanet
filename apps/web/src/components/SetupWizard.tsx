@@ -65,7 +65,7 @@ function SetupForm<T>({ title, fields, schema, submit, disabled, primary = false
   );
 }
 
-function CourseCreateForm({ controller, disabled, onCreated }: { controller: SetupController; disabled: boolean; onCreated?(): void }) {
+function CourseCreateForm({ controller, disabled, onCreated, onCancel }: { controller: SetupController; disabled: boolean; onCreated?(): void; onCancel?(): void }) {
   const [name, setName] = useState("");
   return (
     <form className="setup-edit" aria-label="수업 만들기" onSubmit={event => {
@@ -75,7 +75,10 @@ function CourseCreateForm({ controller, disabled, onCreated }: { controller: Set
     }}>
       <fieldset disabled={disabled}>
         <TextField label="수업 이름" required maxLength={200} value={name} onChange={event => setName(event.target.value)} />
-        <Button type="submit">만들기</Button>
+        <div className="setup-actions">
+          {onCancel && <Button type="button" variant="secondary" onClick={onCancel}>취소</Button>}
+          <Button type="submit">만들기</Button>
+        </div>
       </fieldset>
     </form>
   );
@@ -90,8 +93,7 @@ function AddCourseButton({ controller, disabled }: { controller: SetupController
       <div className="setup-dialog-position">
         <DialogPanel className="setup-dialog-panel">
           <DialogTitle as="h2">수업 추가</DialogTitle>
-          <CourseCreateForm controller={controller} disabled={disabled} onCreated={() => setOpen(false)} />
-          <Button variant="ghost" onClick={() => setOpen(false)}>취소</Button>
+          <CourseCreateForm controller={controller} disabled={disabled} onCreated={() => setOpen(false)} onCancel={() => setOpen(false)} />
         </DialogPanel>
       </div>
     </Dialog>
@@ -277,10 +279,10 @@ function StudentSettings({ state, controller, disabled, current }: SetupProps & 
     <section className={taskClass(current)} aria-current={current ? "step" : undefined} aria-labelledby="students-title">
       <div className="setup-task-heading">
         <h2 id="students-title" tabIndex={-1}>학생 <span className="setup-count">{state.students.length}명</span></h2>
-        <div className="setup-task-tools">
-          <Button variant="secondary" className={deleting ? "setup-delete-mode" : undefined} aria-pressed={deleting} disabled={!state.students.length}
+        {state.students.length > 0 && <div className="setup-task-tools">
+          <Button variant="secondary" className={deleting ? "setup-delete-mode" : undefined} aria-pressed={deleting}
             onClick={() => setDeleting(value => !value)}>{deleting ? "삭제 완료" : "학생 삭제"}</Button>
-        </div>
+        </div>}
       </div>
       {!deleting && <div className="student-registration-options">
         <CourseRegistration courseId={state.courseId} disabled={disabled} onConfirmed={() => void controller.refresh()} />
@@ -421,9 +423,9 @@ function StudentImport({ state, controller, disabled }: SetupProps) {
     <div className="student-import">
       <input ref={picker} type="file" accept=".csv,text/csv" hidden onChange={event => void load(event).catch(() => setError("CSV를 읽지 못했습니다."))} />
       <div className="qa-inline">
-        <Button disabled={disabled} onClick={() => picker.current?.click()}>CSV 불러오기</Button>
-        <Button variant="ghost" aria-expanded={manual || !!loaded} aria-controls="student-manual-input"
-          onClick={() => { setManual(value => !value); if (loaded) setLoaded(""); }}>학생 이름으로 추가</Button>
+        <Button variant="secondary" disabled={disabled} onClick={() => picker.current?.click()}>CSV 불러오기</Button>
+        <Button variant="secondary" aria-expanded={manual || !!loaded} aria-controls="student-manual-input"
+          onClick={() => { setManual(value => !value); if (loaded) setLoaded(""); }}>이름 직접 입력</Button>
       </div>
       <form id="student-manual-input" hidden={!manual && !loaded} className="setup-edit" onSubmit={submit} aria-label="학생 추가">
         <fieldset disabled={disabled}>

@@ -15,7 +15,8 @@
 }
 
 :root:has(.workspace-layout) {
-  scrollbar-color: var(--tp-primary-solid) var(--tp-canvas);
+  /* Scrolling stays; the bar itself is hidden (#92 feedback). */
+  scrollbar-width: none;
 }
 
 .workspace-toolbar {

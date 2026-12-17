@@ -72,7 +72,7 @@ export async function runBrowserJourney({browser,base,db,provider,dir,restart}:{
   assert.equal(await workspaceEntry?.headerValue('referrer-policy'),'same-origin');
   await page.getByLabel('이메일',{exact:true}).fill(identity.email);await page.getByRole('button',{name:'인증 코드 받기',exact:true}).click();
   await wait('synthetic email',async()=>Boolean(provider.state.code));await page.getByLabel('인증 코드 6자리',{exact:true}).fill(provider.state.code);await page.getByRole('button',{name:'로그인',exact:true}).click();
-  await page.getByRole('heading',{name:'교수 워크스페이스',exact:true}).waitFor();assert.equal((await context.cookies()).some(c=>c.name==='__Host-teamplanet_session'&&c.secure&&c.httpOnly),true);
+  await page.getByRole('heading',{name:'내 수업',exact:true}).waitFor();assert.equal((await context.cookies()).some(c=>c.name==='__Host-teamplanet_session'&&c.secure&&c.httpOnly),true);
   console.log('PASS built TanStack Start/login UI -> private service binding -> OTP mail adapter -> hardened session');
   const connectSlack=page.getByRole('link',{name:'Slack 연결하기',exact:true});
   await connectSlack.waitFor();
@@ -189,7 +189,7 @@ export async function runBrowserJourney({browser,base,db,provider,dir,restart}:{
 
   // #96: students are added and placed in 학생 관리; the add panel is open because the course has no students yet.
   await openWorkspace('학생 관리');
-  await page.getByRole('button',{name:'학생 이름으로 추가',exact:true}).click();
+  await page.getByRole('button',{name:'이름 직접 입력',exact:true}).click();
   const addStudents=page.getByRole('form',{name:'학생 추가',exact:true});await addStudents.getByLabel('학생 이름',{exact:true}).fill('합성 E2E 학생');await addStudents.getByRole('button',{name:'추가',exact:true}).click();
   await page.getByRole('group',{name:'배치할 팀',exact:true}).getByRole('button',{name:/^합성 E2E 팀/}).click();
   await page.getByRole('button',{name:'합성 E2E 학생',exact:true}).click();await page.getByRole('button',{name:'저장 (1명)',exact:true}).click();
@@ -344,7 +344,7 @@ export async function runBrowserJourney({browser,base,db,provider,dir,restart}:{
   assert.equal(await db.prepare('SELECT id FROM professors WHERE email=?').bind(identity.otherEmail).first(),null);
   const mails=provider.state.mailCount;await page.getByLabel('이메일',{exact:true}).fill(identity.otherEmail);await page.getByRole('button',{name:'인증 코드 받기',exact:true}).click();
   await wait('second professor email',async()=>provider.state.mailCount>mails);await page.getByLabel('인증 코드 6자리',{exact:true}).fill(provider.state.code);await page.getByRole('button',{name:'로그인',exact:true}).click();
-  await page.getByRole('heading',{name:'교수 워크스페이스',exact:true}).waitFor();
+  await page.getByRole('heading',{name:'내 수업',exact:true}).waitFor();
   const registered = (await api('auth/me')).professor;
   assert.equal(registered.email,identity.otherEmail);
   assert.notEqual(registered.id,identity.professor);

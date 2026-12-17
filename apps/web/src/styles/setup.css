@@ -341,7 +341,7 @@
 /* UX feedback: course dialog, team list and bulk rows, next-step checklist, unassigned students. */
 .setup-dialog { position: fixed; inset: 0; z-index: 90; }
 .setup-dialog-backdrop { position: fixed; inset: 0; background: #21173366; backdrop-filter: blur(4px); }
-.setup-dialog-position { position: fixed; inset: 0; display: grid; place-items: start center; padding: 12vh 1rem 1rem; }
+.setup-dialog-position { position: fixed; inset: 0; display: grid; place-items: center; padding: 1rem; }
 .setup-dialog-panel {
   width: min(100%, 30rem);
   padding: 1.5rem;
@@ -818,3 +818,51 @@ button.setup-team-toggle { display: flex; flex-wrap: wrap; gap: var(--team-row-g
 .student-section { padding: 0; }
 .student-section > .qa-pane > .setup-task:last-child { margin-block-end: 0; }
 #student-manual-input[hidden] { display: none; }
+
+/* One control size across the professor workspace: buttons, small buttons and inline selects share a height and type size. */
+.workspace-main :is(.ds-button, .button), .setup-dialog-panel :is(.ds-button, .button) {
+  min-height: 2.5rem;
+  padding: .375rem 1rem;
+  font-size: .9375rem;
+  font-weight: 600;
+}
+.workspace-main .workspace-tools :is(select, .ds-button) { min-block-size: 2.5rem; font-size: .9375rem; }
+.workspace-main :is(.qa-item, .qa-consent-controls) select {
+  min-height: 2.5rem;
+  padding: .375rem .75rem;
+  border: 1px solid var(--tp-line);
+  background: var(--tp-surface);
+  font-size: .9375rem;
+}
+:root:has(.workspace-layout)::-webkit-scrollbar { display: none; }
+/* 학생 추가: QR · CSV · 직접 입력을 한 줄에. 등록 대기 표와 입력 폼은 그 아래 전체 폭으로. */
+.student-registration-options { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.student-registration-options > :is(.registration, .student-import),
+.student-registration-options .registration-actions,
+.student-registration-options .student-import > .qa-inline { display: contents; }
+.student-registration-options :is(.registration, .student-import) > :not(.registration-actions, .qa-inline, input[type="file"]) { flex: 1 0 100%; order: 2; margin: 0; }
+
+/* Course period: semester cards (16주) above the calendar, then a week stepper for the chosen range. */
+.period-presets { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(12rem, 100%), 1fr)); gap: .5rem; margin-block-end: 1rem; }
+.period-preset {
+  display: grid; gap: .125rem; padding: .75rem 1rem; border: 1.5px solid var(--tp-line); border-radius: var(--tp-radius);
+  background: var(--tp-surface); color: var(--tp-ink); font: inherit; text-align: start; cursor: pointer;
+}
+.period-preset strong { font-size: 1rem; font-weight: 750; }
+.period-preset span { color: var(--tp-muted); font-size: .875rem; font-variant-numeric: tabular-nums; }
+.period-preset:hover { border-color: var(--tp-input-line); }
+.period-preset[aria-pressed="true"] { border-color: var(--tp-primary-solid); background: var(--tp-soft); box-shadow: inset 0 0 0 1px var(--tp-primary-solid); }
+.period-preset[aria-pressed="true"] strong { color: var(--tp-primary); }
+.period-preset:focus-visible { outline: 2px solid var(--tp-primary-solid); outline-offset: 2px; }
+.period-length { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; margin-block-start: 1rem; }
+.period-length-label { color: var(--tp-muted); font-size: .875rem; font-weight: 600; }
+.period-length-end { color: var(--tp-muted); font-size: .9375rem; font-variant-numeric: tabular-nums; }
+.period-stepper { display: inline-flex; align-items: center; padding: .1875rem; border-radius: 999px; background: var(--tp-raised); }
+.period-stepper button {
+  inline-size: 2.25rem; block-size: 2.25rem; border: 0; border-radius: 999px; background: transparent; color: var(--tp-ink);
+  font: inherit; font-size: 1.125rem; font-weight: 700; cursor: pointer;
+}
+.period-stepper button:hover:not(:disabled) { background: var(--tp-surface); }
+.period-stepper button:disabled { opacity: .35; cursor: default; }
+.period-stepper button:focus-visible { outline: 2px solid var(--tp-primary-solid); outline-offset: 1px; }
+.period-stepper output { min-inline-size: 3.5rem; text-align: center; font-weight: 750; font-variant-numeric: tabular-nums; }
