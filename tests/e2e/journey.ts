@@ -59,7 +59,7 @@ export async function runBrowserJourney({browser,base,db,provider,dir,restart}:{
  const signIn=async(email:string)=>{
   const mails=provider.state.mailCount;
   await submit('교수 로그인',{'이메일':email,'비밀번호':password},'로그인');
-  await page.getByRole('heading',{name:'교수 워크스페이스',exact:true}).waitFor();
+  await page.getByRole('heading',{name:'내 수업',exact:true}).waitFor();
   assert.equal(provider.state.mailCount,mails,'Password sign-in should not request a code');
  };
  const setPassword=async(email:string,signup:boolean)=>{
