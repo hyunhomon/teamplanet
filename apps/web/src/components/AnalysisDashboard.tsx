@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Badge, Button } from "./ui";
 import { CollectionBadge } from "./CollectionBadge";
-import { competencyLabels } from "@teamplanet/contracts";
+import { competencyLabel } from "@teamplanet/contracts";
 import { DashboardController, blockLabels, limitationLabels, runningStatuses, statusLabels } from "../lib/analysis-dashboard";
 import { workspaceHref, type setupLocation } from "../lib/setup";
 import ResultViewer from "./ResultViewer";
@@ -65,7 +65,7 @@ export default function AnalysisDashboard({ professorId, initialSelection, onSig
     </header>
     <dl className="analysis-facts">
       <div><dt>학생 동의</dt><dd>재확인 {team.confirmed}명 / 참가자 {team.members}명{team.unmapped > 0 && ` · 계정 미연결 ${team.unmapped}명`}</dd></div>
-      <div><dt>선택 역량</dt><dd>{team.selection ? team.selection.selectedCompetencies.map(k => competencyLabels[k]).join(" · ") : "미설정"}</dd></div>
+      <div><dt>선택 역량</dt><dd>{team.selection ? team.selection.selectedCompetencies.map(k => competencyLabel(k, team.selection)).join(" · ") : "미설정"}</dd></div>
     </dl>
     {team.team.collectionStatus !== "active" && <p className="form-notice">현재 신규 수집은 중지돼 있습니다. 이전에 허용된 구간은 분석할 수 있습니다.</p>}
     {!ready ? <div className="form-error">
@@ -78,7 +78,7 @@ export default function AnalysisDashboard({ professorId, initialSelection, onSig
       <p>수집 확인: {preview.coverage.status === "complete" ? "전체 기간 확인 완료" : "전체 기간 확인 미완료"} · 마지막 확인 {time(preview.coverage.asOf)}</p>
       <dl className="analysis-metrics"><div><dt>메시지 참조</dt><dd>{preview.coverage.sources}</dd></div><div><dt>원문 재확인 필요</dt><dd>{preview.coverage.unverifiedSources}</dd></div>
         <div><dt>이미지 참조 / 제약</dt><dd>{preview.coverage.imageReferences} / {preview.coverage.imageLimitations}</dd></div><div><dt>기간 밖 시작 스레드 / 제외</dt><dd>{preview.coverage.threadRootsOutsidePeriod} / {preview.coverage.excluded}</dd></div></dl>
-      <p>실행에 적용할 서버 선택: {preview.selection?.selectedCompetencies.map(k => competencyLabels[k]).join(" · ") ?? "미설정"}</p>
+      <p>실행에 적용할 서버 선택: {preview.selection?.selectedCompetencies.map(k => competencyLabel(k, preview.selection)).join(" · ") ?? "미설정"}</p>
       {preview.reasons.length > 0 && <ul className="analysis-blocks">{preview.reasons.map(r => <li key={r}>{blockLabels[r]}</li>)}</ul>}
       {preview.reasons.length > 0 && preview.reasons.every(r => ["COVERAGE_INCOMPLETE", "NO_DATA"].includes(r)) && <button className="button secondary"
         disabled={disabled || !!state.history && ["pending", "running", "retry"].includes(state.history.status)} onClick={() => void controller.collectHistory()}>기간 대화 확인</button>}
@@ -112,7 +112,7 @@ export default function AnalysisDashboard({ professorId, initialSelection, onSig
         <header className="analysis-section-heading"><h2 id="run-title">분석 버전 {run.version}</h2>
           <Badge role="status" tone={run.status === "finalized" ? "success" : "neutral"}>{statusLabels[run.status]}</Badge>
         </header>
-        <p>{time(run.from)} — {time(run.to)} · {run.timezone}</p><p>실행에 고정된 역량: {run.snapshot.rubric.selectedCompetencies.map(k => competencyLabels[k]).join(" · ")}</p>
+        <p>{time(run.from)} — {time(run.to)} · {run.timezone}</p><p>실행에 고정된 역량: {run.snapshot.rubric.selectedCompetencies.map(k => competencyLabel(k, run.snapshot.rubric)).join(" · ")}</p>
         <ol className="analysis-stages">{(["queued", "collecting", "evidence_extraction", "assessment", "review", "awaiting_professor"] as const).map(s => <li key={s} aria-current={run.status === s ? "step" : undefined}>{statusLabels[s]}</li>)}</ol>
         <p aria-live="polite">확인된 원문 {run.progress.sources}개 · A 처리 단위 {run.progress.completedChunks}/{run.progress.chunks}개</p>
         {run.status === "blocked_provider_billing" && <p className="form-error">실제 공급자 402로 중단됐습니다. 운영자가 공급자 잔액·키 제한·동시 요청 제한을 확인해야 합니다.</p>}

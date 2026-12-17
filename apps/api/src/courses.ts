@@ -1,5 +1,5 @@
 import { Hono } from "hono";
-import { courseParamsSchema, createCourseSchema, createStudentSchema, rubricSelectionSchema, courseRubricResponseSchema, studentIdSchema, type Course, type DeleteStudentResponse, type Student } from "@teamplanet/contracts";
+import { courseParamsSchema, createCourseSchema, createStudentSchema, parseStoredRubricSelection, rubricSelectionSchema, storedRubricSelection, courseRubricResponseSchema, studentIdSchema, type Course, type DeleteStudentResponse, type Student } from "@teamplanet/contracts";
 import { apiError, parseBody } from "./errors";
 import { audit, owned, type ProtectedEnv } from "./guard";
 
@@ -29,7 +29,7 @@ export function courseRoutes(now: () => number) {
     const row = await context.env.DB.prepare("SELECT rubric_version, selected_competencies_json, updated_at FROM course_rubric_settings WHERE course_id = ?")
       .bind(courseId).first<{ rubric_version: string; selected_competencies_json: string; updated_at: number }>();
     return context.json(courseRubricResponseSchema.parse({ courseId,
-      selection: row ? { rubricVersion: row.rubric_version, selectedCompetencies: JSON.parse(row.selected_competencies_json) } : null,
+      selection: row ? parseStoredRubricSelection(row.rubric_version, row.selected_competencies_json).data ?? null : null,
       updatedAt: row ? new Date(row.updated_at).toISOString() : null,
     }), 200);
   });
@@ -49,7 +49,7 @@ export function courseRoutes(now: () => number) {
       context.env.DB.prepare(`INSERT INTO course_rubric_settings (course_id, rubric_version, selected_competencies_json, updated_at)
         VALUES (?, ?, ?, ?) ON CONFLICT(course_id) DO UPDATE SET rubric_version = excluded.rubric_version,
         selected_competencies_json = excluded.selected_competencies_json, updated_at = excluded.updated_at`)
-        .bind(courseId, input.data.rubricVersion, JSON.stringify(input.data.selectedCompetencies), at),
+        .bind(courseId, input.data.rubricVersion, storedRubricSelection(input.data), at),
       audit(context, { action: "course.rubric_set", targetType: "course", targetId: courseId, result: "succeeded" }, () => at),
     ]);
     return context.json(courseRubricResponseSchema.parse({ courseId, selection: input.data, updatedAt: new Date(at).toISOString() }), 200);

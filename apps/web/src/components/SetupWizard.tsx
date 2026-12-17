@@ -3,7 +3,7 @@ import { Dialog, DialogBackdrop, DialogPanel, DialogTitle } from "@headlessui/re
 import { Badge, Button, Input, TextField, TextareaField } from "./ui";
 import {
   createTeamSchema, teamMemberSchema, setConsentSchema, consentSchema, inviteTeamResponseSchema, activateTeamResponseSchema,
-  collectionStatusResponseSchema, competencyLabels, competencyKeys, rubricSelectionSchema, courseRubricResponseSchema,
+  collectionStatusResponseSchema, competencyLabels, competencyKeys, customCompetencySchema, MAX_CUSTOM_COMPETENCIES, rubricSelectionSchema, courseRubricResponseSchema,
   type SlackUser, type Student, type Team,
 } from "@teamplanet/contracts";
 import {
@@ -137,17 +137,46 @@ function ScopeControls({ state, controller, disabled, view }: SetupProps & { vie
   );
 }
 
+type CustomDraft = { key: string; label: string; description: string };
+const savedCustom = (state: SetupState): CustomDraft[] => state.rubric?.selection?.customCompetencies ?? [];
+const savedFixed = (state: SetupState) => (state.rubric?.selection?.selectedCompetencies ?? []).filter(key => !key.startsWith("custom_"));
+
+/** #105: "+ 역량 만들기" opens a small card for a name and the behavior to look for. */
+function CustomCompetencyForm({ onAdd, onCancel }: { onAdd(item: CustomDraft): void; onCancel(): void }) {
+  const [label, setLabel] = useState("");
+  const [description, setDescription] = useState("");
+  const [error, setError] = useState("");
+  function add() {
+    const parsed = customCompetencySchema.safeParse({ key: `custom_${crypto.randomUUID().replaceAll("-", "").slice(0, 8)}`, label, description });
+    if (!parsed.success) { setError(label.trim() ? "어떤 행동을 볼지 적어 주세요." : "역량 이름을 적어 주세요."); return; }
+    onAdd(parsed.data);
+  }
+  return <div className="custom-competency-form" role="group" aria-label="새 역량">
+    <label>역량 이름<input value={label} maxLength={30} autoFocus placeholder="예: 갈등 상황에서의 중재" onChange={event => setLabel(event.target.value)} /></label>
+    <label>살펴볼 행동<textarea value={description} maxLength={300} rows={3} placeholder="예: 의견이 부딪칠 때 쟁점을 정리하고 양쪽이 받아들일 안을 제시하는지 살펴봅니다."
+      onChange={event => setDescription(event.target.value)} /></label>
+    {error && <p className="form-error" role="alert">{error}</p>}
+    <div className="custom-competency-actions"><Button variant="ghost" onClick={onCancel}>취소</Button><Button variant="secondary" onClick={add}>추가</Button></div>
+  </div>;
+}
+
 function RubricSettings({ state, controller, disabled, current }: SetupProps & { current: boolean }) {
-  const [selected, setSelected] = useState<string[]>(() => state.rubric?.selection?.selectedCompetencies ?? []);
+  const [selected, setSelected] = useState<string[]>(() => savedFixed(state));
+  const [custom, setCustom] = useState<CustomDraft[]>(() => savedCustom(state));
+  const [adding, setAdding] = useState(false);
   const [message, setMessage] = useState("");
   useEffect(() => {
-    setSelected(state.rubric?.selection?.selectedCompetencies ?? []);
+    setSelected(savedFixed(state));
+    setCustom(savedCustom(state));
+    setAdding(false);
   }, [state.rubric]);
 
   function save() {
-    const parsed = rubricSelectionSchema.safeParse({ rubricVersion: "communication-v1", selectedCompetencies: selected });
+    const parsed = rubricSelectionSchema.safeParse({ rubricVersion: "communication-v1",
+      selectedCompetencies: [...competencyKeys.filter(key => selected.includes(key)), ...custom.map(item => item.key)],
+      ...(custom.length ? { customCompetencies: custom } : {}) });
     if (!parsed.success) {
-      setMessage("역량을 1개 이상 직접 선택하세요.");
+      setMessage("역량을 1개 이상 선택하거나 만드세요.");
       return;
     }
     setMessage("");
@@ -165,6 +194,18 @@ function RubricSettings({ state, controller, disabled, current }: SetupProps & {
             <span><strong>{competencyLabels[key]}</strong><span>{competencyDescriptions[key]}</span></span>
           </label>
         ))}
+        {custom.map(item => (
+          <div className="setup-check custom-competency" key={item.key}>
+            <span><strong>{item.label} <small>직접 만든 역량</small></strong><span>{item.description}</span></span>
+            <button type="button" className="custom-competency-remove" aria-label={`${item.label} 지우기`}
+              onClick={() => setCustom(current => current.filter(other => other.key !== item.key))}>×</button>
+          </div>
+        ))}
+        {adding
+          ? <CustomCompetencyForm onCancel={() => setAdding(false)} onAdd={item => { setCustom(current => [...current, item]); setAdding(false); }} />
+          : custom.length < MAX_CUSTOM_COMPETENCIES && <button type="button" className="custom-competency-add" onClick={() => setAdding(true)}>
+              <span aria-hidden="true">+</span><span><strong>역량 만들기</strong><span>원하는 역량을 직접 정의해 분석에 넣어요</span></span>
+            </button>}
       </fieldset>
       <div className="setup-actions"><Button disabled={disabled} onClick={save}>저장</Button></div>
       <p className="setup-feedback" role="status">{message}</p>

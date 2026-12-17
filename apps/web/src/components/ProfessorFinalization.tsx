@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type SubmitEvent } from "react";
 import { Badge, Button, TextareaField } from "./ui";
-import { competencyLabels, finalizeRequestSchema, finalizationResponseSchema, type ResultResponse, type ProfessorFinalization } from "@teamplanet/contracts";
+import { competencyLabel, finalizeRequestSchema, finalizationResponseSchema, type ResultResponse, type ProfessorFinalization } from "@teamplanet/contracts";
 import { judgementLabels } from "../lib/results";
 export default function ProfessorFinalizationForm({ result, onSaved, onSignedOut, onVerificationFailed }: { result: ResultResponse; onSaved(): void; onSignedOut(): void; onVerificationFailed(message: string): void }) {
   const [decisions, setDecisions] = useState(() => result.artifacts.candidate.assessments.map(r => ({ studentId: r.studentId, key: r.key, judgement: r.judgement, narrative: r.narrative, reason: "" })));
@@ -47,7 +47,7 @@ export default function ProfessorFinalizationForm({ result, onSaved, onSignedOut
     {saved ? <div className="finalization-record">
       <p><Badge tone="success">교수 확인 완료</Badge> · {new Date(saved.confirmedAt).toLocaleString("ko-KR", { timeZone: "Asia/Seoul" })} (한국 시각)</p>
       {saved.assessments.map(row => <div className="finalization-decision" key={`${row.studentId}:${row.key}`}>
-        <h4>{result.students.find(s => s.id === row.studentId)?.displayName} · {competencyLabels[row.key]}</h4>
+        <h4>{result.students.find(s => s.id === row.studentId)?.displayName} · {competencyLabel(row.key, result.artifacts.snapshot.rubric)}</h4>
         <p><strong>{judgementLabels[row.judgement]}</strong> · {row.narrative}</p>
         <p className="analysis-meta">검토·변경 사유 · {saved.decisions.find(d => d.studentId === row.studentId && d.key === row.key)?.reason}</p>
       </div>)}
@@ -55,7 +55,7 @@ export default function ProfessorFinalizationForm({ result, onSaved, onSignedOut
       : result.status === "finalized" ? <p role="status">확정본을 다시 검증하고 있습니다.</p> : <form onSubmit={event => void submit(event)} aria-label="교수 최종 판단 확정">
         <fieldset disabled={busy}><legend>학생별 선택 역량의 최종 판단</legend>
           {decisions.map((d,i) => <div className="finalization-decision" key={`${d.studentId}:${d.key}`}>
-            <h4>{result.students.find(s => s.id === d.studentId)?.displayName} · {competencyLabels[d.key]}</h4>
+            <h4>{result.students.find(s => s.id === d.studentId)?.displayName} · {competencyLabel(d.key, result.artifacts.snapshot.rubric)}</h4>
             <label>최종 판단
               <select value={d.judgement} onChange={e => { setChecked(false); setDecisions(values => values.map((v,j) => j === i ? { ...v, judgement: e.target.value as typeof d.judgement } : v)); }}>
                 {Object.entries(judgementLabels).map(([value,label]) => <option key={value} value={value}>{label}</option>)}
