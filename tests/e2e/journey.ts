@@ -28,9 +28,9 @@ export async function runBrowserJourney({browser,base,db,provider,dir,restart}:{
   if(expected===null)return r;
   assert.equal(r.status,expected,`${method} ${path}: ${JSON.stringify(r.body)}`);return r.body;
  };
- const submit=async(name:string,values:Record<string,string>)=>{
+ const submit=async(name:string,values:Record<string,string>,button=name)=>{
   const form=page.getByRole('form',{name,exact:true});for(const [label,value] of Object.entries(values))await form.getByLabel(label,{exact:true}).fill(value);
-  await form.getByRole('button',{name,exact:true}).click();
+  await form.getByRole('button',{name:button,exact:true}).click();
  };
  const openWorkspace=async(name:string)=>{
   const nav=page.getByRole('navigation',{name:'워크스페이스 메뉴'});
@@ -55,6 +55,42 @@ export async function runBrowserJourney({browser,base,db,provider,dir,restart}:{
   const wide=await page.evaluate(()=>{const w=document.documentElement.clientWidth;const name=(e:Element)=>`${e.tagName.toLowerCase()}.${Array.from(e.classList).join('.')}`;return document.documentElement.scrollWidth<=w?null:[`scrollWidth ${document.documentElement.scrollWidth}`,...Array.from(document.querySelectorAll('body *')).filter(e=>e.getBoundingClientRect().right>w).slice(0,5).map(e=>`${name(e)} ${Math.round(e.getBoundingClientRect().right)}px`),...Array.from(document.querySelectorAll('body *')).filter(e=>e.scrollWidth>e.clientWidth+1&&getComputedStyle(e).overflowX==='visible').slice(-5).map(e=>`${name(e)} content ${e.scrollWidth}/${e.clientWidth}`)];});
   assert.equal(wide,null,`Page must fit a 320px viewport: ${wide?.join(', ')}`);
  };
+ const password='synthetic e2e passphrase';
+ const signIn=async(email:string)=>{
+  const mails=provider.state.mailCount;
+  await submit('교수 로그인',{'이메일':email,'비밀번호':password},'로그인');
+  await page.getByRole('heading',{name:'교수 워크스페이스',exact:true}).waitFor();
+  assert.equal(provider.state.mailCount,mails,'Password sign-in should not request a code');
+ };
+ const setPassword=async(email:string,signup:boolean)=>{
+  const mails=provider.state.mailCount;
+  await page.getByRole('link',{name:signup?'교수 회원가입':'비밀번호 재설정',exact:true}).click();
+  await page.getByRole('heading',{name:signup?'교수 회원가입':'비밀번호 재설정',exact:true}).waitFor();
+  assert.equal(new URL(page.url()).pathname,signup?'/signup':'/password-reset');
+  await page.getByLabel('이메일',{exact:true}).fill(email);
+  await page.getByRole('button',{name:'인증 코드 받기',exact:true}).click();
+  await wait('password setup email',async()=>provider.state.mailCount>mails);
+  await page.getByLabel('인증 코드 6자리',{exact:true}).fill(provider.state.code);
+  assert.equal(await page.getByLabel('새 비밀번호',{exact:true}).count(),0);
+  await page.getByRole('button',{name:'인증 코드 확인',exact:true}).click();
+  await page.getByLabel('새 비밀번호',{exact:true}).fill(password);
+  assert.equal(await page.getByLabel('인증 코드 6자리',{exact:true}).count(),0);
+  const save=page.getByRole('button',{name:signup?'가입 완료':'비밀번호 저장',exact:true});
+  const confirmation=page.getByLabel('비밀번호 확인',{exact:true});
+  await confirmation.fill('different e2e passphrase');
+  await save.click();
+  await page.getByRole('alert').filter({hasText:'일치하지 않습니다'}).waitFor();
+  await confirmation.fill(password);
+  await save.click();
+  await page.getByText('비밀번호를 설정했습니다. 새 비밀번호로 로그인해 주세요.',{exact:true}).waitFor();
+  await page.getByRole('heading',{name:'교수 로그인',exact:true}).waitFor();
+  assert.equal(new URL(page.url()).pathname,'/login');
+  await api('auth/me','GET',undefined,401);
+ };
+ const brandPosition=async()=>page.getByRole('link',{name:'TeamPlanet 홈',exact:true}).evaluate(brand=>{
+  const {x,y}=brand.getBoundingClientRect();
+  return {x,y};
+ });
  try{
   await page.setViewportSize({width:320,height:900});
   const landing=await page.goto(base);
@@ -65,15 +101,44 @@ export async function runBrowserJourney({browser,base,db,provider,dir,restart}:{
   await page.getByRole('heading',{name:'학생 이용 안내',exact:true}).waitFor();
   await assertNoPageOverflow();
   await page.setViewportSize({width:1280,height:900});
-  console.log('PASS server-rendered landing, professor sign-in link and student help at 320px');
+  const desktopLayout=await page.evaluate(()=>{
+   const footer=document.querySelector('.public-footer')!;
+   const button=document.querySelector('.public-cta')!.getBoundingClientRect();
+   const main=document.querySelector('main')!.getBoundingClientRect();
+   const hero=document.querySelector('.public-hero')!.getBoundingClientRect();
+   return {footerFullWidth:footer.getBoundingClientRect().width===document.body.getBoundingClientRect().width,
+    footerBorder:getComputedStyle(footer).borderTopWidth,buttonHeight:button.height,centerDelta:(hero.top+hero.bottom-main.top-main.bottom)/2};
+  });
+  assert.equal(desktopLayout.footerFullWidth,true);
+  assert.equal(desktopLayout.footerBorder,'1px');
+  assert.ok(desktopLayout.buttonHeight>=70);
+  assert.ok(Math.abs(desktopLayout.centerDelta)<=1);
+  const homeBrand=await brandPosition();
+  await page.getByRole('link',{name:'교수 로그인',exact:true}).click();
+  await page.getByRole('heading',{name:'교수 로그인',exact:true}).waitFor();
+  assert.deepEqual(await brandPosition(),homeBrand);
+  await page.getByRole('link',{name:'교수 회원가입',exact:true}).click();
+  await page.getByRole('heading',{name:'교수 회원가입',exact:true}).waitFor();
+  assert.deepEqual(await brandPosition(),homeBrand);
+  await page.getByRole('link',{name:'로그인으로 돌아가기',exact:true}).click();
+  await page.getByRole('link',{name:'비밀번호 재설정',exact:true}).click();
+  await page.getByRole('heading',{name:'비밀번호 재설정',exact:true}).waitFor();
+  assert.deepEqual(await brandPosition(),homeBrand);
+  console.log('PASS TeamPlanet logo stays at the same coordinates on landing, login, signup and reset');
+  console.log('PASS centered landing, full-width footer, larger sign-in button and no overflow at 320px');
 
   const workspaceEntry=await page.goto(`${base}workspace`);
   assert.equal(await workspaceEntry?.headerValue('cache-control'),'no-store');
   assert.equal(await workspaceEntry?.headerValue('referrer-policy'),'same-origin');
-  await page.getByLabel('이메일',{exact:true}).fill(identity.email);await page.getByRole('button',{name:'인증 코드 받기',exact:true}).click();
-  await wait('synthetic email',async()=>Boolean(provider.state.code));await page.getByLabel('인증 코드 6자리',{exact:true}).fill(provider.state.code);await page.getByRole('button',{name:'로그인',exact:true}).click();
-  await page.getByRole('heading',{name:'교수 워크스페이스',exact:true}).waitFor();assert.equal((await context.cookies()).some(c=>c.name==='__Host-teamplanet_session'&&c.secure&&c.httpOnly),true);
-  console.log('PASS built TanStack Start/login UI -> private service binding -> OTP mail adapter -> hardened session');
+  await page.setViewportSize({width:320,height:900});
+  await page.getByRole('heading',{name:'교수 로그인',exact:true}).waitFor();
+  await assertNoPageOverflow();
+  await setPassword(identity.email,false);
+  await signIn(identity.email);
+  await page.setViewportSize({width:1280,height:900});
+  assert.equal((await context.cookies()).some(c=>c.name==='__Host-teamplanet_session'&&c.secure&&c.httpOnly),true);
+  assert.equal((await api('auth/me')).professor.id,identity.professor);
+  console.log('PASS legacy professor sets a password by email and signs in with the same account and a hardened session');
   const connectSlack=page.getByRole('link',{name:'Slack 연결하기',exact:true});
   await connectSlack.waitFor();
   await connectSlack.click();
@@ -291,9 +356,11 @@ export async function runBrowserJourney({browser,base,db,provider,dir,restart}:{
   assert.equal(provider.state.modelCalls.length,calls);
   await api('auth/logout','POST',{});await page.goto(`${origin}/login`);
   assert.equal(await db.prepare('SELECT id FROM professors WHERE email=?').bind(identity.otherEmail).first(),null);
-  const mails=provider.state.mailCount;await page.getByLabel('이메일',{exact:true}).fill(identity.otherEmail);await page.getByRole('button',{name:'인증 코드 받기',exact:true}).click();
-  await wait('second professor email',async()=>provider.state.mailCount>mails);await page.getByLabel('인증 코드 6자리',{exact:true}).fill(provider.state.code);await page.getByRole('button',{name:'로그인',exact:true}).click();
-  await page.getByRole('heading',{name:'교수 워크스페이스',exact:true}).waitFor();
+  await page.getByRole('heading',{name:'교수 로그인',exact:true}).waitFor();
+  await submit('교수 로그인',{'이메일':identity.otherEmail,'비밀번호':password},'로그인');
+  await page.getByRole('alert').filter({hasText:'이메일 또는 비밀번호를 확인해 주세요'}).waitFor();
+  await setPassword(identity.otherEmail,true);
+  await signIn(identity.otherEmail);
   const registered = (await api('auth/me')).professor;
   assert.equal(registered.email,identity.otherEmail);
   assert.notEqual(registered.id,identity.professor);
@@ -305,7 +372,7 @@ export async function runBrowserJourney({browser,base,db,provider,dir,restart}:{
   await connectWorkspace('두 번째 합성 워크스페이스');
   assert.equal((await api('slack/connection')).workspace.slackTeamId,identity.otherSlackTeam);
   assert.deepEqual((await api('courses')).courses.map((row:{id:string})=>row.id),[ownCourse.id]);
-  console.log('PASS email OTP self-signup -> private course and Slack connection');
+  console.log('PASS email-verified self-signup and separate sign-in -> private course and Slack connection');
   await api(`analysis-runs/${run.id}/assessments`,'GET',undefined,404);await api(`analysis-runs/${run.id}/reports/${student.id}`,'GET',undefined,404);
   await api(`analysis-runs/${run.id}/finalize`,'POST',finalRequest,404);
   const cookie=(await context.cookies()).map(c=>`${c.name}=${c.value}`).join('; ');

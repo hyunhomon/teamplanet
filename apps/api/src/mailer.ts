@@ -1,8 +1,14 @@
 export type OtpMail = { to: string; code: string; challengeId: string; expiresAt: Date };
 export type Mailer = (mail: OtpMail) => Promise<void>;
-export type MailBindings = { RESEND_API_KEY?: string; AUTH_EMAIL_FROM?: string; AUTH_DEV_LOG_OTP?: string };
+export type MailBindings = {
+  RESEND_API_KEY?: string; AUTH_EMAIL_FROM?: string; AUTH_DEV_LOG_OTP?: string; AUTH_SEEDED_OTP_LOG?: string;
+};
 
 const loopback = new Set(["127.0.0.1", "localhost", "[::1]"]);
+
+export function otpUsesLocalLog(env: MailBindings, url: URL) {
+  return loopback.has(url.hostname) && (env.AUTH_DEV_LOG_OTP === "true" || env.AUTH_SEEDED_OTP_LOG === "true");
+}
 
 export function resendMailer(apiKey: string, from: string, send: typeof fetch = fetch): Mailer {
   return async ({ to, code, challengeId }) => {

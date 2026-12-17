@@ -27,7 +27,7 @@ bun run e2e:local
 
 ## 실행 경로와 증거
 
-- Chromium에서 OTP 로그인과 Secure/HttpOnly host cookie, Slack OAuth state/callback, 수업·기간·명시 역량 선택·공식 채널·학생·계정 매핑·오프라인 증빙·개인 QR 재확인·수집 활성화.
+- Chromium에서 이메일 OTP로 신규 가입과 기존 계정 비밀번호 설정, 별도 로그인과 Secure/HttpOnly host cookie, Slack OAuth state/callback, 수업·기간·명시 역량 선택·공식 채널·학생·계정 매핑·오프라인 증빙·개인 QR 재확인·수집 활성화.
 - 랜딩 SSR과 320px 화면, 교수 메뉴와 빠른 이동, 전체 문서를 새로고침하지 않는 탐색, 브라우저 뒤로·앞으로 이동 시 선택한 수업과 팀 복원.
 - QR 학생의 교수 API 접근 거부, 동의 전 활성화 거부, 모델 전송 0회. 웹 문의의 접수·교수 답변·학생 재조회.
 - coverage가 없는 신규 팀에서 기간 프리뷰 → 수집 확인 요청 → History Queue 처리 → 전체 coverage → 수동 분석. Queue 작업 payload는 공통 schema로 정규화하며 동일 요청/분실 응답의 재전달이 새 작업을 만들지 않는다.
@@ -51,7 +51,7 @@ bun run e2e:local
 
 운영자가 승인한 테스트 계정/합성 자료로만 수행하고 결과·일시·책임자와 비밀 값 없는 로그 참조를 #25에 남긴다. 아직 실행하지 않은 항목은 **미실시**로 둔다.
 
-1. 실제 메일 수신 → OTP 로그인/로그아웃/세션 만료. 요청 202를 메일 전달 성공으로 간주하지 않는다.
+1. 실제 메일 수신 → OTP 인증과 비밀번호 설정 → 로그인·로그아웃·세션 만료. 요청 202는 메일 요청 접수를 뜻한다.
 2. Slack 앱/manifest·workspace·bot scopes·서명·API/Consumer 동일 `SLACK_TOKEN_KEY` 확인 → OAuth → 공식 채널/매핑 → 오프라인·QR → 활성화. 미동의 상태에 이벤트/History/이미지 전송이 없어야 한다.
 3. Consumer의 `OPENROUTER_API_KEY`·고정 Qwen 슬롯, 유효 DeepInfra BF16/ZDR 경로와 계정 logging/지역·고지 일치를 확인한다. 합성 대화/이미지로 실제 provider receipt와 402/권한 구분을 확인한다. 키 값/대화 원문을 증거에 붙이지 않는다.
 4. 실제 thread/편집/삭제/철회/권한 상실·검증 장애가 기존 교수 확정/출력을 차단하는지 확인한다. 장애를 삭제로 판단하거나 영구 캐시로 우회하면 중단한다.

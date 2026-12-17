@@ -1,5 +1,16 @@
 .public-home, .student-page { min-height: 100dvh; }
-.public-home { background: var(--tp-surface); }
+:root:has(.public-masthead) { scrollbar-gutter: stable; }
+.public-home {
+  display: flex;
+  flex-direction: column;
+  background: var(--tp-surface);
+}
+
+.public-home > main {
+  display: grid;
+  align-items: center;
+  flex: 1 0 auto;
+}
 
 .public-frame {
   width: 100%;
@@ -35,7 +46,7 @@
 .public-student-link:hover { color: var(--tp-primary); text-decoration: underline; text-underline-offset: .25em; }
 
 .public-hero {
-  padding-block: clamp(4rem, 12vh, 8rem) clamp(3.5rem, 11vh, 7rem);
+  padding-block: clamp(2.5rem, 8vh, 5rem);
   text-align: center;
 }
 
@@ -55,7 +66,7 @@
 
 .public-hero > p {
   max-width: 31rem;
-  margin: 1.5rem auto 0;
+  margin: .875rem auto 0;
   color: var(--tp-muted);
   font-size: clamp(1.0625rem, 2.1vw, 1.25rem);
   text-wrap: pretty;
@@ -63,15 +74,24 @@
   overflow-wrap: anywhere;
 }
 
-.public-cta {
-  min-width: 10rem;
-  margin-top: 2.25rem;
-  padding-inline: 1.375rem;
+.public-home .public-cta {
+  min-width: 13.5rem;
+  min-height: 4.625rem;
+  max-width: 100%;
+  margin-top: 1.375rem;
+  padding-inline: clamp(1rem, 4vw, 2.125rem);
+  border-radius: 1rem;
+  font-size: clamp(1.125rem, 2.5vw, 1.375rem);
   font-weight: 650;
   word-break: keep-all;
 }
 
 .public-cta span { flex: none; }
+
+.public-footer {
+  border-top: 1px solid var(--tp-line);
+  scroll-margin-top: 1rem;
+}
 
 .public-student-access {
   display: flex;
@@ -79,9 +99,7 @@
   align-items: baseline;
   column-gap: 1.25rem;
   row-gap: .5rem;
-  border-top: 1px solid var(--tp-line);
-  padding-block: 1.5rem 3rem;
-  scroll-margin-top: 1rem;
+  padding-block: 1.25rem 3.25rem;
 }
 
 .public-student-access h2 { font-weight: 720; letter-spacing: -.025em; }
@@ -167,10 +185,6 @@
 @media print {
   .report-masthead { display: none; }
 }
-/* The student guide sits at the very bottom of the landing page. */
-.public-home { display: flex; flex-direction: column; }
-.public-home > main { flex: 1 0 auto; }
-.public-home > .public-student-access { margin-block-start: auto; }
 .public-session { margin: 0; color: var(--tp-muted); font-size: .875rem; font-weight: 600; }
 .public-session > span { color: var(--tp-success); }
 

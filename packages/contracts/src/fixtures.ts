@@ -78,6 +78,8 @@ export const failures = {
   otherProfessorTeam: failure("NOT_FOUND", "리소스를 찾을 수 없습니다."),
   duplicateChannel: failure("CONFLICT", "이미 지정된 팀 또는 채널입니다."),
   invalidOtp: failure("OTP_INVALID", "인증 코드가 유효하지 않습니다."),
+  invalidCredentials: failure("INVALID_CREDENTIALS", "이메일 또는 비밀번호를 확인해 주세요."),
+  passwordSetupExpired: failure("PASSWORD_SETUP_EXPIRED", "비밀번호 설정 시간이 지났습니다. 이메일을 다시 인증해 주세요."),
   expiredOtp: failure("OTP_EXPIRED", "인증 코드가 만료되었습니다."),
   rateLimited: failure("RATE_LIMITED", "잠시 후 다시 시도하세요.", true),
   missingConsent: failure("CONSENT_REQUIRED", "참가자 동의 확인이 필요합니다."),

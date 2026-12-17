@@ -103,6 +103,9 @@ routes.get("/teams/:teamId", async context => {
 |---|---|---|
 | POST `/auth/otp/request` | `otpRequestSchema`: `{email}` | 202 / `otpRequestResponseSchema`: `{challengeId, expiresAt, resendAvailableAt}` |
 | POST `/auth/otp/verify` | `otpVerifySchema`: `{challengeId, code}` | 200 / `sessionResponseSchema`: `{professor, expiresAt}` + 세션 쿠키 |
+| POST `/auth/password/verify-code` | `passwordOtpVerifySchema`: `{challengeId, code, purpose}` | 200 / `passwordOtpVerifyResponseSchema`: `{setupToken, expiresAt}` |
+| POST `/auth/password/setup` | `passwordSetupSchema`: `{setupToken, password}` | 200 / `passwordSetupResponseSchema`: `{passwordSet:true}` |
+| POST `/auth/password/login` | `passwordLoginSchema`: `{email, password}` | 200 / `sessionResponseSchema` + 세션 쿠키 |
 | GET `/auth/me` | body 없음 | 200 / `sessionResponseSchema` |
 | POST `/auth/logout` | body 없음 | 200 / `logoutResponseSchema`: `{loggedOut:true}` + 쿠키 만료 |
 
@@ -114,7 +117,8 @@ OTP 요청은 이메일 허용 여부를 열거할 수 없도록 동일한 성�
 
 | 항목 | 값 |
 |---|---|
-| 로그인과 가입 | 첫 OTP 검증에 성공하면 정규화한 주소로 `professors` 행을 만든다. 같은 이메일은 기존 계정을 사용한다. |
+| 로그인과 가입 | 회원가입(`purpose: "signup"`)과 재설정(`purpose: "reset"`)은 코드 확인 뒤 일회용 설정 토큰을 발급한다. 토큰의 해시와 용도는 서버에 저장하며 10분까지 유효하다. 설정 단계에서 정규화한 이메일의 교수 계정에 비밀번호를 저장하고 이전 세션을 종료한다. 웹 로그인은 별도 비밀번호 요청으로 세션을 연다. 기존 `/auth/otp/verify`의 OTP 세션은 비밀번호를 설정하기 전까지 이용할 수 있다. |
+| 비밀번호 | 15~128자이며 별도의 난수 salt로 scrypt 해시를 저장한다. 비밀번호 로그인은 이메일 기준 15분에 최대 8회까지 시도한다. 틀린 비밀번호와 아직 비밀번호가 설정되지 않은 이메일에 같은 `INVALID_CREDENTIALS`를 반환한다. |
 | OTP | 6자리, 5분 만료, 단일 사용, challenge당 검증 5회. 5회 초과는 `RATE_LIMITED`, 새 코드 필요 |
 | 발송 제한 | 이메일당 재발송 60초, 1시간 5회. 등록 여부와 무관하게 동일 적용 |
 | 세션 | 8시간 고정 만료, 슬라이딩 없음. 로그인마다 새 토큰. 요청에 실린 이전 세션은 폐기 |

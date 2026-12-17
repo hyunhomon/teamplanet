@@ -176,6 +176,20 @@
       "when": 1796989333027,
       "tag": "0024_personality_matching",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "6",
+      "when": 1797383813783,
+      "tag": "0025_professor_passwords",
+      "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "6",
+      "when": 1797385553114,
+      "tag": "0026_password_setup_proof",
+      "breakpoints": true
     }
   ]
 }

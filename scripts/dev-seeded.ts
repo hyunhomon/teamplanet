@@ -21,7 +21,7 @@ const port = Number(process.env.PORT ?? 8790), email = "dev-professor@example.in
 if (!process.env.TEAMPLANET_DEV_NODE) {
   if (process.argv.includes("--reset")) rmSync(dir, { recursive: true, force: true });
   mkdirSync(dir, { recursive: true });
-  const workers = await Bun.build({ entrypoints: [join(root, "tests/e2e/api-worker.ts"), join(root, "tests/e2e/consumer-worker.ts")], root, outdir: dir, target: "browser", format: "esm" });
+  const workers = await Bun.build({ entrypoints: [join(root, "tests/e2e/api-worker.ts"), join(root, "tests/e2e/consumer-worker.ts")], root, outdir: dir, target: "node", format: "esm" });
   if (!workers.success) throw Error(`worker build: ${workers.logs}`);
   const runner = await Bun.build({ entrypoints: [import.meta.path], target: "node", format: "esm", external: ["miniflare", "drizzle-orm/migrator", "zod"], outdir: join(dir, "runner"), define: { "import.meta.dir": JSON.stringify(import.meta.dir) } });
   if (!runner.success) throw Error(`runner build: ${runner.logs}`);
@@ -60,7 +60,7 @@ const mf = new Miniflare(convertV4MiniflareOptions({ host: "127.0.0.1", port, re
   { name: "dev-web", modulesRoot: webRoot, modules: [webMain, ...webChunks].map(path => ({ type: "ESModule" as const, path })),
     compatibilityDate: webConfig.compatibility_date, compatibilityFlags: webConfig.compatibility_flags, outboundService: send, serviceBindings: { API: "dev-api" },
     assets: { directory: resolve(webRoot, webConfig.assets.directory), binding: webConfig.assets.binding, run_worker_first: webConfig.assets.run_worker_first, routerConfig: { has_user_worker: true } } },
-  { name: "dev-api", modules: true, scriptPath: join(dir, "tests/e2e/api-worker.js"), ...common, bindings, d1Databases, r2Buckets, queueProducers: { WORK_QUEUE: queue } },
+  { name: "dev-api", modules: true, scriptPath: join(dir, "tests/e2e/api-worker.js"), ...common, bindings: { ...bindings, AUTH_SEEDED_OTP_LOG: "true" }, d1Databases, r2Buckets, queueProducers: { WORK_QUEUE: queue } },
   { name: "dev-consumer", modules: true, scriptPath: join(dir, "tests/e2e/consumer-worker.js"), ...common, bindings, d1Databases, r2Buckets,
     queueProducers: { WORK_QUEUE: queue, DEAD_LETTER_QUEUE: dlq }, queueConsumers: { [queue]: { maxBatchSize: 1, maxBatchTimeout: 0, maxRetries: 4, retryDelay: 1, deadLetterQueue: dlq } } },
 ] } as unknown as V4MiniflareOptions));
@@ -75,7 +75,12 @@ if (migrated && !await db.prepare("SELECT 1 FROM dev_migrations").first()) {
   // ponytail: a DB saved before this table existed has everything through 0018, and 0019 once team_members
   // no longer references student_slack_mappings. Drop this branch once no such local DB is left (or run --reset).
   const before0019 = (await db.prepare("SELECT sql FROM sqlite_master WHERE name = 'team_members'").first<{ sql: string }>())?.sql.includes("student_slack_mappings");
-  for (const migration of migrations.slice(0, before0019 ? 19 : migrations.length)) await db.prepare("INSERT INTO dev_migrations VALUES (?)").bind(migration.hash).run();
+  const passwordTables = await db.prepare("SELECT 1 FROM sqlite_master WHERE name = 'professor_passwords'").first();
+  const setupProof = await db.prepare("SELECT 1 FROM pragma_table_info('auth_challenges') WHERE name = 'password_setup_hash'").first();
+  const applied = before0019 ? 19 : !passwordTables ? 25 : !setupProof ? 26 : migrations.length;
+  for (const migration of migrations.slice(0, applied)) {
+    await db.prepare("INSERT INTO dev_migrations VALUES (?)").bind(migration.hash).run();
+  }
 }
 for (const migration of migrations) {
   if (await db.prepare("SELECT 1 FROM dev_migrations WHERE hash = ?").bind(migration.hash).first()) continue;
@@ -156,7 +161,7 @@ async function seed() {
 try {
   if (await db.prepare("SELECT 1 FROM professors WHERE email = ?").bind(email).first()) console.log("기존 합성 데이터를 사용합니다. 새로 시작하려면 --reset");
   else { await seed(); console.log("합성 데이터를 넣었습니다: 수업 2개, 팀 3개, 학생 8명, 문의 2건 (1팀은 수집 중)"); }
-  console.log(`\n  ${base}/login 에서 ${email} 로 로그인하세요. 인증 코드는 이 창에 표시됩니다.`);
+  console.log(`\n  ${base}/login 에서 ${email} 로 로그인하세요. 처음에는 '비밀번호 재설정'을 선택하세요. 인증 코드는 이 창에 표시됩니다.`);
   console.log("  Slack·메일·모델은 모두 가짜입니다. '연결 관리'는 실제 Slack으로 이동하므로 누르지 마세요. 종료: Ctrl+C\n");
 } catch (error) {
   console.error("seed failed:", error);

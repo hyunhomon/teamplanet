@@ -48,10 +48,26 @@ export const teamMemberSchema = z.strictObject({
 export const otpRequestSchema = z.strictObject({ email: emailSchema });
 export const otpRequestResponseSchema = z.strictObject({
   challengeId: challengeIdSchema, expiresAt: dateTimeSchema, resendAvailableAt: dateTimeSchema,
+  delivery: z.literal("local_log").optional(),
 });
 export const otpVerifySchema = z.strictObject({
   challengeId: challengeIdSchema, code: z.string().regex(/^\d{6}$/),
 });
+export const professorPasswordMinLength = 15;
+export const professorPasswordMaxLength = 128;
+const passwordInputSchema = z.string().min(1).max(professorPasswordMaxLength);
+export const passwordLoginSchema = z.strictObject({ email: emailSchema, password: passwordInputSchema });
+export const passwordSetupPurposeSchema = z.enum(["signup", "reset"]);
+export type PasswordSetupPurpose = z.infer<typeof passwordSetupPurposeSchema>;
+export const passwordOtpVerifySchema = otpVerifySchema.extend({ purpose: passwordSetupPurposeSchema });
+const passwordSetupTokenSchema = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
+export const passwordOtpVerifyResponseSchema = z.strictObject({
+  setupToken: passwordSetupTokenSchema, expiresAt: dateTimeSchema,
+});
+export const passwordSetupSchema = z.strictObject({
+  setupToken: passwordSetupTokenSchema, password: passwordInputSchema.min(professorPasswordMinLength),
+});
+export const passwordSetupResponseSchema = z.strictObject({ passwordSet: z.literal(true) });
 export const sessionResponseSchema = z.strictObject({ professor: professorSchema, expiresAt: dateTimeSchema });
 export const logoutResponseSchema = z.strictObject({ loggedOut: z.literal(true) });
 export const createCourseSchema = z.strictObject({ name: nameSchema });
@@ -148,7 +164,7 @@ export const teamStudentParamsSchema = z.strictObject({ teamId: teamIdSchema, st
 
 export const apiErrorCodes = [
   "VALIDATION_ERROR", "UNAUTHENTICATED", "FORBIDDEN", "NOT_FOUND", "CONFLICT",
-  "OTP_INVALID", "OTP_EXPIRED", "RATE_LIMITED", "CONSENT_REQUIRED",
+  "OTP_INVALID", "OTP_EXPIRED", "PASSWORD_SETUP_EXPIRED", "INVALID_CREDENTIALS", "RATE_LIMITED", "CONSENT_REQUIRED",
   "CHANNEL_MEMBERSHIP_REQUIRED", "POLICY_NOT_APPROVED", "EMAIL_DELIVERY_UNAVAILABLE", "SLACK_UNAVAILABLE", "INTERNAL_SERVER_ERROR",
 ] as const;
 export const apiErrorSchema = z.strictObject({
@@ -204,6 +220,6 @@ export type ApiErrorCode = ApiError["error"]["code"];
 
 export const apiErrorStatus = {
   VALIDATION_ERROR: 400, UNAUTHENTICATED: 401, FORBIDDEN: 403, NOT_FOUND: 404, CONFLICT: 409,
-  OTP_INVALID: 401, OTP_EXPIRED: 401, RATE_LIMITED: 429, CONSENT_REQUIRED: 409,
+  OTP_INVALID: 401, OTP_EXPIRED: 401, PASSWORD_SETUP_EXPIRED: 401, INVALID_CREDENTIALS: 401, RATE_LIMITED: 429, CONSENT_REQUIRED: 409,
   CHANNEL_MEMBERSHIP_REQUIRED: 409, POLICY_NOT_APPROVED: 409, EMAIL_DELIVERY_UNAVAILABLE: 503, SLACK_UNAVAILABLE: 503, INTERNAL_SERVER_ERROR: 500,
 } as const satisfies Record<ApiErrorCode, number>;

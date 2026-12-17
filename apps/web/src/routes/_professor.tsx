@@ -1,5 +1,4 @@
 import { createFileRoute, Outlet } from "@tanstack/react-router";
-import BrandLink from "../components/BrandLink";
 import ProfessorWorkspace from "../components/ProfessorWorkspace";
 import "../styles/public.css";
 
@@ -27,7 +26,7 @@ function ProfessorPage() {
     <div className="workspace-shell">
       <a className="skip-link" href="#main-content">본문으로 이동</a>
       <div className="workspace-page">
-        <ProfessorWorkspace><BrandLink /></ProfessorWorkspace>
+        <ProfessorWorkspace />
         <Outlet />
         <noscript><p className="form-error">로그인 상태를 확인하려면 브라우저에서 JavaScript를 켜 주세요.</p></noscript>
       </div>

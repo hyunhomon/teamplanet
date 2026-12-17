@@ -1,15 +1,16 @@
 import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import {
-  apiErrorSchema, logoutResponseSchema, otpRequestResponseSchema, sessionResponseSchema,
+  apiErrorSchema, logoutResponseSchema, otpRequestResponseSchema, passwordOtpVerifyResponseSchema, sessionResponseSchema,
 } from "@teamplanet/contracts";
 import { professors } from "@teamplanet/contracts/fixtures";
 import { sqliteD1 } from "../../../tests/helpers/d1";
-import { authPolicy, sha256 } from "./auth";
+import { authPolicy, passwordLoginPolicy, sha256 } from "./auth";
 import { createApp, type Bindings } from "./index";
 import { defaultMailer, resendMailer, type OtpMail } from "./mailer";
 
 const ORIGIN = "https://teamplanet.cloby.co";
 const professor = professors[0]!;
+const password = "synthetic setup passphrase";
 let clock: number;
 let database: ReturnType<typeof sqliteD1>;
 let sent: OtpMail[];
@@ -48,6 +49,87 @@ async function login() {
   const cookie = response.headers.get("Set-Cookie")!.split(";")[0]!;
   return { response, cookie };
 }
+
+test("signup consumes verified email proof once and requires separate password sign-in", async () => {
+  const email = "new-password-professor@example.invalid";
+  const { challengeId } = otpRequestResponseSchema.parse(await (await requestOtp(email)).json());
+  const code = sent.at(-1)!.code;
+  const account = () => database.sqlite.query("SELECT id FROM professors WHERE email = ?").get(email);
+  const verify = (submitted: string) => call("/password/verify-code", { body: { challengeId, code: submitted, purpose: "signup" } });
+  expect(await errorCode(await verify(code === "000000" ? "000001" : "000000"))).toBe("OTP_INVALID");
+  expect(account()).toBeNull();
+  const verifications = await Promise.all([verify(code), verify(code)]);
+  expect(verifications.map(response => response.status).sort()).toEqual([200, 401]);
+  const proofResponse = verifications.find(response => response.ok)!;
+  expect(proofResponse.headers.get("Set-Cookie")).toBeNull();
+  const { setupToken } = passwordOtpVerifyResponseSchema.parse(await proofResponse.json());
+  expect(account()).toBeNull();
+  const setup = () => call("/password/setup", { body: { setupToken, password } });
+  const responses = await Promise.all([setup(), setup()]);
+  expect(responses.map(response => response.status).sort()).toEqual([200, 401]);
+  expect(responses.every(response => response.headers.get("Set-Cookie") === null)).toBe(true);
+  expect(database.sqlite.query("SELECT password_hash FROM professor_passwords").get()).toEqual({
+    password_hash: expect.stringMatching(/^scrypt-v1\$[0-9a-f]{32}\$[0-9a-f]{64}$/),
+  });
+  const response = await call("/password/login", { body: { email: email.toUpperCase(), password } });
+  expect(response.status).toBe(200);
+  expect(response.headers.get("Set-Cookie")).toContain("__Host-teamplanet_session=");
+  const registered = sessionResponseSchema.parse(await response.json()).professor;
+  expect(registered.email).toBe(email);
+  expect(account()).toEqual({ id: registered.id });
+  const cookie = response.headers.get("Set-Cookie")!.split(";")[0]!;
+  clock += authPolicy.resendCooldownMs;
+  const next = otpRequestResponseSchema.parse(await (await requestOtp(email)).json());
+  const duplicate = await call("/password/verify-code", {
+    body: { challengeId: next.challengeId, code: sent.at(-1)!.code, purpose: "signup" },
+  });
+  expect(await errorCode(duplicate)).toBe("CONFLICT");
+  expect(await errorCode(await call("/otp/verify", { body: { challengeId: next.challengeId, code: sent.at(-1)!.code } }))).toBe("OTP_INVALID");
+  expect((await call("/me", { method: "GET", cookie })).status).toBe(200);
+});
+
+test("email-verified password reset preserves the professor and revokes earlier sessions", async () => {
+  const { cookie } = await login();
+  clock += authPolicy.resendCooldownMs;
+  const { challengeId } = otpRequestResponseSchema.parse(await (await requestOtp()).json());
+  const verified = await call("/password/verify-code", { body: { challengeId, code: sent.at(-1)!.code, purpose: "reset" } });
+  const { setupToken } = passwordOtpVerifyResponseSchema.parse(await verified.json());
+  const reset = await call("/password/setup", { body: { setupToken, password } });
+  expect(await reset.json()).toEqual({ passwordSet: true });
+  expect(await errorCode(await call("/me", { method: "GET", cookie }))).toBe("UNAUTHENTICATED");
+  const signIn = await call("/password/login", { body: { email: professor.email, password } });
+  expect(sessionResponseSchema.parse(await signIn.json()).professor).toEqual(professor);
+
+  const email = "missing-professor@example.invalid";
+  const fresh = otpRequestResponseSchema.parse(await (await requestOtp(email)).json());
+  const missing = await call("/password/verify-code", { body: { challengeId: fresh.challengeId, code: sent.at(-1)!.code, purpose: "reset" } });
+  expect(missing.status).toBe(404);
+  expect(database.sqlite.query("SELECT id FROM professors WHERE email = ?").get(email)).toBeNull();
+});
+
+test("expired or unrelated password setup proof cannot create a professor", async () => {
+  const email = "expired-setup@example.invalid";
+  const { challengeId } = otpRequestResponseSchema.parse(await (await requestOtp(email)).json());
+  const verified = await call("/password/verify-code", { body: { challengeId, code: sent.at(-1)!.code, purpose: "signup" } });
+  const proof = passwordOtpVerifyResponseSchema.parse(await verified.json());
+  expect(await errorCode(await call("/password/setup", { body: { setupToken: "a".repeat(43), password } }))).toBe("PASSWORD_SETUP_EXPIRED");
+  clock = Date.parse(proof.expiresAt);
+  expect(await errorCode(await call("/password/setup", { body: { setupToken: proof.setupToken, password } }))).toBe("PASSWORD_SETUP_EXPIRED");
+  expect(database.sqlite.query("SELECT id FROM professors WHERE email = ?").get(email)).toBeNull();
+});
+
+test("password login is generic for missing credentials and rate limits guesses with a retry deadline", async () => {
+  const signIn = (email: string) => call("/password/login", { body: { email, password } });
+  expect(await errorCode(await signIn("unknown@example.invalid"))).toBe("INVALID_CREDENTIALS");
+  for (let attempt = 0; attempt < passwordLoginPolicy.maxAttempts; attempt++) {
+    expect(await errorCode(await signIn(professor.email))).toBe("INVALID_CREDENTIALS");
+  }
+  const limited = await signIn(professor.email.toUpperCase());
+  expect(limited.headers.get("Retry-After")).toBe(String(passwordLoginPolicy.windowMs / 1000));
+  expect(await errorCode(limited)).toBe("RATE_LIMITED");
+  clock += passwordLoginPolicy.windowMs;
+  expect(await errorCode(await signIn(professor.email))).toBe("INVALID_CREDENTIALS");
+});
 
 test("OTP login issues a hardened session cookie that /me and logout honour", async () => {
   const { response, cookie } = await login();

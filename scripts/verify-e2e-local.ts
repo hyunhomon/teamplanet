@@ -12,7 +12,7 @@ import { runBrowserJourney } from "../tests/e2e/journey";
 const root=resolve(import.meta.dir,".."), cache=join(root,"node_modules/.cache");mkdirSync(cache,{recursive:true});
 const dir=process.env.TEAMPLANET_E2E_DIR??mkdtempSync(join(cache,"e2e-local-"));
 if(!process.env.TEAMPLANET_E2E_NODE){
-  const workers=await Bun.build({entrypoints:[join(root,"tests/e2e/api-worker.ts"),join(root,"tests/e2e/consumer-worker.ts")],root,outdir:dir,target:"browser",format:"esm"});
+  const workers=await Bun.build({entrypoints:[join(root,"tests/e2e/api-worker.ts"),join(root,"tests/e2e/consumer-worker.ts")],root,outdir:dir,target:"node",format:"esm"});
   if(!workers.success)throw Error(`E2E worker build: ${workers.logs}`);
   const runner=await Bun.build({entrypoints:[import.meta.path],target:"node",format:"esm",external:["miniflare","drizzle-orm/migrator","zod","playwright-core"],outdir:join(dir,"runner"),define:{"import.meta.dir":JSON.stringify(import.meta.dir)}});
   if(!runner.success)throw Error(`E2E runner build: ${runner.logs}`);
