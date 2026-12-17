@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { Button } from "./ui";
-import { competencyLabels, studentReportSchema, type StudentReport } from "@teamplanet/contracts";
+import { studentReportSchema, type StudentReport } from "@teamplanet/contracts";
 import { judgementLabels } from "../lib/results";
 import { limitationLabels } from "../lib/analysis-dashboard";
 import { readReportLocation, reportLocationState } from "../lib/report-location";
@@ -72,7 +72,7 @@ export default function StudentReportPage() {
       <dl className="report-metadata"><div><dt>관찰 기간</dt><dd>{date(report.from)} - {date(report.to)} (한국 시각)</dd></div><div><dt>분석 버전·기준</dt><dd>버전 {report.runVersion} · {report.rubricVersion}</dd></div>
         <div><dt>교수 확인 완료</dt><dd>{date(report.professorConfirmedAt)}</dd></div><div><dt>출력 전 원문 검증</dt><dd>{date(report.verifiedAt)}</dd></div></dl>
       <section><h3>AI 관찰 개요</h3><p>{report.overview}</p><ul>{report.overviewLimitations.map((l,i) => <li key={i}>{limit(l)}</li>)}</ul></section>
-      {report.cards.map(card => <section className="report-card" key={card.key}><h3>{competencyLabels[card.key]}</h3><p className="report-judgement">교수 최종 판단 · {judgementLabels[card.judgement]}</p><p>{card.narrative}</p>
+      {report.cards.map(card => <section className="report-card" key={card.key}><h3>{card.label}</h3><p className="report-judgement">교수 최종 판단 · {judgementLabels[card.judgement]}</p><p>{card.narrative}</p>
         <h4>교수 검토·변경 사유</h4><p>{card.reason}</p><p className="report-ai-note">AI 초안 · {judgementLabels[card.aiJudgement]} · AI 해석 신뢰도 {({ low: "낮음", medium: "중간", high: "높음" })[card.aiConfidence]}{card.aiRequestedHumanReview && " · AI 검토 요청을 교수가 확인한 항목"}</p>
         <h4>근거 요약</h4>{card.evidence.filter(e => e.kind === "support").length ? <ul>{card.evidence.filter(e => e.kind === "support").map((e,i) => <li key={i}>{e.summary}<ul>{e.limitations.map((l,j) => <li key={j}>{limit(l)}</li>)}</ul></li>)}</ul> : <p>관찰 가능한 근거가 부족합니다.</p>}
         <h4>반례</h4>{card.evidence.filter(e => e.kind === "counter").length ? <ul>{card.evidence.filter(e => e.kind === "counter").map((e,i) => <li key={i}>{e.summary}<ul>{e.limitations.map((l,j) => <li key={j}>{limit(l)}</li>)}</ul></li>)}</ul> : <p>이 범위에서 별도로 연결된 반례가 없습니다. 반례가 없음을 보장하지 않습니다.</p>}

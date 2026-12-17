@@ -5,7 +5,7 @@ import { competencyAssessmentSchema } from "./validation";
 export const studentReportSchema = z.strictObject({ runId: runIdSchema, studentId: studentIdSchema, studentDisplayName: z.string(), courseName: z.string(),
   runVersion: z.number().int().positive(), artifactHash: hashSchema, rubricVersion: z.literal("communication-v1"), from: dateTimeSchema, to: dateTimeSchema,
   verifiedAt: dateTimeSchema, professorConfirmedAt: dateTimeSchema, overview: z.string(), overviewLimitations: z.array(z.string()),
-  cards: z.array(z.strictObject({ key: competencyAssessmentSchema.shape.key, judgement: competencyAssessmentSchema.shape.judgement, narrative: z.string(), reason: z.string(),
+  cards: z.array(z.strictObject({ key: competencyAssessmentSchema.shape.key, label: z.string().min(1), judgement: competencyAssessmentSchema.shape.judgement, narrative: z.string(), reason: z.string(),
     aiJudgement: competencyAssessmentSchema.shape.judgement, aiConfidence: competencyAssessmentSchema.shape.confidence,
     limitations: z.array(z.string()), aiRequestedHumanReview: z.boolean(),
     evidence: z.array(z.strictObject({ kind: z.enum(["support", "counter"]), summary: z.string(), limitations: z.array(z.string()) })) })),

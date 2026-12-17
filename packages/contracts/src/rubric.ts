@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { competencyKeys } from "./keys";
-import { competencyAssessmentSchema } from "./validation";
+import { competencyAssessmentSchema, competencyKeySchema, customCompetencyKeySchema } from "./validation";
 import { courseIdSchema, dateTimeSchema } from "./api";
 
 export const rubricVersion = "communication-v1" as const;
@@ -11,13 +11,54 @@ export const competencyLabels = {
   decision_execution: "의사결정·실행 연결",
 } as const satisfies Record<(typeof competencyKeys)[number], string>;
 
+// The stored array is limited to 1~4 items by a DB CHECK (0011), so fixed and custom competencies share four slots.
+export const MAX_SELECTED_COMPETENCIES = 4;
+export const MAX_CUSTOM_COMPETENCIES = 4;
+/** #105: a competency the professor named. The name alone tells the model what to look for. */
+export const customCompetencySchema = z.strictObject({
+  key: customCompetencyKeySchema,
+  label: z.string().trim().min(1).max(30),
+});
+export type CustomCompetency = z.infer<typeof customCompetencySchema>;
+
 // No implicit all-four default. Persist this selection in #3/#9 and snapshot it in #16.
+// customCompetencies is absent for selections made before #105; every defined custom competency is selected.
 export const rubricSelectionSchema = z.strictObject({
   rubricVersion: z.literal(rubricVersion),
-  selectedCompetencies: z.array(z.enum(competencyKeys)).min(1).max(4)
+  selectedCompetencies: z.array(competencyKeySchema).min(1).max(MAX_SELECTED_COMPETENCIES)
     .refine(keys => new Set(keys).size === keys.length, "Duplicate competency"),
+  customCompetencies: z.array(customCompetencySchema).max(MAX_CUSTOM_COMPETENCIES).optional(),
+}).superRefine((value, ctx) => {
+  const defined = (value.customCompetencies ?? []).map(item => item.key);
+  if (new Set(defined).size !== defined.length) ctx.addIssue({ code: "custom", path: ["customCompetencies"], message: "Duplicate custom competency" });
+  const customSelected = value.selectedCompetencies.filter(key => key.startsWith("custom_"));
+  if (customSelected.length !== defined.length || customSelected.some(key => !defined.includes(key))) {
+    ctx.addIssue({ code: "custom", path: ["customCompetencies"], message: "Custom competencies must be defined and selected together" });
+  }
 });
 export type RubricSelection = z.infer<typeof rubricSelectionSchema>;
+export type CompetencyKeyValue = RubricSelection["selectedCompetencies"][number];
+
+/** Display name of a competency: the fixed label, or the professor's own name for a custom one. */
+export function competencyLabel(key: string, selection?: Pick<RubricSelection, "customCompetencies"> | null) {
+  return (competencyLabels as Record<string, string>)[key] ?? selection?.customCompetencies?.find(item => item.key === key)?.label ?? "직접 만든 역량";
+}
+
+/**
+ * course_rubric_settings.selected_competencies_json stays a JSON array (no migration): fixed keys as strings,
+ * custom competencies as their full definition objects, in selection order.
+ */
+export function storedRubricSelection(selection: RubricSelection) {
+  return JSON.stringify(selection.selectedCompetencies.map(key => selection.customCompetencies?.find(item => item.key === key) ?? key));
+}
+export function parseStoredRubricSelection(version: unknown, json: string | null | undefined) {
+  let stored: unknown; try { stored = JSON.parse(json ?? "null"); } catch { stored = null; }
+  if (!Array.isArray(stored)) return rubricSelectionSchema.safeParse({ rubricVersion: version, selectedCompetencies: stored });
+  const custom = stored.filter((item): item is object => typeof item === "object" && item !== null);
+  return rubricSelectionSchema.safeParse({ rubricVersion: version,
+    selectedCompetencies: stored.map(item => typeof item === "object" && item !== null ? (item as { key?: unknown }).key : item),
+    ...(custom.length ? { customCompetencies: custom } : {}) });
+}
 
 // An unset selection is explicit; no implicit all-competencies default.
 export const courseRubricResponseSchema = z.strictObject({

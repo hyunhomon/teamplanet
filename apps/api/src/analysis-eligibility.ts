@@ -1,5 +1,5 @@
 import type { Context } from "hono";
-import { analysisPreviewSchema, rubricSelectionSchema, type AnalysisPreview } from "@teamplanet/contracts";
+import { analysisPreviewSchema, parseStoredRubricSelection, type AnalysisPreview } from "@teamplanet/contracts";
 import { processingWriteGuard } from "@teamplanet/collection";
 import { owned, type ProtectedEnv } from "./guard";
 import { apiError } from "./errors";
@@ -10,8 +10,7 @@ export async function analysisEligibility(c: Context<ProtectedEnv>, input: { tea
   if (!team) return null;
   const config = await db.prepare(`SELECT c.*, r.rubric_version, r.selected_competencies_json, r.updated_at AS rubric_updated FROM courses c
     LEFT JOIN course_rubric_settings r ON r.course_id = c.id WHERE c.id = ?`).bind(team.course_id).first<any>();
-  let selected: unknown; try { selected = JSON.parse(config.selected_competencies_json ?? "null"); } catch { selected = null; }
-  const parsed = rubricSelectionSchema.safeParse({ rubricVersion: config.rubric_version, selectedCompetencies: selected });
+  const parsed = parseStoredRubricSelection(config.rubric_version, config.selected_competencies_json);
   const selection = parsed.success ? parsed.data : null;
   const reasons: AnalysisPreview["reasons"] = [], a = Date.parse(from), b = Date.parse(to);
   if (!selection || config.starts_at === null || config.ends_at === null) reasons.push("SETTINGS_REQUIRED");

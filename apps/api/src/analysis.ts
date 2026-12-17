@@ -1,6 +1,6 @@
 import { Hono, type Context } from "hono";
 import type { Queue } from "@cloudflare/workers-types";
-import { analysisErrorSchema, pipelineMetadataSchema, analysisRunResponseSchema, analysisDashboardSchema, analysisPreviewRequestSchema, analysisRunListSchema, createAnalysisRunSchema, jobKey, rubricSelectionSchema, runIdSchema, teamIdSchema, type QueueEnvelope } from "@teamplanet/contracts";
+import { analysisErrorSchema, pipelineMetadataSchema, analysisRunResponseSchema, analysisDashboardSchema, analysisPreviewRequestSchema, analysisRunListSchema, createAnalysisRunSchema, jobKey, parseStoredRubricSelection, runIdSchema, teamIdSchema, type QueueEnvelope } from "@teamplanet/contracts";
 import { loadSpec, readRunArtifacts, snapshot, type Spec } from "@teamplanet/analysis";
 import { processingWriteGuard, runValidityGuard, sha256Hex, validConsentSql, SourceUnavailable, type SlackFetch } from "@teamplanet/collection";
 import { dispatchJob, JobStore } from "@teamplanet/queue";
@@ -51,8 +51,7 @@ export function analysisRoutes(now: () => number, send: SlackFetch = (url, init)
       FROM teams t JOIN courses c ON c.id = t.course_id LEFT JOIN course_rubric_settings r ON r.course_id = c.id
       WHERE c.professor_id = ? ORDER BY c.name, t.name, t.id`).bind(c.get("professor").id).all<any>();
     return c.json(analysisDashboardSchema.parse({ teams: rows.results.map(row => {
-      let selected: unknown; try { selected = JSON.parse(row.selected_competencies_json ?? "null"); } catch { selected = null; }
-      const selection = rubricSelectionSchema.safeParse({ rubricVersion: row.rubric_version, selectedCompetencies: selected });
+      const selection = parseStoredRubricSelection(row.rubric_version, row.selected_competencies_json);
       return { team: { id: row.id, courseId: row.course_id, workspaceId: row.workspace_id, channelId: row.channel_id, name: row.name, collectionStatus: row.collection_status },
         courseName: row.course_name, startsAt: row.starts_at === null ? null : new Date(row.starts_at).toISOString(), endsAt: row.ends_at === null ? null : new Date(row.ends_at).toISOString(),
         selection: selection.success ? selection.data : null, members: row.members, confirmed: row.confirmed, unmapped: row.unmapped };
