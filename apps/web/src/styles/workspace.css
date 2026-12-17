@@ -114,27 +114,15 @@
 
 .workspace-main { grid-area: main; min-width: 0; }
 .workspace-content {
+  --tp-control: 2.75rem;
+  --tp-body: 1rem;
+  --tp-panel-radius: 1.25rem;
+  --workspace-card-padding: clamp(.875rem, 2vw, 1.25rem);
+  --workspace-panel-heading: clamp(1.1875rem, 2vw, 1.375rem);
   width: 100%;
-  max-width: calc(56rem + var(--tp-gutter) * 2);
-  margin-inline: auto;
-  padding: clamp(2rem, 5vw, 4rem) var(--tp-gutter);
-}
-
-.workspace-content[data-view="overview"] {
-  max-width: 70rem;
-  padding-block: clamp(1.75rem, 4.5vw, 3rem);
-}
-
-.workspace-content[data-view="analysis"] {
-  max-width: calc(68rem + var(--tp-gutter) * 2);
-}
-
-.workspace-content:is([data-view="setup"], [data-view="students"], [data-view="participants"], [data-view="inquiries"]) {
   max-width: calc(64rem + var(--tp-gutter) * 2);
-}
-
-.workspace-content:is([data-view="setup"], [data-view="students"], [data-view="participants"], [data-view="inquiries"]) :is(.workspace-heading, .workspace-tools) {
-  margin-block-end: clamp(1rem, 2vw, 1.5rem);
+  margin-inline: auto;
+  padding: clamp(1.75rem, 4vw, 3rem) var(--tp-gutter);
 }
 
 .workspace-tools {
@@ -142,34 +130,26 @@
   flex-wrap: wrap;
   align-items: end;
   gap: .625rem;
-  margin-block-end: clamp(1.375rem, 3vw, 2.25rem);
+  margin-block-end: clamp(1rem, 2vw, 1.5rem);
 }
 
 .workspace-tools-field { flex: 1 1 22rem; min-inline-size: 0; }
 
 .workspace-tools :is(select, .ds-button) {
-  min-block-size: 3.125rem;
-  font-size: clamp(1rem, 1.5vw, 1.1875rem);
-}
-
-.workspace-content:is([data-view="setup"], [data-view="students"], [data-view="analysis"], [data-view="inquiries"]) {
-  --tp-control: 2.75rem;
-  --tp-body: 1rem;
-  --tp-panel-radius: 1.25rem;
-  --workspace-card-padding: clamp(.875rem, 2vw, 1.25rem);
-  --workspace-panel-heading: clamp(1.1875rem, 2vw, 1.375rem);
-  padding-block: clamp(1.75rem, 4vw, 3.5rem);
-}
-
-.workspace-content:is([data-view="setup"], [data-view="students"], [data-view="analysis"], [data-view="inquiries"]) .workspace-tools :is(select, .ds-button) {
   min-block-size: 2.875rem;
   font-size: clamp(1rem, 1.4vw, 1.125rem);
 }
 
-.workspace-content:is([data-view="setup"], [data-view="students"], [data-view="analysis"], [data-view="inquiries"]) .workspace-tools select {
+.workspace-tools select {
   display: block;
   padding-block: .375rem;
 }
+
+.workspace-layout :is(a, button, input, select, textarea, summary):focus-visible {
+  outline: 2px solid var(--tp-primary);
+  outline-offset: -2px;
+}
+.workspace-layout :is(h1, h2)[tabindex="-1"]:focus { outline: none; }
 
 .workspace-tools .ds-button { padding-inline: clamp(.75rem, 2vw, 1.125rem); }
 
@@ -195,21 +175,17 @@
 
 .workspace-heading {
   min-width: 0;
-  margin-block-end: clamp(1.5rem, 4vw, 2.25rem);
+  margin-block-end: clamp(1rem, 2vw, 1.5rem);
 }
 
 .workspace-heading h1 {
   color: var(--tp-ink);
-  font-size: clamp(1.875rem, 5vw, 2.875rem);
+  font-size: clamp(1.875rem, 5vw, 2.5rem);
   font-weight: 790;
   line-height: 1.25;
   letter-spacing: -.055em;
   word-break: keep-all;
   overflow-wrap: anywhere;
-}
-
-.workspace-content[data-view="overview"] .workspace-heading h1 {
-  font-size: clamp(1.875rem, 5vw, 2.5rem);
 }
 
 .workspace-heading p {

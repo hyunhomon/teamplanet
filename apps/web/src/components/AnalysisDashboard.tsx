@@ -88,15 +88,15 @@ export default function AnalysisDashboard({ professorId, initialSelection, onSig
   </section>;
   return <div className="analysis-dashboard">
     <div className="workspace-tools">
-      {state.teams.length > 0 && <label className="setup-choice workspace-tools-field">수업 / 팀
+      <label className="setup-choice workspace-tools-field">수업 / 팀
         <span className="workspace-select">
-          <select value={state.teamId} disabled={disabled} onChange={event => void controller.selectTeam(event.target.value)}>
+          <select value={state.teamId} disabled={disabled || !state.teams.length} onChange={event => void controller.selectTeam(event.target.value)}>
             <option value="" disabled>수업 / 팀 선택</option>
             {state.teams.map(t => <option key={t.team.id} value={t.team.id}>{t.courseName} / {t.team.name}</option>)}
           </select>
         </span>
-      </label>}
-      <Button variant="secondary" disabled={disabled} onClick={() => void controller.load()}>{state.busy ? "확인 중…" : "새로고침"}</Button>
+      </label>
+      <Button variant="secondary" disabled={disabled} onClick={() => void controller.load()}>새로고침</Button>
     </div>
     {waiting > 0 && <p role="status">{waiting}초 후 다시 확인할 수 있습니다.</p>}
     {state.error && <p className="form-error" role="alert">{state.error}</p>}
@@ -104,7 +104,7 @@ export default function AnalysisDashboard({ professorId, initialSelection, onSig
     {state.notice && <p className="form-notice" role="status">{state.notice}</p>}
     {state.saved && <div className="analysis-recovery"><p>{state.saved.runId ? "이 브라우저에 보존한 실행이 있습니다." : "응답이 확인되지 않은 실행 요청이 있습니다. 새 요청을 만들기 전에 같은 요청을 확인하세요."}</p>
       <button className="button secondary" disabled={disabled} onClick={() => void controller.create(true)}>{state.saved.runId ? "보존한 실행 보기" : "같은 실행 요청 확인"}</button></div>}
-    {!state.teams.length && !state.busy && !state.error && <section className="analysis-empty" aria-labelledby="analysis-empty-title">
+    {!state.stale && !state.teams.length && !state.busy && !state.error && <section className="analysis-empty" aria-labelledby="analysis-empty-title">
       <h2 id="analysis-empty-title">아직 분석할 팀이 없습니다</h2>
       <p>수업 관리에서 팀과 공식 Slack 채널을 등록하면 분석할 팀을 선택할 수 있습니다.</p>
       <WorkspaceLink className="button secondary" href={workspaceHref("setup")}>수업 관리로 이동</WorkspaceLink>

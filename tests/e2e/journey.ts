@@ -114,6 +114,15 @@ export async function runBrowserJourney({browser,base,db,provider,dir,restart}:{
   await teamForm.getByRole('button',{name:'1팀 만들기',exact:true}).click();
   await page.getByRole('list',{name:'팀 목록'}).getByText('합성 E2E 팀',{exact:true}).waitFor();
   const team:any=await db.prepare('SELECT * FROM teams WHERE course_id=?').bind(course.id).first();await api(`teams/${team.id}/activate`,'POST',{},409);
+  const unusedTeam = await api('teams', 'POST', { courseId: course.id, workspaceId: team.workspace_id, name: '합성 삭제용 팀' }, 201);
+  await page.getByRole('button',{name:'새로고침',exact:true}).click();
+  const unusedTeamRow = page.getByRole('list',{name:'팀 목록'}).getByRole('button',{name:/^합성 삭제용 팀/});
+  await unusedTeamRow.click();
+  await page.getByRole('button',{name:'팀 삭제',exact:true}).click();
+  await page.getByRole('dialog',{name:'합성 삭제용 팀 삭제'}).getByRole('button',{name:'팀 삭제 확인',exact:true}).click();
+  await unusedTeamRow.waitFor({state:'detached'});
+  assert.equal(await db.prepare('SELECT 1 FROM teams WHERE id=?').bind(unusedTeam.id).first(),null);
+
 
   await page.setViewportSize({width:320,height:900});
   const menu=page.getByRole('navigation',{name:'워크스페이스 메뉴'});
@@ -180,6 +189,19 @@ export async function runBrowserJourney({browser,base,db,provider,dir,restart}:{
   await page.getByRole('button',{name:'합성 E2E 학생 (합성 E2E 팀)',exact:true}).waitFor();
   const student:any=await db.prepare('SELECT * FROM students WHERE course_id=?').bind(course.id).first();
   assert.equal(await db.prepare('SELECT 1 FROM student_slack_mappings WHERE student_id=?').bind(student.id).first(),null,'placement does not need a Slack account');
+  const unusedStudent = await api(`courses/${course.id}/students`, 'POST', { displayName: '합성 삭제용 학생' }, 201);
+  await page.getByRole('button',{name:'새로고침',exact:true}).click();
+  await page.getByRole('button',{name:'학생 삭제',exact:true}).click();
+  const deleteStudent = page.getByRole('button',{name:'합성 삭제용 학생 삭제',exact:true});
+  await deleteStudent.click();
+  const deleteDialog = page.getByRole('dialog',{name:'합성 삭제용 학생 학생 삭제'});
+  await deleteDialog.getByRole('button',{name:'취소',exact:true}).click();
+  assert.ok(await db.prepare('SELECT 1 FROM students WHERE id=?').bind(unusedStudent.id).first());
+  await deleteStudent.click();
+  await deleteDialog.getByRole('button',{name:'학생 삭제 확인',exact:true}).click();
+  await deleteStudent.waitFor({state:'detached'});
+  assert.equal(await db.prepare('SELECT 1 FROM students WHERE id=?').bind(unusedStudent.id).first(),null);
+  await page.getByRole('button',{name:'삭제 완료',exact:true}).click();
   // #93: in class the student fills in the course QR form; the professor's confirmation fills the roster entry of the same name.
   const anonymous=await browser.newContext();await anonymous.addInitScript(at=>{Date.now=()=>at;},provider.state.origin);
   const studentPage=await anonymous.newPage();
