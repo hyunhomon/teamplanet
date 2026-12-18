@@ -136,6 +136,7 @@ OTP 요청은 이메일 허용 여부를 열거할 수 없도록 동일한 성�
 |---|---|---|
 | POST `/courses` | `createCourseSchema`: `{name, schedule?}`. `schedule`은 없거나 null이면 미설정 | 201 / `courseSchema`: `{id, professorId, name, createdAt, schedule}` |
 | PUT `/courses/:courseId/schedule` | `updateCourseScheduleSchema`: `{schedule: {days, startTime, endTime} \| null}`. null이면 지운다 | 200 / `courseSchema`. 다른 교수의 수업은 404(감사 `course.schedule_set` denied) |
+| DELETE `/courses/:courseId` | body 없음 | 200 / `deleteCourseResponseSchema`: `{courseId, deleted: true}`. 학생·팀·등록 대기·팀 배치·Slack 연결·동의·동의 이력·동의서 PDF·문의·성격 검사·회피 요청 기록이 하나라도 있으면 409 `CONFLICT`. 수업 요일·시간·분석 역량·문의 기한·QR 등록 코드 설정은 함께 지운다. 모든 삭제 문이 같은 조건을 다시 확인하므로 동시에 학생이 추가되면 아무것도 지우지 않는다. 다른 교수의 수업은 404(감사 `course.delete` denied) |
 | GET `/courses` | body 없음 | 200 / `courseListResponseSchema`: `{courses: Course[]}` |
 | POST `/courses/:courseId/students` | `createStudentSchema`: `{displayName}` | 201 / `studentSchema` |
 | GET `/courses/:courseId/students` | body 없음 | 200 / `studentListResponseSchema`: `{students: Student[]}` |

@@ -436,12 +436,39 @@ function CourseSettings({ state, controller, disabled }: SetupProps) {
 
       </>}
 
+      {state.courseId && <CourseDelete state={state} controller={controller} disabled={disabled} />}
       <details className="setup-task setup-policy-notes setup-data-policy">
         <summary>수집 범위와 데이터 처리 안내</summary>
         <p>성인 내부 파일럿의 동의된 공식 공개 채널만 수집합니다. DM·사적 채널은 제외합니다. 실제 표시명·동의된 프로젝트 이미지 원본은 Qwen/DeepInfra ZDR로 실행 중 전송되며, 원문·이미지를 서비스에 영구 복제하지 않습니다. 교수의 최종 검토를 유지하고 요약·리포트는 수업 종료 후 3개월에 삭제합니다.</p>
       </details>
     </>
   );
+}
+
+/** #100: a course made by mistake can be deleted while it has no students or teams; the server checks the rest. */
+function CourseDelete({ state, controller, disabled }: SetupProps) {
+  const [open, setOpen] = useState(false);
+  const course = state.courses.find(item => item.id === state.courseId);
+  if (!course) return null;
+  const blocked = state.students.length > 0 || state.teams.length > 0;
+  return <section className="setup-task qa-heading" aria-labelledby="course-delete-title">
+    <h2 id="course-delete-title">수업 삭제</h2>
+    <Button variant="secondary" disabled={disabled} onClick={() => setOpen(true)}>수업 삭제</Button>
+    <Dialog open={open} onClose={() => { if (!state.busy) setOpen(false); }} className="setup-dialog">
+      <DialogBackdrop className="setup-dialog-backdrop" />
+      <div className="setup-dialog-position"><DialogPanel className="setup-dialog-panel qa-stack">
+        <DialogTitle as="h2">{course.name} 삭제</DialogTitle>
+        <p>{blocked ? "학생이나 팀이 있는 수업은 삭제할 수 없습니다." : "기간·분석 역량·문의 기한 설정도 함께 삭제합니다."}</p>
+        {!blocked && state.error && <p className="form-error" role="alert">{state.error}</p>}
+        <div className="setup-actions">
+          <Button variant="secondary" disabled={state.busy} onClick={() => setOpen(false)}>{blocked ? "닫기" : "취소"}</Button>
+          {!blocked && <Button variant="danger" disabled={disabled} onClick={() => void controller.deleteCourse(course).then(() => {
+            if (!controller.getSnapshot().error) setOpen(false);
+          })}>수업 삭제 확인</Button>}
+        </div>
+      </DialogPanel></div>
+    </Dialog>
+  </section>;
 }
 
 /** #96: roster, QR registration, matching, placement and Slack accounts: the student work of the first weeks. */
