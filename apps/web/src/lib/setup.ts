@@ -13,7 +13,7 @@ export type Schema<T> = { safeParse(data: unknown): { success: true; data: T } |
 
 const workspaceViews = ["overview", "setup", "students", "participants", "analysis", "inquiries"] as const;
 export type WorkspaceView = typeof workspaceViews[number];
-const workspaceAnchors = new Set(["#main-content", "#slack-setup-title", "#course-setup-title", "#team-setup-title", "#rubric-title", "#students-title", "#matching-title", "#slack-links-title", "#participants-title", "#activate-title", "#prof-inquiries-title"]);
+const workspaceAnchors = new Set(["#main-content", "#new-course", "#slack-setup-title", "#course-setup-title", "#team-setup-title", "#rubric-title", "#students-title", "#matching-title", "#slack-links-title", "#participants-title", "#activate-title", "#prof-inquiries-title"]);
 
 export function workspaceFragment(hash: string) {
   return workspaceAnchors.has(hash) ? hash : "";
@@ -91,7 +91,7 @@ const errorMessages: Record<string, string> = {
   COURSE_IN_USE: "학생·팀·등록·동의·문의 기록이 있는 수업은 삭제할 수 없습니다.",
   RATE_LIMITED: "요청이 많습니다. 대기 시간이 지난 뒤 다시 시도하세요.",
   POLICY_NOT_APPROVED: "수업 기간을 먼저 저장하세요.",
-  CONSENT_REQUIRED: "참가자 전원의 오프라인 동의와 학생 재확인을 확인하세요.",
+  CONSENT_REQUIRED: "참가자 전원의 동의서가 필요합니다.",
   CHANNEL_MEMBERSHIP_REQUIRED: "봇·학생의 공식 채널 참여와 미매핑 참가자를 확인하세요.",
   SLACK_UNAVAILABLE: "Slack 상태를 확인하지 못했습니다. 연결과 권한을 확인한 후 다시 조회하세요.",
 };

@@ -121,7 +121,7 @@
   --workspace-card-padding: clamp(.875rem, 2vw, 1.25rem);
   --workspace-panel-heading: clamp(1.1875rem, 2vw, 1.375rem);
   width: 100%;
-  max-width: calc(64rem + var(--tp-gutter) * 2);
+  max-width: calc(43rem + var(--tp-gutter) * 2);
   margin-inline: auto;
   padding: clamp(1.75rem, 4vw, 3rem) var(--tp-gutter);
 }

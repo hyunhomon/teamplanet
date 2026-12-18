@@ -16,6 +16,7 @@
     "queue:verify:local": "bun scripts/verify-queue-local.ts",
     "e2e:local": "bun scripts/verify-e2e-local.ts",
     "dev:seeded": "bun scripts/dev-seeded.ts",
+    "dev:demo": "bun scripts/dev-seeded.ts --demo",
     "queues:ensure": "bun scripts/ensure-queues.ts",
     "queue:smoke:production": "bun scripts/smoke-queue-production.ts",
     "jobs:recover": "bun scripts/recover-job.ts"

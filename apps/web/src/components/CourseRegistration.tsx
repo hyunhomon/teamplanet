@@ -102,15 +102,15 @@ export default function CourseRegistration({ courseId, disabled, onConfirmed }: 
     {notice && <p role="status">{notice}</p>}
     {pending.length > 0 && <div className="registration-pending">
       <h3>등록 대기 <span className="setup-count">{pending.length}명</span>{flagged > 0 && <Badge tone="warning">확인 필요 {flagged}</Badge>}</h3>
-      <table className="registration-table">
+      <div className="registration-table-wrap"><table className="registration-table">
         <thead><tr><th scope="col" aria-label="선택" /><th scope="col">학번</th><th scope="col">이름</th>
           <th scope="col">학과</th><th scope="col">학년</th><th scope="col">Slack 메일</th><th scope="col">확인</th></tr></thead>
         <tbody>{pending.map(r => <tr key={r.id} data-flagged={r.warnings.length > 0}>
           <td><input type="checkbox" checked={checked.has(r.id)} onChange={() => toggle(r.id)} aria-label={`${r.name} 선택`} /></td>
           <td>{r.studentNumber}</td><td>{r.name}</td><td>{r.department}</td><td>{r.grade}</td><td>{r.slackEmail}</td>
-          <td>{r.warnings.map(w => <Badge key={w} tone="warning">{warningLabels[w]}</Badge>)}</td>
+          <td><span className="registration-warnings">{r.warnings.map(w => <Badge key={w} tone="warning">{warningLabels[w]}</Badge>)}</span></td>
         </tr>)}</tbody>
-      </table>
+      </table></div>
       <div className="setup-actions">
         <Button variant="secondary" disabled={disabled || busy || !selected.length} onClick={() => void decide("discard", selected)}>버리기</Button>
         <Button disabled={disabled || busy || !selected.length} onClick={() => void decide("confirm", selected)}>확정 ({selected.length}명)</Button>

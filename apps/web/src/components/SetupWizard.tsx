@@ -3,7 +3,7 @@ import { Dialog, DialogBackdrop, DialogPanel, DialogTitle } from "@headlessui/re
 import { Badge, Button, Input, TextField, TextareaField } from "./ui";
 import {
   createTeamSchema, inviteTeamResponseSchema, activateTeamResponseSchema,
-  collectionStatusResponseSchema, competencyLabels, competencyKeys, customCompetencySchema, MAX_SELECTED_COMPETENCIES, rubricSelectionSchema, courseRubricResponseSchema, courseSchema,
+  collectionStatusResponseSchema, competencyLabels, competencyKeys, customCompetencySchema, MAX_SELECTED_COMPETENCIES, rubricSelectionSchema, courseRubricResponseSchema,
   type SlackUser, type Student, type Team,
 } from "@teamplanet/contracts";
 import {
@@ -15,8 +15,6 @@ import TeamMatching from "./TeamMatching";
 import ConsentDocuments from "./ConsentDocuments";
 import ProfessorInquiries from "./ProfessorInquiries";
 import { WorkspaceLink } from "./WorkspaceLink";
-import CourseScheduleFields from "./CourseScheduleFields";
-import { emptyScheduleDraft, readScheduleDraft, scheduleDraft, scheduleText } from "../lib/course-schedule";
 import { SlackConnectionBadge } from "./SlackConnectionBadge";
 import { CoursePeriod } from "./CoursePeriod";
 import { CollectionBadge } from "./CollectionBadge";
@@ -25,6 +23,30 @@ type SetupView = "setup" | "students" | "participants" | "inquiries";
 type SetupProps = { state: SetupState; controller: SetupController; disabled: boolean };
 /** The section holding the next thing to do gets a purple outline. */
 const taskClass = (current: boolean, extra = "") => ["setup-task", extra, current && "setup-task-current"].filter(Boolean).join(" ");
+/** When the highlighted step moves on (not on first load), bring the new section into view and play its arrival animation. */
+function useArrival(current: string) {
+  const last = useRef("");
+  const scroll = useRef(0);
+  useEffect(() => {
+    if (!current) return;
+    const previous = last.current;
+    last.current = current;
+    if (!previous || previous === current) return;
+    const section = document.querySelector<HTMLElement>(".setup-task-current");
+    if (!section) return;
+    const id = ++scroll.current;
+    const motion = matchMedia("(prefers-reduced-motion: no-preference)").matches;
+    void (async () => {
+      // scrollIntoView returns a Promise where supported; elsewhere `await undefined` just plays the effect at once.
+      await section.scrollIntoView({ behavior: motion ? "smooth" : "auto", block: "center" });
+      if (id !== scroll.current || !motion) return;
+      section.classList.remove("setup-task-arrive");
+      void section.offsetWidth; // restart the animation if it is still running
+      section.classList.add("setup-task-arrive");
+      section.addEventListener("animationend", () => section.classList.remove("setup-task-arrive"), { once: true });
+    })();
+  }, [current]);
+}
 const competencyDescriptions = {
   clarity: "목표·요청·제약을 상대가 이해하도록 전달하는지 살펴봅니다.",
   information_sharing: "필요한 정보를 공유하고 다른 팀원의 협업을 돕는지 살펴봅니다.",
@@ -69,22 +91,16 @@ function SetupForm<T>({ title, fields, schema, submit, disabled, primary = false
 
 function CourseCreateForm({ controller, disabled, onCreated, onCancel }: { controller: SetupController; disabled: boolean; onCreated?(): void; onCancel?(): void }) {
   const [name, setName] = useState("");
-  const [schedule, setSchedule] = useState(emptyScheduleDraft);
-  const [scheduleError, setScheduleError] = useState("");
   return (
     <form className="setup-edit" aria-label="수업 만들기" onSubmit={event => {
       event.preventDefault();
       if (!name.trim()) return;
-      const read = readScheduleDraft(schedule);
-      if ("error" in read) { setScheduleError(read.error); return; }
-      setScheduleError("");
-      void controller.createCourse(name.trim(), read.schedule).then(() => {
-        if (!controller.getSnapshot().error) { setName(""); setSchedule(emptyScheduleDraft()); onCreated?.(); }
+      void controller.createCourse(name.trim()).then(() => {
+        if (!controller.getSnapshot().error) { setName(""); onCreated?.(); }
       });
     }}>
       <fieldset disabled={disabled}>
-        <TextField label="수업 이름" required maxLength={200} value={name} onChange={event => setName(event.target.value)} />
-        <CourseScheduleFields value={schedule} error={scheduleError} onChange={next => { setSchedule(next); setScheduleError(""); }} />
+        <TextField label="수업 이름" required maxLength={200} value={name} onChange={event => setName(event.target.value)} autoFocus />
         <div className="setup-actions">
           {onCancel && <Button type="button" variant="secondary" onClick={onCancel}>취소</Button>}
           <Button type="submit">만들기</Button>
@@ -94,36 +110,8 @@ function CourseCreateForm({ controller, disabled, onCreated, onCancel }: { contr
   );
 }
 
-/** #101: check and change the weekly slot of the selected course; clearing every day removes it. */
-function CourseScheduleEditor({ state, controller, disabled }: SetupProps) {
-  const saved = state.courses.find(course => course.id === state.courseId)?.schedule ?? null;
-  const [draft, setDraft] = useState(() => scheduleDraft(saved));
-  const [error, setError] = useState("");
-  useEffect(() => setDraft(scheduleDraft(saved)), [saved]);
-  const changed = JSON.stringify(readScheduleDraft(draft)) !== JSON.stringify({ schedule: saved });
-  return (
-    <form className="setup-edit course-schedule-edit" aria-label="수업 요일과 시간" onSubmit={event => {
-      event.preventDefault();
-      const read = readScheduleDraft(draft);
-      if ("error" in read) { setError(read.error); return; }
-      setError("");
-      void controller.mutate(`courses/${state.courseId}/schedule`, courseSchema, { schedule: read.schedule }, "PUT",
-        course => `수업 시간을 ${scheduleText(course.schedule)}(으)로 저장했습니다.`);
-    }}>
-      <fieldset disabled={disabled}>
-        <CourseScheduleFields value={draft} error={error} onChange={next => { setDraft(next); setError(""); }}>
-          {changed && <div className="course-schedule-save">
-            <Button type="submit">저장</Button>
-            <Button type="button" variant="ghost" onClick={() => { setDraft(scheduleDraft(saved)); setError(""); }}>되돌리기</Button>
-          </div>}
-        </CourseScheduleFields>
-      </fieldset>
-    </form>
-  );
-}
-
-function AddCourseButton({ controller, disabled }: { controller: SetupController; disabled: boolean }) {
-  const [open, setOpen] = useState(false);
+function AddCourseButton({ controller, disabled, initialOpen }: { controller: SetupController; disabled: boolean; initialOpen: boolean }) {
+  const [open, setOpen] = useState(initialOpen);
   return <>
     <Button disabled={disabled} onClick={() => setOpen(true)}>수업 추가</Button>
     <Dialog open={open} onClose={setOpen} className="setup-dialog">
@@ -138,7 +126,7 @@ function AddCourseButton({ controller, disabled }: { controller: SetupController
   </>;
 }
 
-function ScopeControls({ state, controller, disabled, view }: SetupProps & { view: SetupView }) {
+function ScopeControls({ state, controller, disabled, view, newCourse }: SetupProps & { view: SetupView; newCourse: boolean }) {
   return (
     <div className="setup-course-pick workspace-tools-field">
       <label className="setup-choice">
@@ -150,7 +138,7 @@ function ScopeControls({ state, controller, disabled, view }: SetupProps & { vie
           </select>
         </span>
       </label>
-      {view === "setup" && state.courses.length > 0 && <AddCourseButton controller={controller} disabled={disabled} />}
+      {view === "setup" && state.courses.length > 0 && <AddCourseButton controller={controller} disabled={disabled} initialOpen={newCourse} />}
     </div>
   );
 }
@@ -287,7 +275,6 @@ function TeamSettings({ state, controller, disabled, current }: SetupProps & { c
           <h3>{selected.name} <CollectionBadge status={selected.collectionStatus} /></h3>
           <Button variant="secondary" disabled={disabled} onClick={() => setDeleteId(selected.id)}>팀 삭제</Button>
         </div>
-        <p>Slack 채널 <a className="text-link" href={`https://app.slack.com/archives/${selected.channelId}`} target="_blank" rel="noreferrer">Slack에서 열기 ↗</a></p>
         <h3>팀원 {members.length}명</h3>
         {members.length > 0 ? <ul className="qa-list team-members">{members.map(member => <li key={member.studentId} className="qa-item">
           <strong>{students.get(member.studentId)?.displayName ?? "이름 확인 필요"}</strong>
@@ -370,6 +357,8 @@ function StudentSettings({ state, controller, disabled, current }: SetupProps & 
         <CourseRegistration courseId={state.courseId} disabled={disabled} onConfirmed={() => void controller.refresh()} />
         <StudentImport state={state} controller={controller} disabled={disabled} />
       </div>}
+      {!deleting && state.teams.length > 0 && state.students.length > 0 && <TeamMatching courseId={state.courseId}
+        teams={state.teams} students={state.students} disabled={disabled} onApproved={() => void controller.refresh()} />}
       {state.students.length > 0 && <StudentPlacement state={state} controller={controller} disabled={disabled} deleting={deleting} />}
     </section>
   );
@@ -379,7 +368,7 @@ function CourseSettings({ state, controller, disabled }: SetupProps) {
   const connected = state.connection?.status === "connected";
   const steps = [
     { key: "slack", label: "Slack 연결", target: "slack-setup-title", done: connected && !state.connection?.missingScopes.length },
-    { key: "period", label: "수업 기간 설정", target: "course-setup-title", done: !!state.pilot?.policyApproved && !!state.pilot.startsAt && !!state.pilot.endsAt },
+    { key: "period", label: "프로젝트 기간 설정", target: "course-setup-title", done: !!state.pilot?.policyApproved && !!state.pilot.startsAt && !!state.pilot.endsAt },
     { key: "teams", label: "팀 추가", target: "team-setup-title", done: state.teams.length > 0 },
     { key: "rubric", label: "분석 역량 선택", target: "rubric-title", done: !!state.rubric?.selection },
   ];
@@ -388,6 +377,7 @@ function CourseSettings({ state, controller, disabled }: SetupProps) {
   const settingsOpen = !configured || showSettings;
   const next = steps.find(step => !step.done);
   const current = next?.key ?? "";
+  useArrival(current);
 
   return (
     <>
@@ -404,7 +394,7 @@ function CourseSettings({ state, controller, disabled }: SetupProps) {
           : <WorkspaceLink className="button primary" href={workspaceHref("students", { courseId: state.courseId })}>학생 관리로 이동</WorkspaceLink>}
       </section>}
       {configured && <div className="setup-task qa-heading qa-course-summary">
-        <div className="qa-inline"><span>✓ Slack 연결</span><span>✓ 수업 기간</span><span>✓ 분석 역량 {state.rubric?.selection?.selectedCompetencies.length}개</span></div>
+        <div className="qa-inline"><span>✓ Slack 연결</span><span>✓ 프로젝트 기간</span><span>✓ 분석 역량 {state.rubric?.selection?.selectedCompetencies.length}개</span></div>
         <Button variant="secondary" aria-expanded={settingsOpen} aria-controls="course-settings" onClick={() => setShowSettings(value => !value)}>{settingsOpen ? "설정 접기" : "설정 보기"}</Button>
       </div>}
       <div id="course-settings" hidden={!settingsOpen}>
@@ -423,10 +413,8 @@ function CourseSettings({ state, controller, disabled }: SetupProps) {
 
       {state.courseId && <>
         <section className={taskClass(current === "period")} aria-current={current === "period" ? "step" : undefined} aria-labelledby="course-setup-title">
-          <h2 id="course-setup-title" tabIndex={-1}>수업 기간과 동의서</h2>
-          <CourseScheduleEditor key={`schedule-${state.courseId}`} state={state} controller={controller} disabled={disabled} />
-          <CoursePeriod key={state.courseId} courseId={state.courseId} pilot={state.pilot} controller={controller} disabled={disabled}
-            classDays={state.courses.find(course => course.id === state.courseId)?.schedule?.days} />
+          <h2 id="course-setup-title" tabIndex={-1}>프로젝트 기간</h2>
+          <CoursePeriod key={state.courseId} courseId={state.courseId} pilot={state.pilot} controller={controller} disabled={disabled} />
         </section>
         <RubricSettings key={`rubric-${state.courseId}`} state={state} controller={controller} disabled={disabled} current={current === "rubric"} />
       </>}
@@ -480,7 +468,7 @@ function StudentManagement({ state, controller, disabled }: SetupProps) {
     {(unplaced > 0 || unlinked > 0) && <section className="setup-task qa-todo" aria-labelledby="student-todo-title">
       <h2 id="student-todo-title">처리할 일</h2>
       <SlackLinks state={state} controller={controller} disabled={disabled} />
-      {unplaced > 0 && <details className="qa-disclosure">
+      {unplaced > 0 && <details className="qa-disclosure" open>
         <summary>팀 미배치 <Badge tone="warning">{unplaced}명</Badge></summary>
         <div className="qa-pane qa-stack">
           <p>{state.students.filter(student => !state.courseMembers.some(member => member.studentId === student.id)).map(student => student.displayName).join(" · ")}</p>
@@ -489,8 +477,6 @@ function StudentManagement({ state, controller, disabled }: SetupProps) {
       </details>}
     </section>}
     <StudentSettings state={state} controller={controller} disabled={disabled} current={false} />
-    {state.teams.length > 0 && state.students.length > 0 && <TeamMatching courseId={state.courseId}
-      teams={state.teams} students={state.students} disabled={disabled} onApproved={() => void controller.refresh()} />}
     {ready && <a className="text-link" href="#student-consent-section" onClick={() => {
       const section = document.querySelector<HTMLDetailsElement>("#student-consent-section");
       if (section) section.open = true;
@@ -567,7 +553,6 @@ function StudentPlacement({ state, controller, disabled, deleting }: SetupProps 
   const [active, setActive] = useState("");
   const [query, setQuery] = useState("");
   const [deleteStudent, setDeleteStudent] = useState<Student | null>(null);
-  const [filter, setFilter] = useState<"all" | "todo" | "unplaced" | "slack">("all");
   // studentId -> target team id, or OUT to take the student out of its team.
   const [pending, setPending] = useState<Record<string, string>>({});
   const placedIn = new Map(state.courseMembers.map(member => [member.studentId, member.teamId]));
@@ -596,18 +581,7 @@ function StudentPlacement({ state, controller, disabled, deleting }: SetupProps 
   };
 
   const missingSlack = new Set(state.courseMembers.filter(member => !member.slackUserId).map(member => member.studentId));
-  const counts = {
-    all: state.students.length,
-    unplaced: state.students.filter(student => !placedIn.has(student.id)).length,
-    slack: missingSlack.size,
-    todo: state.students.filter(student => !placedIn.has(student.id) || missingSlack.has(student.id)).length,
-  };
-  const filters = [["all", "전체"], ["todo", "확인 필요"], ["unplaced", "미배치"], ["slack", "Slack 미연결"]] as const;
-  const activeFilter = filter === "slack" && counts.slack === 0 ? "all" : filter;
-  const visible = state.students.filter(student => normalizeName(`${student.displayName} ${student.studentNumber ?? ""}`).includes(normalizeName(query))
-    && (activeFilter === "all" || activeFilter === "todo" && (!placedIn.has(student.id) || missingSlack.has(student.id))
-      || activeFilter === "unplaced" && !placedIn.has(student.id) || activeFilter === "slack" && missingSlack.has(student.id)));
-  const columns = [{ id: OUT, name: "미배치" }, ...state.teams];
+  const visible = state.students.filter(student => normalizeName(`${student.displayName} ${student.studentNumber ?? ""}`).includes(normalizeName(query)));
 
   return (
     <div className="setup-placement" id="student-team-board" data-mode={deleting ? "delete" : undefined}>
@@ -629,49 +603,47 @@ function StudentPlacement({ state, controller, disabled, deleting }: SetupProps 
         </DialogPanel></div>
       </Dialog>
       <div className="qa-heading">
-        <h3>{deleting ? "삭제할 학생" : "팀 구성"}</h3>
+        <h3>{deleting ? "삭제할 학생" : "팀 배치"}</h3>
         <Input aria-label="이름 또는 학번 검색" placeholder="이름 또는 학번 검색" value={query} onChange={event => setQuery(event.target.value)} />
       </div>
-      <div className="qa-tabs" role="group" aria-label="학생 필터">
-        {filters.filter(([key]) => key !== "slack" || counts.slack > 0).map(([key, label]) =>
-          <Button key={key} variant="ghost" aria-pressed={activeFilter === key} onClick={() => setFilter(key)}>{label} {counts[key]}</Button>)}
-      </div>
-      {!visible.length && <p className="setup-empty">조건에 맞는 학생이 없습니다.</p>}
-      {!deleting && <p className="field-help">학생을 끌어 옮기거나, 이동할 팀을 선택한 뒤 학생을 클릭하고 저장하세요.</p>}
-      <div className="qa-board" role="group" aria-label={deleting ? "삭제할 학생 목록" : "배치할 팀"}>
-        {columns.map(column => {
-          const group = visible.filter(student => (pending[student.id] ?? placedIn.get(student.id) ?? OUT) === column.id);
-          if (!group.length && (deleting || activeFilter !== "all" || query)) return null;
-          return <section key={column.id} className="qa-team-column" style={teamColor(state, column.id)} data-free={column.id === OUT}
-            onDragOver={event => { if (!disabled && !deleting) event.preventDefault(); }} onDrop={drop(column.id)}>
-            <button type="button" className="qa-column-heading" aria-pressed={active === column.id} aria-label={`${column.name}, 학생 ${group.length}명`}
-              disabled={disabled || deleting} onClick={() => setActive(current => current === column.id ? "" : column.id)}>
-              <strong>{column.name}</strong><span>{group.length}명</span>
-            </button>
-            <ul className="qa-list">
-              {group.map(student => {
-                const target = pending[student.id];
-                const placed = placedIn.get(student.id);
-                const spoken = target === OUT ? `${teamName(placed!)}에서 빼기` : target && placed ? `${teamName(placed)}에서 ${teamName(target)}(으)로` : teamName(target ?? placed ?? "");
-                return <li key={student.id}>
-                  <button type="button" className="qa-student" data-pending={!!target}
-                    aria-label={deleting ? `${student.displayName} 삭제` : spoken ? `${student.displayName} (${spoken})` : student.displayName}
-                    disabled={disabled} draggable={!disabled && !deleting} onDragStart={event => event.dataTransfer.setData("text/plain", student.id)}
-                    onClick={() => {
-                      if (deleting) setDeleteStudent(student);
-                      else if (active === OUT && !placed) cancel(student.id);
-                      else if (active !== "") place(student.id, active);
-                      else if (target) cancel(student.id);
-                    }}>
-                    <span>{student.displayName}</span>
-                    {deleting ? <span aria-hidden="true">✕</span> : target ? <Badge tone="accent">저장 전</Badge> : missingSlack.has(student.id) && <Badge tone="warning">Slack 미연결</Badge>}
-                  </button>
-                </li>;
-              })}
-            </ul>
-          </section>;
+      {!deleting && (state.teams.length ? <div className="setup-assign-bar" role="group" aria-label="배치할 팀">
+        {[...state.teams, { id: OUT, name: "미배치" }].map(team => {
+          const count = state.students.filter(student => (pending[student.id] ?? placedIn.get(student.id) ?? OUT) === team.id).length;
+          return <button key={team.id} type="button" className="setup-team-button" style={teamColor(state, team.id)} aria-pressed={active === team.id} disabled={disabled}
+            aria-label={`${team.name}, 학생 ${count}명`} data-free={team.id === OUT}
+            onClick={() => setActive(current => current === team.id ? "" : team.id)}
+            onDragOver={event => event.preventDefault()} onDrop={drop(team.id)}>
+            <span className="setup-team-button-name">{team.name}</span>
+            <span className="setup-team-button-count" aria-hidden="true">{count}명</span>
+          </button>;
         })}
-      </div>
+      </div> : <p>팀을 등록하면 학생을 팀에 배치할 수 있습니다.</p>)}
+      {!visible.length && <p className="setup-empty">조건에 맞는 학생이 없습니다.</p>}
+      <ul className="setup-student-grid" aria-label={deleting ? "삭제할 학생" : "학생 목록"}>
+        {visible.map(student => {
+          const placed = placedIn.get(student.id), target = pending[student.id];
+          const team = target === OUT ? undefined : target ?? placed;
+          // One team name only: the target of a pending move, else the current team (struck through when leaving).
+          const shown = target && target !== OUT ? teamName(target) : placed ? teamName(placed) : "";
+          const spoken = target === OUT ? `${teamName(placed!)}에서 빼기` : target && placed ? `${teamName(placed)}에서 ${shown}(으)로` : shown;
+          if (deleting) return <li key={student.id}>
+            <button type="button" className="setup-student-chip" data-state="delete" aria-label={`${student.displayName} 삭제`} disabled={disabled}
+              onClick={() => setDeleteStudent(student)}>
+              {student.displayName}<span aria-hidden="true">✕</span>
+            </button>
+          </li>;
+          return <li key={student.id}>
+            <button type="button" className="setup-student-chip" style={team ? teamColor(state, team) : undefined}
+              data-state={target === OUT ? "out" : target ? "pending" : placed ? "placed" : "free"} aria-pressed={!!target}
+              aria-label={spoken ? `${student.displayName} (${spoken})` : student.displayName} disabled={disabled} draggable={!disabled}
+              onDragStart={event => event.dataTransfer.setData("text/plain", student.id)}
+              onClick={() => active ? place(student.id, active) : target && cancel(student.id)}>
+              {student.displayName}{shown && <span>{shown}</span>}
+              {!target && missingSlack.has(student.id) && <Badge tone="warning">Slack 미연결</Badge>}
+            </button>
+          </li>;
+        })}
+      </ul>
       {!deleting && <div className="setup-actions">
         {queued.length > 0 && <Button variant="secondary" disabled={disabled} onClick={() => setPending({})}>취소</Button>}
         <Button disabled={disabled || !queued.length} onClick={save}>저장{queued.length ? ` (${queued.length}명)` : ""}</Button>
@@ -705,7 +677,7 @@ function SlackLinks({ state, controller, disabled }: SetupProps) {
   if (!unlinked.length) return null;
   return (
     <div id="slack-links-title" tabIndex={-1} role="region" aria-label="Slack 계정 연결">
-      <details className="qa-disclosure qa-warning">
+      <details className="qa-disclosure qa-warning" open>
         <summary>Slack 계정 연결 <Badge tone="warning">{unlinked.length}명</Badge></summary>
         <div className="qa-pane">
         {state.connection?.status !== "connected" ? <p><WorkspaceLink className="text-link" href={workspaceHref("setup", state)}>수업에서 Slack 먼저 연결하기</WorkspaceLink></p> : <>
@@ -826,8 +798,9 @@ function ConsentList({ state, controller, disabled }: SetupProps) {
 function Activation({ state, controller, disabled, now }: SetupProps & { now: number }) {
   const { common, byTeam } = courseActivationReasons(state, now);
   const active = state.teams.filter(team => team.collectionStatus === "active").length;
+  const startable = !common.length && state.teams.some(team => team.collectionStatus !== "active" && !(byTeam[team.id] ?? []).length);
   return (
-    <details className="setup-task qa-disclosure qa-collection">
+    <details className="setup-task qa-disclosure qa-collection" open={startable}>
       <summary><h2 id="activate-title" tabIndex={-1}>수집 상태 <Badge tone="neutral">{active}/{state.teams.length}팀 수집 중</Badge></h2></summary>
       <div className="qa-pane">
       {common.length > 0 && <ul className="setup-reasons">{common.map(reason => <li key={reason}>{reason}</li>)}</ul>}
@@ -874,6 +847,11 @@ export default function SetupWizard({ view, initialSelection, hash, onSignedOut,
   const ownedCourse = state.courses.some(course => course.id === courseId);
   const waiting = Math.max(0, Math.ceil((state.retryAt - now) / 1000));
   const disabled = state.busy || waiting > 0;
+  // Sections with something left to do start open; the rest stay folded.
+  const studentsReady = state.students.length > 0 && state.students.every(student =>
+    state.courseMembers.some(member => member.studentId === student.id && member.slackUserId));
+  const consentWork = state.students.some(student => !hasPaper(state, student.id))
+    || state.teams.some(team => team.collectionStatus !== "active");
 
   useEffect(() => {
     void controller.refresh();
@@ -913,7 +891,7 @@ export default function SetupWizard({ view, initialSelection, hash, onSignedOut,
   return (
     <div className="setup-view" aria-busy={state.busy}>
       {(state.courses.length > 0 || view !== "setup" && view !== "inquiries" && !!state.connection) && <div className="workspace-tools">
-        {state.courses.length > 0 && <ScopeControls state={state} controller={controller} disabled={disabled} view={view} />}
+        {state.courses.length > 0 && <ScopeControls state={state} controller={controller} disabled={disabled} view={view} newCourse={hash === "#new-course"} />}
         {view !== "inquiries" && (
           <Button variant="secondary" disabled={disabled} onClick={() => void controller.refresh()}>
             {waiting ? `${waiting}초 후 새로고침` : "새로고침"}
@@ -929,11 +907,11 @@ export default function SetupWizard({ view, initialSelection, hash, onSignedOut,
       </section>}
       {view === "setup" && state.connection && <CourseSettings state={state} controller={controller} disabled={disabled} />}
       {(view === "students" || view === "participants") && ownedCourse && <div className="student-management-groups" key={courseId}>
-        <details className="setup-task qa-disclosure student-section" open={view === "students"}>
+        <details className="setup-task qa-disclosure student-section" open={view === "students" || !studentsReady}>
           <summary>학생 등록 및 팀 배치 <Badge tone="neutral">{state.students.length}명</Badge></summary>
           <div className="qa-pane"><StudentManagement state={state} controller={controller} disabled={disabled} /></div>
         </details>
-        <details className="setup-task qa-disclosure student-section" id="student-consent-section" open={view === "participants"}>
+        <details className="setup-task qa-disclosure student-section" id="student-consent-section" open={view === "participants" || studentsReady && consentWork}>
           <summary>학생 동의 및 팀별 수집</summary>
           <div className="qa-pane"><Participants state={state} controller={controller} disabled={disabled} now={now} /></div>
         </details>

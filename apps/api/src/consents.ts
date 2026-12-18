@@ -161,7 +161,7 @@ export function consentRoutes(now: () => number, send: SlackFetch) {
       OR EXISTS (SELECT 1 FROM team_members m WHERE m.team_id = ?1 AND NOT ${validConsentSql("m.team_id", "m.student_id")})`).bind(teamId).first();
     const ready = await db.prepare(`SELECT ${pilotReadySql("?", "?")} AS ready`).bind(team.course_id, now()).first<{ ready: number }>();
     if (!ready?.ready) return denied(policyNotApproved(context));
-    const consentRequired = () => denied(apiError(context, "CONSENT_REQUIRED", "모든 참가자의 동의서 확보와 학생 재확인이 필요합니다."));
+    const consentRequired = () => denied(apiError(context, "CONSENT_REQUIRED", "모든 참가자의 동의서가 필요합니다."));
     if (existing) return (await missingConsent()) ? consentRequired() : answer(existing);
     const membership = await liveMembership(context, team, send, now);
     if (membership instanceof Response) return membership;
