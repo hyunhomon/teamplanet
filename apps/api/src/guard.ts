@@ -43,7 +43,7 @@ export function owned<T = Record<string, unknown>>(context: Context<ProtectedEnv
 
 export type AuditAction =
   | "data.erasure_request" | "data.erasure_retry" | "data.invalidate"
-  | "course.create" | "course.schedule_set" | "course.rubric_set" | "course.rubric_read" | "team.read" | "slack.install"
+  | "course.create" | "course.delete" | "course.schedule_set" | "course.rubric_set" | "course.rubric_read" | "team.read" | "slack.install"
   | "student.create" | "student.delete" | "student.slack_link" | "team.create" | "team.delete" | "team.member_set" | "team.member_remove" | "team.invite"
   | "course.pilot_set" | "consent.set" | "consent.document_upload" | "team.activate" | "team.deactivate"
   | "course.join_code_issue" | "course.join_code_close" | "student.registration_confirm" | "student.registration_discard" | "team.matching_approve";
