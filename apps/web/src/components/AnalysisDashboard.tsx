@@ -97,7 +97,7 @@ export default function AnalysisDashboard({ professorId, initialSelection, onSig
       <CollectionBadge status={team.team.collectionStatus} />
     </header>
     <dl className="analysis-facts">
-      <div><dt>학생 동의</dt><dd>재확인 {team.confirmed}명 / 참가자 {team.members}명{team.unmapped > 0 && ` · 계정 미연결 ${team.unmapped}명`}</dd></div>
+      <div><dt>학생 동의</dt><dd>동의 {team.confirmed}명 / 참가자 {team.members}명{team.unmapped > 0 && ` · 계정 미연결 ${team.unmapped}명`}</dd></div>
       <div><dt>선택 역량</dt><dd>{team.selection ? team.selection.selectedCompetencies.map(k => competencyLabel(k, team.selection)).join(" · ") : "미설정"}</dd></div>
     </dl>
     {team.team.collectionStatus !== "active" && <p className="form-notice">현재 신규 수집은 중지돼 있습니다. 이전에 허용된 구간은 분석할 수 있습니다.</p>}

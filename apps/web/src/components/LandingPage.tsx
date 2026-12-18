@@ -35,7 +35,7 @@ export default function LandingPage() {
     <footer className="public-footer" id="student-access" aria-labelledby="student-access-title">
       <div className="public-frame public-student-access">
         <h2 id="student-access-title">학생 이용 안내</h2>
-        <p>담당 교수가 전달한 개인 QR 또는 링크에서 동의서를 재확인한 뒤 본인 문의를 이용할 수 있어요.</p>
+        <p>수업 참여 때 받은 내 문의 링크로 본인 문의를 이용할 수 있어요.</p>
       </div>
     </footer>
   </div>;
