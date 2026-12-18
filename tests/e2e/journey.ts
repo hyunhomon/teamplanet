@@ -274,7 +274,8 @@ export async function runBrowserJourney({browser,base,db,provider,dir,restart}:{
   await deleteStudent.click();
   await deleteDialog.getByRole('button',{name:'학생 삭제 확인',exact:true}).click();
   await deleteStudent.waitFor({state:'detached'});
-  assert.equal(await db.prepare('SELECT 1 FROM students WHERE id=?').bind(unusedStudent.id).first(),null);
+  // The chip also leaves the accessibility tree while the confirm dialog is open, so wait for the delete itself.
+  await wait('unused student deleted',async()=>!(await db.prepare('SELECT 1 FROM students WHERE id=?').bind(unusedStudent.id).first()));
   await page.getByRole('button',{name:'삭제 완료',exact:true}).click();
   // #93: in class the student fills in the course QR form; the professor's confirmation fills the roster entry of the same name.
   const anonymous=await browser.newContext();await anonymous.addInitScript(at=>{Date.now=()=>at;},provider.state.origin);
