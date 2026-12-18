@@ -23,7 +23,7 @@ let reviewFault: boolean;
 let evidenceFault: boolean;
 let offsetFault: boolean;
 let cancelAt: string | null, inputs: { name: string; input: any; wire: string }[];
-const configured = { evidence: "qwen/qwen3.5-9b", assessor: "qwen/qwen3.5-9b", reviewer: "qwen/qwen3.5-9b" };
+const configured = { evidence: "anthropic/claude-haiku-5.5", assessor: "anthropic/claude-haiku-5.5", reviewer: "anthropic/claude-haiku-5.5" };
 const roles = new Map<string, string>();
 beforeEach(async () => {
   f = await collectionFixture(); clock = f.now(); professor = f.professor; work = []; dead = []; paid = []; receipts = [];
@@ -48,7 +48,7 @@ const fetcher = async (url: string, init: RequestInit) => {
   if (url.includes("/generation?")) {
     const generation = new URL(url).searchParams.get("id")!; receipts.push(generation);
     if (receiptOutage-- > 0) return Response.json({ error: "synthetic" }, { status: 503 });
-    return Response.json({ data: { id: generation, model: canonicalReceipt ? "qwen/qwen3.5-9b-20260310" : configured.evidence, provider_name: "DeepInfra" } });
+    return Response.json({ data: { id: generation, model: canonicalReceipt ? "anthropic/claude-haiku-5.5-20261007" : configured.evidence, provider_name: "Google" } });
   }
   const request = JSON.parse(init.body as string), name: string = request.response_format.json_schema.name;
   paid.push(name); const generation = `gen-synthetic-${paid.length}`; roles.set(generation, name);
@@ -191,7 +191,7 @@ test("canonical metadata recovery promotes the saved response without repeating 
   const run = await create(); await drain();
   const artifacts = await readRunArtifacts(imageDeps(), run.id);
   expect(artifacts.receipts).toHaveLength(3);
-  expect(artifacts.receipts.every(r => r.model === configured.evidence && r.resolvedModel === "qwen/qwen3.5-9b-20260310")).toBe(true);
+  expect(artifacts.receipts.every(r => r.model === configured.evidence && r.resolvedModel === "anthropic/claude-haiku-5.5-20261007")).toBe(true);
   expect(paid).toHaveLength(3);
   expect(receipts.filter(id => id === "gen-synthetic-1")).toHaveLength(2);
   expect((await (await call(`/analysis-runs/${run.id}`)).json()).status).toBe("awaiting_professor");

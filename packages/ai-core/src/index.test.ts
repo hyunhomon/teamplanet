@@ -8,10 +8,10 @@ function requestWith(response: Response) {
 describe("requestOpenRouter", () => {
   test("pins the approved ZDR provider without fallback or app budget guards", async () => {
     let calls = 0;
-    await requestOpenRouter("test-key", "qwen/qwen3.5-9b", [], async (_url, init) => {
+    await requestOpenRouter("test-key", "anthropic/claude-haiku-5.5", [], async (_url, init) => {
       calls++;
       const body = JSON.parse(String(init.body));
-      expect(body.provider).toEqual({ only: ["deepinfra/bf16"], allow_fallbacks: false, require_parameters: true, data_collection: "deny", zdr: true });
+      expect(body.provider).toEqual({ only: ["google-vertex/global"], allow_fallbacks: false, require_parameters: true, data_collection: "deny", zdr: true });
       expect(body.reasoning).toEqual({ enabled: false });
       expect(body.max_tokens).toBeUndefined();
       return Response.json({ error: { message: "No permitted endpoint" } }, { status: 503 });

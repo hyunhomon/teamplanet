@@ -97,12 +97,12 @@ test("remote edits invalidate old source without inventing a deletion; a fresh r
 test("A production wrapper uses the real run fence: withdrawal during mocked inference never returns evidence", async () => {
   const run = await create(); await prepareRun(deps(), run.id, await context(run.id));
   let paidRequests = 0;
-  const model = { apiKey: "synthetic", modelId: "qwen/qwen3.5-9b", fetcher: async (url: string, init: RequestInit) => {
-    if (url.includes("/generation?")) return Response.json({ data: { id: "gen-synthetic", model: "qwen/qwen3.5-9b", provider_name: "DeepInfra" } });
+  const model = { apiKey: "synthetic", modelId: "anthropic/claude-haiku-5.5", fetcher: async (url: string, init: RequestInit) => {
+    if (url.includes("/generation?")) return Response.json({ data: { id: "gen-synthetic", model: "anthropic/claude-haiku-5.5", provider_name: "Google" } });
     paidRequests++;
     const input = JSON.parse(JSON.parse(init.body as string).messages[1].content[0].text);
     f.sqlite.run("UPDATE consents SET status = 'withdrawn', recorded_at = ?", [clock]);
-    return Response.json({ id: "gen-synthetic", model: "qwen/qwen3.5-9b", choices: [{ finish_reason: "stop", message: { content: JSON.stringify({ version: input.version, processedPartIds: input.primaryPartIds, events: [], limitations: [] }) } }] });
+    return Response.json({ id: "gen-synthetic", model: "anthropic/claude-haiku-5.5", choices: [{ finish_reason: "stop", message: { content: JSON.stringify({ version: input.version, processedPartIds: input.primaryPartIds, events: [], limitations: [] }) } }] });
   } };
   await expect(extractRunEvidence(deps(), model, run.id, "chunk_0")).rejects.toThrow("DATA_INVALIDATED");
   expect(paidRequests).toBe(1);
@@ -118,12 +118,12 @@ for (const timing of ["source", "inference"] as const) test(`cancellation during
     if (!cancelled) { cancelled = true; expect((await call(`/analysis-runs/${run.id}/cancel`, {})).status).toBe(200); }
     return originalSend(url, init);
   };
-  const model = { apiKey: "synthetic", modelId: "qwen/qwen3.5-9b", fetcher: async (url: string, init: RequestInit) => {
-    if (url.includes("/generation?")) return Response.json({ data: { id: "gen-synthetic", model: "qwen/qwen3.5-9b", provider_name: "DeepInfra" } });
+  const model = { apiKey: "synthetic", modelId: "anthropic/claude-haiku-5.5", fetcher: async (url: string, init: RequestInit) => {
+    if (url.includes("/generation?")) return Response.json({ data: { id: "gen-synthetic", model: "anthropic/claude-haiku-5.5", provider_name: "Google" } });
     paidRequests++;
     const input = JSON.parse(JSON.parse(init.body as string).messages[1].content[0].text);
     if (timing === "inference") expect((await call(`/analysis-runs/${run.id}/cancel`, {})).status).toBe(200);
-    return Response.json({ id: "gen-synthetic", model: "qwen/qwen3.5-9b", choices: [{ finish_reason: "stop", message: { content: JSON.stringify({ version: input.version, processedPartIds: input.primaryPartIds, events: [], limitations: [] }) } }] });
+    return Response.json({ id: "gen-synthetic", model: "anthropic/claude-haiku-5.5", choices: [{ finish_reason: "stop", message: { content: JSON.stringify({ version: input.version, processedPartIds: input.primaryPartIds, events: [], limitations: [] }) } }] });
   } };
   await expect(extractRunEvidence(deps(), model, run.id, "chunk_0")).rejects.toThrow();
   expect(paidRequests).toBe(timing === "source" ? 0 : 1);
@@ -140,9 +140,9 @@ test("cancellation during the last source check cannot pass the transmission fen
 
 test("B production wrapper restores only cited sources under the real run fence: withdrawal during mocked inference returns nothing", async () => {
   const run = await create(); await prepareRun(deps(), run.id, await context(run.id));
-  const metadata = () => Response.json({ data: { id: "gen-synthetic", model: "qwen/qwen3.5-9b", provider_name: "DeepInfra" } });
-  const reply = (content: unknown) => Response.json({ id: "gen-synthetic", model: "qwen/qwen3.5-9b", choices: [{ finish_reason: "stop", message: { content: JSON.stringify(content) } }] });
-  const a = { apiKey: "synthetic", modelId: "qwen/qwen3.5-9b", fetcher: async (url: string, init: RequestInit) => {
+  const metadata = () => Response.json({ data: { id: "gen-synthetic", model: "anthropic/claude-haiku-5.5", provider_name: "Google" } });
+  const reply = (content: unknown) => Response.json({ id: "gen-synthetic", model: "anthropic/claude-haiku-5.5", choices: [{ finish_reason: "stop", message: { content: JSON.stringify(content) } }] });
+  const a = { apiKey: "synthetic", modelId: "anthropic/claude-haiku-5.5", fetcher: async (url: string, init: RequestInit) => {
     if (url.includes("/generation?")) return metadata();
     const input = JSON.parse(JSON.parse(init.body as string).messages[1].content[0].text), p = input.parts[0];
     return reply({ version: input.version, processedPartIds: input.primaryPartIds, limitations: [], events: [{ messageIds: [p.messageId], actorIds: [p.studentId],

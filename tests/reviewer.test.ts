@@ -5,7 +5,7 @@ import { students } from "@teamplanet/contracts/fixtures";
 import { reviewerFaultFixture, reviewerFaultFixtures } from "@teamplanet/contracts/reviewer-fixtures";
 import { reviewAssessment, reconcileReview, reviewerSystemPrompt, EvidenceError, type ReviewInput } from "@teamplanet/analysis";
 import { sha256Hex } from "@teamplanet/collection";
-const model = "qwen/qwen3.5-9b";
+const model = "anthropic/claude-haiku-5.5";
 async function input(value: unknown = f.reviewInputFixture): Promise<ReviewInput> {
   const result = reviewInputSchema.parse(structuredClone(value));
   for (const e of result.evidence) for (const c of e.citations) c.hash = await sha256Hex(result.parts.find(p => p.messageId === c.messageId)!.text.slice(c.start, c.end));
@@ -15,7 +15,7 @@ function adapter(out: unknown, options: { status?: number; provider?: string; fi
   const calls: { url: string; body: any }[] = [];
   const deps = { apiKey: "synthetic-test-key", modelId: model, fetcher: async (url: string, init: RequestInit) => {
     calls.push({ url, body: init.body ? JSON.parse(init.body as string) : null });
-    if (url.includes("/generation?")) return Response.json({ data: { id: "gen-synthetic-review", model, provider_name: options.provider ?? "DeepInfra" } }, { status: options.metadataStatus ?? 200 });
+    if (url.includes("/generation?")) return Response.json({ data: { id: "gen-synthetic-review", model, provider_name: options.provider ?? "Google" } }, { status: options.metadataStatus ?? 200 });
     if (options.status) return Response.json({ error: { metadata: { limit_source: "openrouter_key_limit" } } }, { status: options.status, headers: { "Retry-After": "7" } });
     return Response.json({ id: "gen-synthetic-review", model: options.model ?? model, choices: [{ finish_reason: options.finish ?? "stop", message: { content: options.rawContent ?? JSON.stringify(out) } }] });
   } };
@@ -65,9 +65,9 @@ test("independent C uses primary text and A/B as user data, pinned structured po
   expect(request.messages[0].content).not.toContain(value.parts[0]!.text);
   const data = JSON.parse(request.messages[1].content);
   expect(data.parts[0].text).toBe(value.parts[0]!.text); expect(data.assessment).toEqual(value.assessment);
-  expect(request.provider).toMatchObject({ only: ["deepinfra/bf16"], allow_fallbacks: false, zdr: true, data_collection: "deny" });
+  expect(request.provider).toMatchObject({ only: ["google-vertex/global"], allow_fallbacks: false, zdr: true, data_collection: "deny" });
   expect(request.reasoning.enabled).toBe(false); expect(request.response_format.json_schema.name).toBe("teamplanet_review_v1");
-  expect(result.receipt.provider).toBe("DeepInfra"); expect(result.review.decision).toBe("accept");
+  expect(result.receipt.provider).toBe("Google"); expect(result.review.decision).toBe("accept");
 });
 
 for (const [index, fault] of reviewerFaultFixtures.entries()) test(`C returns source-backed revision for synthetic ${fault.name}`, async () => {

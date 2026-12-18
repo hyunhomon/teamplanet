@@ -3,9 +3,14 @@ import { analysisErrorSchema, analysisSnapshotSchema, assessmentOutputSchema, co
   normalizedEvidenceSchema, reviewOutputSchema, runIdSchema } from "./analysis";
 
 export const stageNameSchema = z.enum(["evidence_extraction", "assessment", "review"]);
-export const stageReceiptSchema = z.strictObject({ generationId: z.string().regex(/^gen-[A-Za-z0-9_-]{1,150}$/),
-  model: z.literal("qwen/qwen3.5-9b"), resolvedModel: z.literal("qwen/qwen3.5-9b-20260310").optional(),
-  provider: z.literal("DeepInfra"), requestedProvider: z.literal("deepinfra/bf16"), promptVersion: z.literal("communication-prompts-v1") });
+const receiptFields = { generationId: z.string().regex(/^gen-[A-Za-z0-9_-]{1,150}$/), promptVersion: z.literal("communication-prompts-v1") };
+// Receipts saved by qwen-pilot-v1 runs stay readable next to the current haiku-pilot-v1 ones (#113).
+export const stageReceiptSchema = z.union([
+  z.strictObject({ ...receiptFields, model: z.literal("anthropic/claude-haiku-5.5"), resolvedModel: z.literal("anthropic/claude-haiku-5.5-20261007").optional(),
+    provider: z.literal("Google"), requestedProvider: z.literal("google-vertex/global") }),
+  z.strictObject({ ...receiptFields, model: z.literal("qwen/qwen3.5-9b"), resolvedModel: z.literal("qwen/qwen3.5-9b-20260310").optional(),
+    provider: z.literal("DeepInfra"), requestedProvider: z.literal("deepinfra/bf16") }),
+]);
 export const evidenceStageDataSchema = z.strictObject({ runId: runIdSchema, chunkId: z.string().regex(/^chunk_[0-9]+$/),
   processedPartIds: z.array(z.string()), events: z.array(normalizedEvidenceSchema), limitations: z.array(z.string()), missingImageIds: z.array(z.string()) });
 export const assessmentStageDataSchema = z.strictObject({ runId: runIdSchema, iteration: z.union([z.literal(0), z.literal(1)]),

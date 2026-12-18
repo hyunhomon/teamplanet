@@ -39,7 +39,7 @@ export async function resultFixture(messageCount = 1, reviewLimitation?: string,
       assessments: [{ studentId: p.studentId, key: "clarity", judgement: "observed_strength", narrative: "설명 발화가 관찰됐다.", evidenceIds: [e.id], counterEvidenceIds: [], confidence: "medium", limitations: ["단일 관찰"], requiresHumanReview: true }] };
     if (chunkLimitation) { e.limitations.push(chunkLimitation); assessment.overviews[0]!.limitations.push(chunkLimitation); assessment.assessments[0]!.limitations.push(chunkLimitation); }
     const review = { version: source.version, runId: run.id, iteration: 0, decision: "accept", issues: [], limitations: reviewLimitation ? [reviewLimitation] : [], requiresHumanReview: true };
-    const receipt = { generationId: "gen-synthetic-result", model: "qwen/qwen3.5-9b", provider: "DeepInfra", requestedProvider: "deepinfra/bf16", promptVersion: "communication-prompts-v1" };
+    const receipt = { generationId: "gen-synthetic-result", model: "anthropic/claude-haiku-5.5", provider: "Google", requestedProvider: "google-vertex/global", promptVersion: "communication-prompts-v1" };
     f.sqlite.run("INSERT INTO analysis_stage_results VALUES (?, 'evidence_extraction', 'chunk_0', 0, ?, ?, ?, ?, ?)", [run.id, JSON.stringify({ runId: run.id, chunkId, processedPartIds: primaryPartIds, events: [e], limitations: chunkLimitation ? [chunkLimitation] : [], missingImageIds: [], receipt }), receipt.model, receipt.provider, receipt.promptVersion, clock]);
     const spec = (await loadSpec(f.db, run.id))!;
     const input = { ...context, limitations: [...JSON.parse(spec.manifest_json!).limitations, ...(chunkLimitation ? [chunkLimitation] : [])], evidence: [e], correction: null, assessment, iteration: 0 };

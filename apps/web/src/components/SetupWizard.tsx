@@ -427,7 +427,7 @@ function CourseSettings({ state, controller, disabled }: SetupProps) {
       {state.courseId && <CourseDelete state={state} controller={controller} disabled={disabled} />}
       <details className="setup-task setup-policy-notes setup-data-policy">
         <summary>수집 범위와 데이터 처리 안내</summary>
-        <p>성인 내부 파일럿의 동의된 공식 공개 채널만 수집합니다. DM·사적 채널은 제외합니다. 실제 표시명·동의된 프로젝트 이미지 원본은 Qwen/DeepInfra ZDR로 실행 중 전송되며, 원문·이미지를 서비스에 영구 복제하지 않습니다. 교수의 최종 검토를 유지하고 요약·리포트는 수업 종료 후 3개월에 삭제합니다.</p>
+        <p>성인 내부 파일럿의 동의된 공식 공개 채널만 수집합니다. DM·사적 채널은 제외합니다. 실제 표시명·동의된 프로젝트 이미지 원본은 OpenRouter를 거쳐 Claude Haiku(Google Vertex, ZDR)로 실행 중 전송되며, 원문·이미지를 서비스에 영구 복제하지 않습니다. 교수의 최종 검토를 유지하고 요약·리포트는 수업 종료 후 3개월에 삭제합니다.</p>
       </details>
     </>
   );
