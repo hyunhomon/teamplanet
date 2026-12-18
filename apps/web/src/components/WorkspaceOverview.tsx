@@ -82,7 +82,7 @@ export default function WorkspaceOverview({ onSignedOut }: Props) {
 /** The home page for already-read data; null while it is loading. */
 export function WorkspaceOverviewView({ data, onRetry }: { data: WorkspaceOverviewData | null; onRetry(): void }) {
   const courses = data?.courses;
-  const newCourse = workspaceHref("setup");
+  const newCourse = `${workspaceHref("setup")}#new-course`;
 
   return <div className="workspace-overview">
     <header className="overview-heading">

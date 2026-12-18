@@ -13,7 +13,7 @@ export type Schema<T> = { safeParse(data: unknown): { success: true; data: T } |
 
 const workspaceViews = ["overview", "setup", "students", "participants", "analysis", "inquiries"] as const;
 export type WorkspaceView = typeof workspaceViews[number];
-const workspaceAnchors = new Set(["#main-content", "#slack-setup-title", "#course-setup-title", "#team-setup-title", "#rubric-title", "#students-title", "#matching-title", "#slack-links-title", "#participants-title", "#activate-title", "#prof-inquiries-title"]);
+const workspaceAnchors = new Set(["#main-content", "#new-course", "#slack-setup-title", "#course-setup-title", "#team-setup-title", "#rubric-title", "#students-title", "#matching-title", "#slack-links-title", "#participants-title", "#activate-title", "#prof-inquiries-title"]);
 
 export function workspaceFragment(hash: string) {
   return workspaceAnchors.has(hash) ? hash : "";

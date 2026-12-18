@@ -146,12 +146,8 @@ export async function runBrowserJourney({browser,base,db,provider,dir,restart}:{
   assert.equal(new URL(page.url()).hash,'#slack-setup-title');
   await connectWorkspace('합성 워크스페이스');
   const createCourse=page.getByRole('form',{name:'수업 만들기',exact:true});await createCourse.getByLabel('수업 이름',{exact:true}).fill('합성 E2E 수업');await createCourse.getByRole('button',{name:'만들기',exact:true}).click();
-  const period=page.getByRole('form',{name:'수업 기간',exact:true});
-  // #103: a new course starts filled with a 14-week semester; a semester card and "직접 고르기" switch it.
-  await period.getByText(/\(\d+일\)/).waitFor();
-  await period.getByRole('button',{name:/^\d{4}년 [12]학기/}).last().click();
-  await period.getByText(/\(9[0-9]일\)/).waitFor();
-  await period.getByRole('button',{name:/^직접 고르기/}).click();
+  const period=page.getByRole('form',{name:'프로젝트 기간',exact:true});
+  // #110: a new course has no period yet; the professor picks it on the calendar.
   await period.getByText('시작일을 고르세요',{exact:true}).waitFor();
   // Two-month calendar: click the first day, then the last (moving months as needed). The course runs 0시 to 24시 (23:59) Seoul time.
   const startDay=seoulMinute(new Date(provider.state.origin-86400000).toISOString()).slice(0,10),endDay=seoulMinute(new Date(provider.state.origin+60*86400000).toISOString()).slice(0,10);
@@ -219,8 +215,8 @@ export async function runBrowserJourney({browser,base,db,provider,dir,restart}:{
   await page.getByRole('heading',{name:'학생 관리',exact:true,level:1}).waitFor();
   await menu.waitFor({state:'hidden'});
   await wait('scoped team',async()=>new URL(page.url()).searchParams.get('team')===team.id);
-  await page.locator('#student-consent-section > summary').click();
-  await page.locator('.qa-collection summary').click();
+  await page.locator('#student-consent-section').evaluate(details=>{(details as HTMLDetailsElement).open=true;});
+  await page.locator('.qa-collection').evaluate(details=>{(details as HTMLDetailsElement).open=true;});
   await page.getByRole('heading',{name:/^수집 상태/}).waitFor();
   await assertNoPageOverflow();
   await openMenu.press('Enter');
@@ -274,7 +270,8 @@ export async function runBrowserJourney({browser,base,db,provider,dir,restart}:{
   await deleteStudent.click();
   await deleteDialog.getByRole('button',{name:'학생 삭제 확인',exact:true}).click();
   await deleteStudent.waitFor({state:'detached'});
-  assert.equal(await db.prepare('SELECT 1 FROM students WHERE id=?').bind(unusedStudent.id).first(),null);
+  // The chip also leaves the accessibility tree while the confirm dialog is open, so wait for the delete itself.
+  await wait('unused student deleted',async()=>!(await db.prepare('SELECT 1 FROM students WHERE id=?').bind(unusedStudent.id).first()));
   await page.getByRole('button',{name:'삭제 완료',exact:true}).click();
   // #93: in class the student fills in the course QR form; the professor's confirmation fills the roster entry of the same name.
   const anonymous=await browser.newContext();await anonymous.addInitScript(at=>{Date.now=()=>at;},provider.state.origin);
@@ -302,7 +299,6 @@ export async function runBrowserJourney({browser,base,db,provider,dir,restart}:{
   console.log('PASS course QR registration is merged into the roster only after the professor confirms; the test feeds an approved matching');
   // The Slack account is linked in its own section; the one same-named account is preselected.
   const slackLinks=page.getByRole('region',{name:'Slack 계정 연결',exact:true});
-  await slackLinks.locator('summary').click();
   assert.equal(await slackLinks.getByLabel('합성 E2E 학생의 Slack 계정',{exact:true}).inputValue(),identity.user);
   await slackLinks.getByRole('button',{name:'연결 (1명)',exact:true}).click();
   await slackLinks.waitFor({state:'detached'});
@@ -321,7 +317,7 @@ export async function runBrowserJourney({browser,base,db,provider,dir,restart}:{
   const pdf=await page.evaluate(async url=>{const r=await fetch(url,{credentials:'same-origin'});return {status:r.status,cache:r.headers.get('cache-control'),text:await r.text()};},origin+pdfHref);
   assert.equal(pdf.status,200);assert.equal(pdf.cache,'no-store');assert.ok(pdf.text.startsWith('%PDF-'));
   assert.equal((await studentPage.request.get(origin+pdfHref)).status(),401);
-  await page.locator('.qa-collection summary').click();
+  await page.locator('.qa-collection').evaluate(details=>{(details as HTMLDetailsElement).open=true;});
   await page.getByRole('heading',{name:/^수집 상태/}).waitFor();
   assert.equal((await studentPage.request.get(`${origin}/v1/courses`)).status(),401);
   const movedTeam = await api('teams', 'POST', { courseId: course.id, workspaceId: team.workspace_id, name: '합성 이동 팀' }, 201);

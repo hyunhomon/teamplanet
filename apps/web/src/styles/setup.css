@@ -446,7 +446,19 @@
 .setup-roster-name > span { color: var(--tp-primary); font-weight: 500; }
 /* The section that holds the next thing to do. */
 .setup-task.setup-task-current {
+  position: relative;
   border-color: var(--tp-primary-solid);
+}
+/* The highlight moving to the next section: after it scrolls into view, a ring settles onto its outline.
+   Only opacity and scale animate (compositor); with reduced motion there is no ring at all. */
+@keyframes setup-task-arrive {
+  0% { opacity: 0; scale: .97; }
+  45% { opacity: 1; scale: 1; }
+  100% { opacity: 0; scale: 1; }
+}
+.setup-task.setup-task-arrive::after {
+  content: ""; position: absolute; inset: 0; border: 3px solid var(--tp-primary-solid); border-radius: inherit; pointer-events: none;
+  @media (prefers-reduced-motion: no-preference) { animation: setup-task-arrive .7s cubic-bezier(.2, .8, .2, 1) both; }
 }
 button.setup-team-row { inline-size: 100%; margin: 0; padding: .75rem .5rem; text-align: start; }
 .setup-team-check { cursor: pointer; padding-inline: .5rem; }
@@ -640,7 +652,9 @@ button.setup-team-toggle { display: flex; flex-wrap: wrap; gap: var(--team-row-g
 .registration-pending h3 { display: flex; align-items: center; gap: .5rem; margin: 0 0 .5rem; }
 .registration-table { inline-size: 100%; border-collapse: collapse; font-size: .9375rem; }
 .registration-table th, .registration-table td { padding: .5rem; border-block-end: 1px solid var(--tp-line); text-align: start; vertical-align: top; }
-.registration-table td:last-child { display: flex; flex-wrap: wrap; gap: .25rem; }
+.registration-table-wrap { overflow-x: auto; }
+.registration-table th { white-space: nowrap; }
+.registration-warnings { display: flex; flex-wrap: wrap; gap: .25rem; }
 .registration-table tr[data-flagged="true"] td { background: color-mix(in srgb, var(--tp-warning, #f5b400) 10%, transparent); }
 
 /* #94 consent PDF upload */
@@ -857,18 +871,7 @@ button.setup-team-toggle { display: flex; flex-wrap: wrap; gap: var(--team-row-g
 .student-registration-options .student-import > .qa-inline { display: contents; }
 .student-registration-options :is(.registration, .student-import) > :not(.registration-actions, .qa-inline, input[type="file"]) { flex: 1 0 100%; order: 2; margin: 0; }
 
-/* Course period: semester cards (16주) above the calendar, then a week stepper for the chosen range. */
-.period-presets { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(12rem, 100%), 1fr)); gap: .5rem; margin-block-end: 1rem; }
-.period-preset {
-  display: grid; gap: .125rem; padding: .75rem 1rem; border: 1.5px solid var(--tp-line); border-radius: var(--tp-radius);
-  background: var(--tp-surface); color: var(--tp-ink); font: inherit; text-align: start; cursor: pointer;
-}
-.period-preset strong { font-size: 1rem; font-weight: 750; }
-.period-preset span { color: var(--tp-muted); font-size: .875rem; font-variant-numeric: tabular-nums; }
-.period-preset:hover { border-color: var(--tp-input-line); }
-.period-preset[aria-pressed="true"] { border-color: var(--tp-primary-solid); background: var(--tp-soft); box-shadow: inset 0 0 0 1px var(--tp-primary-solid); }
-.period-preset[aria-pressed="true"] strong { color: var(--tp-primary); }
-.period-preset:focus-visible { outline: 2px solid var(--tp-primary-solid); outline-offset: 2px; }
+/* Project period: a week stepper for the range chosen on the calendar. */
 .period-length { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; margin-block-start: 1rem; }
 .period-length-label { color: var(--tp-muted); font-size: .875rem; font-weight: 600; }
 .period-length-end { color: var(--tp-muted); font-size: .9375rem; font-variant-numeric: tabular-nums; }
@@ -916,29 +919,6 @@ button.setup-team-toggle { display: flex; flex-wrap: wrap; gap: var(--team-row-g
 .custom-competency-full { align-self: center; margin: 0; padding: .625rem .75rem; color: var(--tp-muted); font-size: .9375rem; }
 
 /* #101 weekly slot: weekday chips, a start–end pair and (in the editor) save, on one line when it fits. */
-.course-schedule { display: grid; gap: .5rem; min-inline-size: 0; margin: 0; padding: 0; border: 0; }
-.course-schedule legend { margin-block-end: .5rem; padding: 0; font-weight: 700; }
-.course-schedule-optional { color: var(--tp-muted); font-weight: 500; }
-.course-schedule-row { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem 1.25rem; }
-.course-schedule-days { display: inline-flex; padding: .1875rem; border-radius: 999px; background: var(--tp-raised); gap: .125rem; }
-.course-schedule-day {
-  inline-size: 2.375rem; block-size: 2.375rem; border: 0; border-radius: 999px;
-  background: transparent; color: var(--tp-muted); font: inherit; font-weight: 600; cursor: pointer;
-  transition: background-color .12s, color .12s;
-}
-.course-schedule-day:hover { color: var(--tp-ink); background: var(--tp-surface); }
-.course-schedule-day[aria-pressed="true"] { background: var(--tp-primary-solid); color: var(--tp-on-primary); }
-.course-schedule-day:focus-visible { outline: 2px solid var(--tp-primary-solid); outline-offset: 2px; }
-.course-schedule-range { display: inline-flex; align-items: center; gap: .375rem; }
-.course-schedule-range[data-off] { opacity: .45; }
-.course-schedule-dash { color: var(--tp-muted); }
-.course-schedule-length {
-  margin-inline-start: .375rem; padding: .25rem .625rem; border-radius: 999px;
-  background: var(--tp-soft); color: var(--tp-primary); font-size: .875rem; font-weight: 600; white-space: nowrap;
-}
-.course-schedule-save { display: inline-flex; gap: .25rem; }
-.course-schedule .field-help { margin: 0; font-size: .875rem; }
-.course-schedule-edit { margin-block-end: .5rem; }
 
 .time-picker-button {
   display: inline-flex; align-items: center; gap: .5rem; min-block-size: 2.5rem; padding: 0 .75rem 0 .875rem;
