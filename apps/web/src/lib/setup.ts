@@ -4,7 +4,7 @@ import {
   studentListResponseSchema, teamMemberListResponseSchema, consentListResponseSchema,
   coursePilotResponseSchema, teamMembershipSchema, collectionStatusResponseSchema, courseRubricResponseSchema,
   runIdSchema, slackUserListResponseSchema, studentSchema, teamSchema, courseSchema, teamMemberSchema, createStudentSchema,
-  consentSchema, deleteStudentResponseSchema, deleteTeamResponseSchema, removeTeamMemberResponseSchema, studentSlackLinkSchema,
+  consentSchema, deleteCourseResponseSchema, deleteStudentResponseSchema, deleteTeamResponseSchema, removeTeamMemberResponseSchema, studentSlackLinkSchema,
   type SlackConnection, type SlackUser, type Course, type CourseSchedule, type Team, type Student, type TeamMember,
   type Consent, type CoursePilotResponse, type TeamMembership, type CollectionStatusResponse, type CourseRubricResponse,
 } from "@teamplanet/contracts";
@@ -88,6 +88,7 @@ const errorMessages: Record<string, string> = {
   VALIDATION_ERROR: "입력 형식을 확인하세요. 수업 종료일은 미래 시각이어야 합니다.",
   CONFLICT: "이미 등록됐거나 그사이 바뀐 항목입니다. 다시 조회해 확인하세요.",
   STUDENT_IN_USE: "동의·문의·분석 기록이 있는 학생은 삭제할 수 없습니다.",
+  COURSE_IN_USE: "학생·팀·등록·동의·문의 기록이 있는 수업은 삭제할 수 없습니다.",
   RATE_LIMITED: "요청이 많습니다. 대기 시간이 지난 뒤 다시 시도하세요.",
   POLICY_NOT_APPROVED: "수업 기간을 먼저 저장하세요.",
   CONSENT_REQUIRED: "참가자 전원의 동의서가 필요합니다.",
@@ -225,6 +226,16 @@ export class SetupController {
         throw error instanceof SetupFailure && error.code === "CONFLICT" ? new SetupFailure("STUDENT_IN_USE") : error;
       });
       return `${student.displayName} 학생을 삭제했습니다.`;
+    });
+  }
+  /** #100: deletes the selected course; the server refuses one with operating records. The selection clears on success. */
+  deleteCourse(course: { id: string; name: string }) {
+    return this.perform(async signal => {
+      await this.request(`courses/${course.id}`, deleteCourseResponseSchema, signal, "DELETE").catch((error: unknown) => {
+        throw error instanceof SetupFailure && error.code === "CONFLICT" ? new SetupFailure("COURSE_IN_USE") : error;
+      });
+      this.update({ courseId: "", teamId: "", ...detail });
+      return `${course.name} 수업을 삭제했습니다.`;
     });
   }
   /** Creates a course and selects it, so its settings open right away. */

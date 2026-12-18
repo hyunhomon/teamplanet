@@ -175,6 +175,7 @@ export const teamParamsSchema = z.strictObject({ teamId: teamIdSchema });
 /** DELETE /teams/:teamId: only an unused team (no students, consent or collection records) can be deleted. */
 export const deleteTeamResponseSchema = z.strictObject({ teamId: teamIdSchema, deleted: z.literal(true) });
 export const deleteStudentResponseSchema = z.strictObject({ studentId: studentIdSchema, deleted: z.literal(true) });
+export const deleteCourseResponseSchema = z.strictObject({ courseId: courseIdSchema, deleted: z.literal(true) });
 export const removeTeamMemberResponseSchema = z.strictObject({ teamId: teamIdSchema, studentId: studentIdSchema, removed: z.literal(true) });
 export const courseParamsSchema = z.strictObject({ courseId: courseIdSchema });
 export const teamStudentParamsSchema = z.strictObject({ teamId: teamIdSchema, studentId: studentIdSchema });
@@ -217,6 +218,7 @@ export type InviteTeam = z.infer<typeof inviteTeamSchema>;
 export type InviteTeamResponse = z.infer<typeof inviteTeamResponseSchema>;
 export type DeleteTeamResponse = z.infer<typeof deleteTeamResponseSchema>;
 export type DeleteStudentResponse = z.infer<typeof deleteStudentResponseSchema>;
+export type DeleteCourseResponse = z.infer<typeof deleteCourseResponseSchema>;
 export type RemoveTeamMemberResponse = z.infer<typeof removeTeamMemberResponseSchema>;
 export type SetConsent = z.infer<typeof setConsentSchema>;
 export type Consent = z.infer<typeof consentSchema>;

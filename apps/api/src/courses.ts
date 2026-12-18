@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 import { clockMinutes, courseParamsSchema, createCourseSchema, createStudentSchema, parseStoredRubricSelection, rubricSelectionSchema, storedRubricSelection, courseRubricResponseSchema, studentIdSchema, updateCourseScheduleSchema, weekdays,
-  type Course, type CourseSchedule, type DeleteStudentResponse, type Student } from "@teamplanet/contracts";
+  type Course, type CourseSchedule, type DeleteCourseResponse, type DeleteStudentResponse, type Student } from "@teamplanet/contracts";
 import { apiError, parseBody } from "./errors";
 import { audit, owned, type ProtectedEnv } from "./guard";
 
@@ -26,6 +26,12 @@ const COURSE_SELECT = `SELECT c.*, s.days AS schedule_days, s.start_minute AS sc
 const toCourse = (row: CourseRow): Course => ({
   id: row.id, professorId: row.professor_id, name: row.name, createdAt: new Date(row.created_at).toISOString(), schedule: toSchedule(row),
 });
+
+/** Operating records: while any exists the course stays. Analysis, collection and inquiries all hang off its teams and students. */
+const courseRecordTables = ["teams", "students", "student_registrations", "team_members", "student_slack_mappings", "consents", "consent_history",
+  "consent_confirmations", "consent_documents", "inquiries", "inquiry_tickets", "personality_profiles", "avoid_requests"];
+/** The course's own settings, removed with it. */
+const courseSettingTables = ["course_schedules", "course_rubric_settings", "inquiry_settings", "course_join_codes"];
 
 export function courseRoutes(now: () => number) {
   const routes = new Hono<ProtectedEnv>();
@@ -89,6 +95,32 @@ export function courseRoutes(now: () => number) {
     const { results } = await context.env.DB.prepare(`${COURSE_SELECT} WHERE c.professor_id = ? ORDER BY c.created_at, c.id`)
       .bind(context.get("professor").id).all<CourseRow>();
     return context.json({ courses: results.map(toCourse) }, 200);
+  });
+
+  // #100: a course made by mistake can go while it has no operating record; its own settings go with it.
+  // Every statement repeats the "unused" check, so a student or team added concurrently leaves the course and its settings intact.
+  routes.delete("/courses/:courseId", async context => {
+    const path = courseParamsSchema.safeParse({ courseId: context.req.param("courseId") });
+    if (!path.success) return apiError(context, "VALIDATION_ERROR", "요청 형식을 확인하세요.");
+    const { courseId } = path.data;
+    if (!await owned(context, "course", courseId)) {
+      await audit(context, { action: "course.delete", targetType: "course", targetId: courseId, result: "denied" }, now).run();
+      return apiError(context, "NOT_FOUND", "리소스를 찾을 수 없습니다.");
+    }
+    const db = context.env.DB;
+    const unused = `NOT EXISTS (SELECT 1 WHERE ${courseRecordTables.map(table => `EXISTS (SELECT 1 FROM ${table} WHERE course_id = ?1)`).join(" OR ")})`;
+    const results = await db.batch([
+      ...courseSettingTables.map(table => db.prepare(`DELETE FROM ${table} WHERE course_id = ?1 AND ${unused}`).bind(courseId)),
+      db.prepare(`DELETE FROM courses WHERE id = ?1 AND professor_id = ?2 AND ${unused}`).bind(courseId, context.get("professor").id),
+    ]);
+    if (!results.at(-1)?.meta.changes) {
+      // A concurrent delete got there first: the course is simply gone.
+      if (!await db.prepare("SELECT 1 FROM courses WHERE id = ?").bind(courseId).first()) return apiError(context, "NOT_FOUND", "리소스를 찾을 수 없습니다.");
+      await audit(context, { action: "course.delete", targetType: "course", targetId: courseId, result: "denied" }, now).run();
+      return apiError(context, "CONFLICT", "학생·팀·등록·동의·문의 기록이 있는 수업은 삭제할 수 없습니다.");
+    }
+    await audit(context, { action: "course.delete", targetType: "course", targetId: courseId, result: "succeeded" }, now).run();
+    return context.json({ courseId, deleted: true } satisfies DeleteCourseResponse, 200);
   });
 
   // #101: set or clear the weekly slot. The contract and the table CHECK both keep it inside 09:00–22:00.
