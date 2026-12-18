@@ -24,11 +24,17 @@ export const analysisErrorSchema = z.strictObject({ code: z.enum(["DATA_INVALIDA
   modelValidation: modelValidationReasonSchema.optional(),
   retryAfterSeconds: z.number().nonnegative().optional(), billing: z.strictObject({ providerStatus: z.literal(402),
     kind: z.enum(["insufficient_credits", "key_limit_exhausted", "in_flight_budget", "unspecified_provider_billing"]) }).optional() });
-export const analysisSnapshotSchema = z.strictObject({ contractVersion: z.literal(analysisContractVersion), rubric: rubricSelectionSchema,
-  modelProfileVersion: z.literal("qwen-pilot-v1"), promptVersion: z.literal("communication-prompts-v1"),
-  configuredModel: z.literal("qwen/qwen3.5-9b"), configuredProvider: z.literal("deepinfra/bf16"),
-  contextPlanVersion: z.literal("qwen-chunks-v1"), contextLength: z.literal(262144), maxTextBytes: z.literal(48000), maxImagesPerChunk: z.literal(1),
-});
+const snapshotFields = { contractVersion: z.literal(analysisContractVersion), rubric: rubricSelectionSchema,
+  promptVersion: z.literal("communication-prompts-v1"), maxTextBytes: z.literal(48000), maxImagesPerChunk: z.literal(1) };
+// New runs use haiku-pilot-v1 (#113). Runs made with qwen-pilot-v1 stay readable; the pipeline refuses to resume them on another model.
+export const analysisSnapshotSchema = z.discriminatedUnion("modelProfileVersion", [
+  z.strictObject({ ...snapshotFields, modelProfileVersion: z.literal("haiku-pilot-v1"),
+    configuredModel: z.literal("anthropic/claude-haiku-5.5"), configuredProvider: z.literal("google-vertex/global"),
+    contextPlanVersion: z.literal("haiku-chunks-v1"), contextLength: z.literal(1000000) }),
+  z.strictObject({ ...snapshotFields, modelProfileVersion: z.literal("qwen-pilot-v1"),
+    configuredModel: z.literal("qwen/qwen3.5-9b"), configuredProvider: z.literal("deepinfra/bf16"),
+    contextPlanVersion: z.literal("qwen-chunks-v1"), contextLength: z.literal(262144) }),
+]);
 export const partSchema = z.strictObject({ id: z.string().regex(/^part_[0-9a-f-]{36}_[0-9]+$/), messageId: sourceIdSchema,
   start: z.number().int().nonnegative(), end: z.number().int().nonnegative(), utf8Bytes: z.number().int().nonnegative(),
   imageIds: z.array(imageIdSchema), threadId: sourceIdSchema.nullable(), limitations: z.array(z.string().max(200)),

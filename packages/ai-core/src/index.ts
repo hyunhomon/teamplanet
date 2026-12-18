@@ -1,6 +1,6 @@
 /** Minimal OpenRouter adapter contracts. Deliberately no app cost-budget guards. */
 import { providerPolicy } from "./model-policy";
-export { modelProfile, providerPolicy } from "./model-policy";
+export { modelProfile, providerPolicy, structuredOutputSchema } from "./model-policy";
 export type ModelRole = "evidence" | "assessor" | "reviewer";
 
 export function getModelIds(env: Record<string, string | undefined>): Record<ModelRole, string> {

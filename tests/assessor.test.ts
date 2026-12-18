@@ -49,7 +49,7 @@ function model(raw: unknown) {
   const calls: { url: string; init: RequestInit }[] = [];
   const deps = { apiKey: "synthetic-key", modelId: modelProfile.model, fetcher: async (url: string, init: RequestInit) => {
     calls.push({ url, init });
-    return url.includes("/generation?") ? Response.json({ data: { id: "gen-synthetic", model: modelProfile.model, provider_name: "DeepInfra" } }) : chat();
+    return url.includes("/generation?") ? Response.json({ data: { id: "gen-synthetic", model: modelProfile.model, provider_name: "Google" } }) : chat();
   } };
   return { deps, calls, chat: (fn: typeof chat) => { chat = fn; } };
 }
@@ -64,7 +64,7 @@ test("B sends the pinned ZDR schema request with source data only as user data, 
   const input = await caseInput("korean-thread-clarification"), m = model(expectedOutput(input, "korean-thread-clarification"));
   let checks = 0;
   const result = await assessStudents(m.deps, input, async () => { checks++; });
-  expect(checks).toBe(2); expect(result.receipt.provider).toBe("DeepInfra"); expect(result.iteration).toBe(0);
+  expect(checks).toBe(2); expect(result.receipt.provider).toBe("Google"); expect(result.iteration).toBe(0);
   const body = sent(m.calls), data = JSON.parse(body.messages[1].content[0].text);
   expect(body.model).toBe(modelProfile.model); expect(body.provider).toEqual(providerPolicy); expect(body.reasoning).toEqual({ enabled: false });
   expect(body.response_format.json_schema).toMatchObject({ name: "teamplanet_assessment_v1", strict: true });

@@ -5,7 +5,7 @@ export const identity = { professor: "prof_00000000-0000-4000-8000-000000000024"
 export const scopes = "channels:read,channels:manage,channels:history,channels:join,users:read,files:read";
 export const bindings = { SLACK_TOKEN_KEY: btoa(String.fromCharCode(...new Uint8Array(32).fill(24))), SLACK_CLIENT_ID: "synthetic-client",
   SLACK_CLIENT_SECRET: "synthetic-client-secret", SLACK_SIGNING_SECRET: "synthetic-signature", RESEND_API_KEY: "synthetic-mail-key", AUTH_EMAIL_FROM: "e2e@example.invalid",
-  OPENROUTER_API_KEY: "synthetic-model-key", OPENROUTER_MODEL_EVIDENCE: "qwen/qwen3.5-9b", OPENROUTER_MODEL_ASSESSOR: "qwen/qwen3.5-9b", OPENROUTER_MODEL_REVIEWER: "qwen/qwen3.5-9b" };
+  OPENROUTER_API_KEY: "synthetic-model-key", OPENROUTER_MODEL_EVIDENCE: "anthropic/claude-haiku-5.5", OPENROUTER_MODEL_ASSESSOR: "anthropic/claude-haiku-5.5", OPENROUTER_MODEL_REVIEWER: "anthropic/claude-haiku-5.5" };
 const chunk = (kind: string, bytes: Uint8Array) => {
   const out = new Uint8Array(bytes.length + 12); new DataView(out.buffer).setUint32(0, bytes.length);
   out.set(new TextEncoder().encode(kind),4); out.set(bytes,8); let crc=0xffffffff;
@@ -52,7 +52,7 @@ export function syntheticProvider(users: SyntheticSlackUser[] = [{ id: identity.
       }
     }
     if(url.hostname==="openrouter.ai") {
-      if(url.pathname==="/api/v1/generation"){state.receiptCalls++;return Response.json({data:{id:url.searchParams.get("id"),model:bindings.OPENROUTER_MODEL_EVIDENCE,provider_name:"DeepInfra"}});}
+      if(url.pathname==="/api/v1/generation"){state.receiptCalls++;return Response.json({data:{id:url.searchParams.get("id"),model:bindings.OPENROUTER_MODEL_EVIDENCE,provider_name: "Google"}});}
       if(url.pathname==="/api/v1/chat/completions") {
         const body:any=await request.json(),name=body.response_format.json_schema.name;state.modelCalls.push(name);
         if(state.modelStatus)return Response.json({error:{metadata:{limit_source:"openrouter_credits"}}},{status:state.modelStatus,headers:{"Retry-After":"2"}});

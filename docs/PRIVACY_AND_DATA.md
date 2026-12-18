@@ -41,7 +41,7 @@ Slack을 원문 저장소로 사용하고 TeamPlanet에는 다음을 보관한�
 
 분석 시 허용 기간 전체를 Slack에서 페이지/스레드 단위로 조회하고 원문·이미지는 필요한 실행 중 메모리에서만 처리한다. 재시작 시 참조로 재조회하고 revision을 확인한다. 요약만으로 전체 대화를 분석했다고 주장하지 않는다. Slack에서 사라진 대화는 복원할 수 없으므로 누락 범위와 한계를 표시한다.
 
-원문 비보관이 외부 전송 금지를 뜻하지 않는다. #15 후속 답변에 따라 동의된 실제 표시명과 프로젝트 이미지 원본을 실행 중 전송할 수 있다. Cloudflare/OpenRouter/DeepInfra의 처리 범위는 고지에 포함한다. `qwen-pilot-v1`은 DeepInfra BF16·ZDR·학습 미사용 경로만 사용하며 경로가 없으면 실패하고 자동 우회하지 않는다. 계정 prompt/output logging 비활성화, 실제 처리 지역과 고지 일치는 시작 전에 확인한다. 공개 provider 정책 확인을 지역 고정이나 학생 동의 확보로 대신하지 않는다. 비밀 키·인증 토큰·범위 밖 자료는 전송하지 않는다. 상세 근거와 metadata/캐시 한계는 [ADR-0003](ADR/0003-rubric-model-profile.md)을 따른다.
+원문 비보관이 외부 전송 금지를 뜻하지 않는다. #15 후속 답변에 따라 동의된 실제 표시명과 프로젝트 이미지 원본을 실행 중 전송할 수 있다. Cloudflare/OpenRouter/Google(Vertex)의 처리 범위는 고지에 포함한다. `haiku-pilot-v1`은 Google Vertex(`global`)·ZDR·학습 미사용 경로만 사용하며 경로가 없으면 실패하고 자동 우회하지 않는다. 이전 `qwen-pilot-v1`의 DeepInfra 고지로 받은 동의서는 처리 공급자 변경을 반영해 개정해야 한다([ADR-0005](ADR/0005-haiku-model-profile.md)). 계정 prompt/output logging 비활성화, 실제 처리 지역과 고지 일치는 시작 전에 확인한다. 공개 provider 정책 확인을 지역 고정이나 학생 동의 확보로 대신하지 않는다. 비밀 키·인증 토큰·범위 밖 자료는 전송하지 않는다. 상세 근거와 metadata/캐시 한계는 [ADR-0003](ADR/0003-rubric-model-profile.md)을 따른다.
 
 기존 `messages.text` 등 초안 컬럼은 원문 보관 허용을 의미하지 않는다. #11/#12/#13/#16에서 참조·요약 방식의 Drizzle schema와 신규 migration을 설계한다. 이 문서 PR은 기존 컬럼·평가 자료·동의 이력 트리거를 삭제하지 않는다.
 

@@ -9,7 +9,7 @@ const workspace = "workspace_00000000-0000-4000-8000-000000000020", team = "team
 const student = "student_00000000-0000-4000-8000-000000000020";
 export const localRunId = "run_00000000-0000-4000-8000-000000000020";
 const text = "합성 큐 모델 통합 자료", ts = `${Math.floor((now - 300000) / 1000)}.000000`, channel = "CSYNTHQUEUE", user = "USYNTHQUEUE";
-const model = "qwen/qwen3.5-9b", tokenKey = btoa(String.fromCharCode(...new Uint8Array(32).fill(7)));
+const model = "anthropic/claude-haiku-5.5", tokenKey = btoa(String.fromCharCode(...new Uint8Array(32).fill(7)));
 export const localModelBindings = { SLACK_TOKEN_KEY: tokenKey, OPENROUTER_API_KEY: "synthetic-only-key",
   OPENROUTER_MODEL_EVIDENCE: model, OPENROUTER_MODEL_ASSESSOR: model, OPENROUTER_MODEL_REVIEWER: model };
 export const localPaidCalls: string[] = [];
@@ -24,7 +24,7 @@ export async function localProviderFetch(request: Request): Promise<Response> {
   if (url.pathname.endsWith("/generation")) {
     const id = url.searchParams.get("id")!; localReceiptCalls.push(id);
     if (missingReceipt) { missingReceipt = false; return Response.json({ error: "synthetic metadata delay" }, { status: 503 }); }
-    return Response.json({ data: { id, model, provider_name: "DeepInfra" } });
+    return Response.json({ data: { id, model, provider_name: "Google" } });
   }
   let body: any;
   try { body = await request.json(); }

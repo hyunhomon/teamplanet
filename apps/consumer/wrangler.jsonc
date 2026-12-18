@@ -7,9 +7,9 @@
   "workers_dev": false,
   "preview_urls": false,
   "vars": {
-    "OPENROUTER_MODEL_EVIDENCE": "qwen/qwen3.5-9b",
-    "OPENROUTER_MODEL_ASSESSOR": "qwen/qwen3.5-9b",
-    "OPENROUTER_MODEL_REVIEWER": "qwen/qwen3.5-9b"
+    "OPENROUTER_MODEL_EVIDENCE": "anthropic/claude-haiku-5.5",
+    "OPENROUTER_MODEL_ASSESSOR": "anthropic/claude-haiku-5.5",
+    "OPENROUTER_MODEL_REVIEWER": "anthropic/claude-haiku-5.5"
   },
   "r2_buckets": [{ "binding": "CONSENT_DOCS", "bucket_name": "teamplanet-consent-documents" }],
   "d1_databases": [{

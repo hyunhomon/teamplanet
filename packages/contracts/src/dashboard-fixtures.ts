@@ -12,8 +12,8 @@ export const dashboardPreviewFixture = analysisPreviewSchema.parse({ teamId: tea
     limitations: ["source_metadata_preview_requires_live_revalidation", "older_thread_replies_from_events_only", "image_metadata_is_not_complete_image_coverage"] } });
 export const dashboardRunFixture = analysisRunResponseSchema.parse({ id: "run_00000000-0000-4000-8000-000000000021", teamId: teams[0]!.id,
   from: dashboardPreviewFixture.from, to: dashboardPreviewFixture.to, timezone: "Asia/Seoul", status: "queued", valid: false, manifest: null,
-  snapshot: { contractVersion: "analysis-stages-v1", rubric: dashboardFixture.teams[0]!.selection, modelProfileVersion: "qwen-pilot-v1", promptVersion: "communication-prompts-v1",
-    configuredModel: "qwen/qwen3.5-9b", configuredProvider: "deepinfra/bf16", contextPlanVersion: "qwen-chunks-v1", contextLength: 262144, maxTextBytes: 48000, maxImagesPerChunk: 1 },
+  snapshot: { contractVersion: "analysis-stages-v1", rubric: dashboardFixture.teams[0]!.selection, modelProfileVersion: "haiku-pilot-v1", promptVersion: "communication-prompts-v1",
+    configuredModel: "anthropic/claude-haiku-5.5", configuredProvider: "google-vertex/global", contextPlanVersion: "haiku-chunks-v1", contextLength: 1000000, maxTextBytes: 48000, maxImagesPerChunk: 1 },
   progress: { sources: 0, chunks: 0, completedChunks: 0 }, errors: [], version: 1 });
 export const dashboardStatusFixtures = analysisStatuses.map(status => ({ ...dashboardRunFixture, status }));
 export const dashboardEmptyFixtures = {

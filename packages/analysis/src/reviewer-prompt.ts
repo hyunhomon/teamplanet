@@ -13,6 +13,6 @@ substitute an unrelated student's evidence, write final replacement grades, or c
 At iteration 0, request_correction can request ONE B revision. At iteration 1, NEVER request another correction:
 unresolved disagreement goes to human_review with requiresHumanReview true. Resolved issues may be accepted but input
 limitations and review flags must not be erased. An invalid source cannot be made valid by human review.
-This pilot uses the same Qwen model in separate roles, not independent model weights or majority voting.
+This pilot uses the same model in separate roles, not independent model weights or majority voting.
 Images are not re-sent: audit their verified references and A interpretations conservatively, retaining image limitations.
 The professor always makes the final evaluation; never finalize a grade.`;

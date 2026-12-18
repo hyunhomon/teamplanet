@@ -2,7 +2,7 @@
 
 ## 결정
 
-`qwen-pilot-v1`은 A/B/C 모두 `qwen/qwen3.5-9b`를 DeepInfra BF16 경로로 **별도 호출**한다. 모델 다양성은 없으며 C는 역할/호출을 분리한 검토다. 환경변수로 주입하되 자동 교체/폴백은 없다. [ADR-0003](ADR/0003-rubric-model-profile.md)에 현재 capability·가격·ZDR 확인 근거와 한계를 기록한다.
+`haiku-pilot-v1`은 A/B/C 모두 `anthropic/claude-haiku-5.5`를 OpenRouter의 Google Vertex(`google-vertex/global`) ZDR 경로로 **별도 호출**한다. 모델 다양성은 없으며 C는 역할/호출을 분리한 검토다. 환경변수로 주입하되 자동 교체/폴백은 없다. [ADR-0005](ADR/0005-haiku-model-profile.md)에 현재 capability·가격·ZDR 확인 근거와 한계를 기록한다. 이전 `qwen-pilot-v1` 실행 기록은 계속 읽히며 근거는 [ADR-0003](ADR/0003-rubric-model-profile.md)에 있다.
 
 | 단계 | 환경변수 | 책임 | 입력 | 출력 |
 |---|---|---|---|---|
@@ -26,7 +26,7 @@
 
 리포트 열람·확정·출력 전 현재 원문과 요약을 검증한다. 수정·삭제·불일치는 근거 링크 제외·영향받은 초안/교수 확정본 무효화·새 버전 재분석으로 연결한다. 링크만 삭제하고 근거 없는 판단을 유지하지 않는다. Slack 장애/권한 오류는 삭제와 구분하고 검증 불가 결과를 최신으로 확정하지 않는다. 저장 요약·리포트는 수업 종료 후 3개월에 삭제한다.
 
-동의 범위의 실제 표시명과 프로젝트 이미지 원본을 실행 중 전송할 수 있다. `providerPolicy`가 DeepInfra BF16·ZDR·학습 미사용 경로를 강제하고 reasoning을 끈다. 원문/이미지 영구 저장 금지는 유지한다. 실제 전송 전 계정 logging 비활성화·처리 지역·고지 일치는 #25에서 확인한다. 상세 상태표는 [운영 정책](PRIVACY_AND_DATA.md)을 따른다.
+동의 범위의 실제 표시명과 프로젝트 이미지 원본을 실행 중 전송할 수 있다. `providerPolicy`가 Google Vertex·ZDR·학습 미사용 경로를 강제하고 reasoning을 끈다. 원문/이미지 영구 저장 금지는 유지한다. 실제 전송 전 계정 logging 비활성화·처리 지역·고지 일치는 #25에서 확인한다. 상세 상태표는 [운영 정책](PRIVACY_AND_DATA.md)을 따른다.
 
 ## 선택 범위와 수정 한도 — #15
 

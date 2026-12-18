@@ -9,7 +9,7 @@ import { analysisId, planChunks, sourceParts } from "./planner";
 
 export const snapshot = (rubric: AnalysisSnapshot["rubric"]) => analysisSnapshotSchema.parse({ contractVersion: "analysis-stages-v1", rubric,
   modelProfileVersion: modelProfile.version, promptVersion: modelProfile.promptVersion, configuredModel: modelProfile.model, configuredProvider: modelProfile.provider,
-  contextPlanVersion: "qwen-chunks-v1", contextLength: 262144, maxTextBytes: 48000, maxImagesPerChunk: 1 });
+  contextPlanVersion: "haiku-chunks-v1", contextLength: 1000000, maxTextBytes: 48000, maxImagesPerChunk: 1 });
 export function outboxInsert(db: D1Database, job: QueueJob, now: number) {
   return db.prepare("INSERT INTO queue_jobs (job_key, job_json, created_at, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT(job_key) DO NOTHING")
     .bind(jobKey(job), JSON.stringify(job), now, now);

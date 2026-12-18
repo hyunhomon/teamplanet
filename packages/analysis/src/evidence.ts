@@ -1,7 +1,7 @@
 import { analysisSnapshotSchema, evidenceInputSchema, evidenceModelOutputSchema, evidenceOutputJsonSchema, normalizedEvidenceSchema, validateEvidenceOutput,
   type AnalysisSnapshot, type ChunkPlan, type EvidenceInput, type NormalizedEvidence, type ModelValidationReason } from "@teamplanet/contracts";
 import { imageFormat, IMAGE_LIMITS, sha256Hex, type ImageDeps } from "@teamplanet/collection";
-import { modelProfile, requestOpenRouter, type BillingBlock } from "@teamplanet/ai-core";
+import { modelProfile, requestOpenRouter, structuredOutputSchema, type BillingBlock } from "@teamplanet/ai-core";
 import { analysisId } from "./planner";
 import { loadSpec, withChunkInput } from "./runs";
 import { evidencePromptVersion, evidenceSystemPrompt } from "./evidence-prompt";
@@ -14,7 +14,8 @@ export class EvidenceError extends Error {
     return new EvidenceError("MODEL_INVALID", false, undefined, undefined, undefined, false, reason);
   }
 }
-export type EvidenceReceipt = { generationId: string; model: string; resolvedModel?: typeof modelProfile.canonicalModel; provider: "DeepInfra"; requestedProvider: "deepinfra/bf16"; promptVersion: typeof evidencePromptVersion };
+export type EvidenceReceipt = { generationId: string; model: string; resolvedModel?: typeof modelProfile.canonicalModel; provider: typeof modelProfile.providerName;
+  requestedProvider: typeof modelProfile.provider; promptVersion: typeof evidencePromptVersion };
 export type EvidenceChunkResult = { runId: string; chunkId: string; processedPartIds: string[]; events: NormalizedEvidence[]; limitations: string[];
   missingImageIds: string[]; receipt: EvidenceReceipt };
 export type EvidenceModelDeps = {
@@ -76,12 +77,12 @@ export async function verifyEvidenceGeneration(deps: EvidenceModelDeps, generati
   catch { throw new EvidenceError("PROVIDER_RECEIPT_UNAVAILABLE", true, undefined, generationId); }
   if (response.status >= 300 && response.status < 400) { await response.body?.cancel(); throw new EvidenceError("PROVIDER_POLICY", false, undefined, generationId); }
   const body: any = response.ok ? await response.json().catch(() => null) : null;
-  if (!body?.data || body.data.id !== generationId || !matchesModel(body.data.model, expectedModel) || body.data.provider_name !== "DeepInfra") {
+  if (!body?.data || body.data.id !== generationId || !matchesModel(body.data.model, expectedModel) || body.data.provider_name !== modelProfile.providerName) {
     if (body?.data) throw new EvidenceError("PROVIDER_POLICY", false, undefined, generationId);
     throw new EvidenceError("PROVIDER_RECEIPT_UNAVAILABLE", true, undefined, generationId);
   }
   return { generationId, model: expectedModel, ...(body.data.model === modelProfile.canonicalModel ? { resolvedModel: modelProfile.canonicalModel } : {}),
-    provider: "DeepInfra", requestedProvider: modelProfile.provider, promptVersion: evidencePromptVersion };
+    provider: modelProfile.providerName, requestedProvider: modelProfile.provider, promptVersion: evidencePromptVersion };
 }
 /** One pinned structured call shared by the A and B roles; returns unparsed content. No internal paid retry. */
 export async function requestStage(deps: EvidenceModelDeps, messages: Array<Record<string, unknown>>, name: string, schema: Record<string, unknown>) {
@@ -95,7 +96,7 @@ export async function requestStage(deps: EvidenceModelDeps, messages: Array<Reco
       if (res.status >= 300 && res.status < 400) { await res.body?.cancel(); throw new EvidenceError("PROVIDER_POLICY"); }
       const delay = res.headers.get("Retry-After"); if (delay && /^\d+$/.test(delay) && Number.isSafeInteger(Number(delay))) retryAfter = Number(delay);
       return res;
-    }, { responseFormat: { type: "json_schema", json_schema: { name, strict: true, schema } } });
+    }, { responseFormat: { type: "json_schema", json_schema: { name, strict: true, schema: structuredOutputSchema(schema) } } });
   } catch (error) {
     if (error instanceof EvidenceError) throw error;
     throw new EvidenceError("UPSTREAM_UNAVAILABLE", true, undefined, undefined, undefined, true);

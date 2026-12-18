@@ -20,7 +20,7 @@ function png(width = 1, height = 1) {
 }
 function fixture(raw: unknown = evidenceOutputFixture) {
   let chat = () => Response.json({ id: "gen-synthetic", model: modelProfile.model, choices: [{ finish_reason: "stop", message: { content: JSON.stringify(raw) } }] });
-  let metadata = () => Response.json({ data: { id: "gen-synthetic", model: modelProfile.model, provider_name: "DeepInfra" } });
+  let metadata = () => Response.json({ data: { id: "gen-synthetic", model: modelProfile.model, provider_name: "Google" } });
   const calls: { url: string; init: RequestInit }[] = [];
   const deps = { apiKey: "synthetic-key", modelId: modelProfile.model, fetcher: async (url: string, init: RequestInit) => {
     calls.push({ url, init }); return url.includes("/generation?") ? metadata() : chat();
@@ -94,7 +94,7 @@ test("A classifies rejected contract, citation, coverage, policy and copied text
 test("Korean evidence uses pinned ZDR schema request; quotes become hashes and actual receipt is verified", async () => {
   const f = fixture(); let checked = 0;
   const result = await extractEvidence(f.deps, evidenceInputFixture, async () => { checked++; });
-  expect(checked).toBe(2); expect(result.receipt.provider).toBe("DeepInfra"); expect(result.events).toHaveLength(1);
+  expect(checked).toBe(2); expect(result.receipt.provider).toBe("Google"); expect(result.events).toHaveLength(1);
   expect(JSON.stringify(result)).not.toContain(evidenceInputFixture.parts[0]!.text);
   expect(result.events[0]!.citations[0]!.hash).toMatch(/^[0-9a-f]{64}$/);
   const body = JSON.parse(f.calls[0]!.init.body as string);
@@ -106,27 +106,27 @@ test("the pinned alias accepts its exact catalog canonical identity and records 
   const f = fixture();
   f.chat(() => Response.json({ id: "gen-synthetic", model: modelProfile.canonicalModel,
     choices: [{ finish_reason: "stop", message: { content: JSON.stringify(evidenceOutputFixture) } }] }));
-  f.metadata(() => Response.json({ data: { id: "gen-synthetic", model: modelProfile.canonicalModel, provider_name: "DeepInfra" } }));
+  f.metadata(() => Response.json({ data: { id: "gen-synthetic", model: modelProfile.canonicalModel, provider_name: "Google" } }));
   const output = await extractEvidence(f.deps, evidenceInputFixture, allowed);
-  expect(output.receipt).toMatchObject({ model: modelProfile.model, resolvedModel: modelProfile.canonicalModel, provider: "DeepInfra" });
+  expect(output.receipt).toMatchObject({ model: modelProfile.model, resolvedModel: modelProfile.canonicalModel, provider: "Google" });
   expect(JSON.parse(f.calls[0]!.init.body as string).model).toBe(modelProfile.model);
   expect(f.calls).toHaveLength(2);
 });
 test("canonical receipt handling still refuses other builds, models, generations and providers", async () => {
-  for (const override of [{ model: "qwen/qwen3.5-9b-20990101" }, { model: "other/model" },
+  for (const override of [{ model: "anthropic/claude-haiku-5.5-20990101" }, { model: "other/model" },
     { id: "gen-different" }, { provider_name: "Other" }]) {
     const f = fixture();
-    f.metadata(() => Response.json({ data: { id: "gen-synthetic", model: modelProfile.canonicalModel, provider_name: "DeepInfra", ...override } }));
+    f.metadata(() => Response.json({ data: { id: "gen-synthetic", model: modelProfile.canonicalModel, provider_name: "Google", ...override } }));
     await expect(verifyEvidenceGeneration(f.deps, "gen-synthetic", modelProfile.model)).rejects.toThrow("PROVIDER_POLICY");
     expect(f.calls).toHaveLength(1);
   }
   const f = fixture();
-  f.metadata(() => Response.json({ data: { id: "gen-synthetic", model: modelProfile.canonicalModel, provider_name: "DeepInfra" } }));
+  f.metadata(() => Response.json({ data: { id: "gen-synthetic", model: modelProfile.canonicalModel, provider_name: "Google" } }));
   await expect(verifyEvidenceGeneration(f.deps, "gen-synthetic", "other/model")).rejects.toThrow("PROVIDER_POLICY");
 });
 test("an unapproved canonical completion is rejected before a receipt lookup", async () => {
   const f = fixture();
-  f.chat(() => Response.json({ id: "gen-synthetic", model: "qwen/qwen3.5-9b-20990101",
+  f.chat(() => Response.json({ id: "gen-synthetic", model: "anthropic/claude-haiku-5.5-20990101",
     choices: [{ finish_reason: "stop", message: { content: JSON.stringify(evidenceOutputFixture) } }] }));
   await expect(extractEvidence(f.deps, evidenceInputFixture, allowed)).rejects.toThrow("PROVIDER_POLICY");
   expect(f.calls).toHaveLength(1);
